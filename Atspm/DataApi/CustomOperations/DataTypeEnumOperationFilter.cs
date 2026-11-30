@@ -18,6 +18,7 @@
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.ATSPM.DataApi.Controllers;
 
 namespace Utah.Udot.Atspm.DataApi.CustomOperations
@@ -76,7 +77,7 @@ namespace Utah.Udot.Atspm.DataApi.CustomOperations
                     var t1 = genericArgs[0]; // first generic argument
                     var t2 = genericArgs[1]; // second generic argument
 
-                    List<string> derivedTypes = t2.ListDerivedTypes().ToList();
+                    List<string> derivedTypes = t2.GetImplementationNames([t2.Assembly]).ToList();
 
                     // now you can assign to parameter.Schema.Enum
                     parameter.Schema.Enum = derivedTypes
