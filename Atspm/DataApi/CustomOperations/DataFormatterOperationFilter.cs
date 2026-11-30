@@ -52,7 +52,7 @@ namespace Utah.Udot.Atspm.DataApi.CustomOperations
             formatParam.Name = formatParam.Name.ToCase(PropertyCasing.CamelCase);
             formatParam.Required = false;
             formatParam.Description = isHeterogeneous
-                ? "Output format (defaults to json). Tabular formats such as csv require a specific dataType endpoint."
+                ? "Output format (defaults to json). Tabular formats such as csv and parquet require a specific dataType endpoint."
                 : "Output format (overrides the HTTP Accept header; defaults to json).";
             formatParam.Schema = new OpenApiSchema
             {
