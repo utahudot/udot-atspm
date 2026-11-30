@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Services.DataFormatting;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Xunit.Sdk;
@@ -38,24 +39,14 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
         /// <returns>All discovered <see cref="IDataFormatter"/> instances.</returns>
         public static IReadOnlyList<IDataFormatter> DiscoverFormatters()
         {
-            var anchorAssembly = typeof(JsonDataFormatter).Assembly;
             var assemblies = AppDomain.CurrentDomain.GetAssemblies()
-                .Append(anchorAssembly)
+                .Append(typeof(JsonDataFormatter).Assembly)
                 .Distinct();
 
-            var formatterTypes = assemblies
-                .SelectMany(GetLoadableTypes)
-                .Where(t => typeof(IDataFormatter).IsAssignableFrom(t)
-                            && !t.IsAbstract
-                            && !t.IsInterface
-                            && t.IsPublic
-                            && t.GetConstructor(Type.EmptyTypes) != null)
-                .Distinct()
-                .OrderBy(t => t.Name, StringComparer.Ordinal)
-                .ToList();
-
-            return formatterTypes
-                .Select(t => (IDataFormatter)Activator.CreateInstance(t)!)
+            return typeof(IDataFormatter)
+                .GetImplementations(assemblies)
+                .Where(t => t.IsPublic)
+                .CreateInstances<IDataFormatter>()
                 .ToList();
         }
 
@@ -65,18 +56,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
             foreach (var formatter in DiscoverFormatters())
             {
                 yield return [formatter];
-            }
-        }
-
-        private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
-        {
-            try
-            {
-                return assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                return ex.Types.Where(t => t != null)!;
             }
         }
     }

@@ -15,6 +15,8 @@
 // limitations under the License.
 #endregion
 
+using Utah.Udot.Atspm.Extensions;
+
 namespace Utah.Udot.Atspm.Services.DataFormatting
 {
     /// <summary>

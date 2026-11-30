@@ -29,18 +29,28 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
     {
         private static readonly IContractResolver PascalResolver = new DefaultContractResolver
         {
-            NamingStrategy = DataFormattingHelpers.CreateNamingStrategy(PropertyCasing.PascalCase)
+            NamingStrategy = CreateNamingStrategy(PropertyCasing.PascalCase)
         };
 
         private static readonly IContractResolver CamelResolver = new DefaultContractResolver
         {
-            NamingStrategy = DataFormattingHelpers.CreateNamingStrategy(PropertyCasing.CamelCase)
+            NamingStrategy = CreateNamingStrategy(PropertyCasing.CamelCase)
         };
 
         private static readonly IContractResolver SnakeResolver = new DefaultContractResolver
         {
-            NamingStrategy = DataFormattingHelpers.CreateNamingStrategy(PropertyCasing.SnakeCase)
+            NamingStrategy = CreateNamingStrategy(PropertyCasing.SnakeCase)
         };
+
+        private static NamingStrategy CreateNamingStrategy(PropertyCasing casing)
+        {
+            return casing switch
+            {
+                PropertyCasing.CamelCase => new CamelCaseNamingStrategy(),
+                PropertyCasing.SnakeCase => new SnakeCaseNamingStrategy(),
+                _ => new DefaultNamingStrategy()
+            };
+        }
 
         /// <inheritdoc/>
         public string FormatName => "json";
@@ -65,9 +75,8 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
 
         /// <inheritdoc/>
         public async Task WriteAsync(
-            IAsyncEnumerable<DataExportRecord> records,
+            IAsyncEnumerable<object> records,
             Type recordType,
-            IReadOnlyList<string> extraColumnNames,
             Stream output,
             DataFormatOptions options,
             CancellationToken cancellationToken = default)
@@ -91,7 +100,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
             await streamWriter.WriteAsync('[');
             var isFirst = true;
 
-            await foreach (var entry in records.WithCancellation(cancellationToken))
+            await foreach (var record in records.WithCancellation(cancellationToken))
             {
                 if (!isFirst)
                 {
@@ -99,12 +108,59 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
                 }
 
                 isFirst = false;
-                var json = JsonConvert.SerializeObject(entry.Record, settings);
+                var json = JsonConvert.SerializeObject(record, settings);
                 await streamWriter.WriteAsync(json.AsMemory(), cancellationToken);
             }
 
             await streamWriter.WriteAsync(']');
             await streamWriter.FlushAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Newtonsoft.Json converter that formats <see cref="DateTime"/> values using a <see cref="TimestampFormat"/> preset.
+    /// </summary>
+    /// <param name="format">The timestamp format preset to apply.</param>
+    public sealed class TimestampFormatJsonConverter(TimestampFormat format) : JsonConverter
+    {
+        private readonly TimestampFormat _format = format;
+
+        /// <inheritdoc/>
+        public override bool CanConvert(Type objectType)
+        {
+            return objectType == typeof(DateTime) || objectType == typeof(DateTime?);
+        }
+
+        /// <inheritdoc/>
+        public override bool CanRead => false;
+
+        /// <inheritdoc/>
+        public override object? ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
+        {
+            throw new NotSupportedException();
+        }
+
+        /// <inheritdoc/>
+        public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer)
+        {
+            if (value is not DateTime dt)
+            {
+                writer.WriteNull();
+                return;
+            }
+
+            switch (_format)
+            {
+                case TimestampFormat.UnixSeconds:
+                    writer.WriteValue(dt.ToUnixSeconds());
+                    break;
+                case TimestampFormat.UnixMilliseconds:
+                    writer.WriteValue(dt.ToUnixMilliseconds());
+                    break;
+                default:
+                    writer.WriteValue(dt.FormatTimestamp(_format));
+                    break;
+            }
         }
     }
 }

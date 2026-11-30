@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Utah.Udot.Atspm.Services.DataFormatting;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
@@ -56,9 +57,8 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
 
         /// <inheritdoc/>
         public async Task WriteAsync(
-            IAsyncEnumerable<DataExportRecord> records,
+            IAsyncEnumerable<object> records,
             Type recordType,
-            IReadOnlyList<string> extraColumnNames,
             Stream output,
             DataFormatOptions options,
             CancellationToken cancellationToken = default)
@@ -69,48 +69,25 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
 
             await using var writer = new StreamWriter(output, new UTF8Encoding(false), bufferSize: 16384, leaveOpen: true);
 
-            var headers = new List<string>(extraColumnNames.Count + accessors.Length);
-            foreach (var extra in extraColumnNames)
-            {
-                headers.Add(EscapeCsvField(DataFormattingHelpers.FormatPropertyName(extra, casing)));
-            }
+            var headers = new List<string>(accessors.Length);
             foreach (var accessor in accessors)
             {
-                headers.Add(EscapeCsvField(DataFormattingHelpers.FormatPropertyName(accessor.Name, casing)));
+                headers.Add(EscapeCsvField(accessor.Name.ToCase(casing)));
             }
 
             await writer.WriteLineAsync(string.Join(",", headers).AsMemory(), cancellationToken);
 
             var rowBuffer = new StringBuilder(256);
 
-            await foreach (var entry in records.WithCancellation(cancellationToken))
+            await foreach (var record in records.WithCancellation(cancellationToken))
             {
                 rowBuffer.Clear();
-                var isFirst = true;
-
-                if (extraColumnNames.Count > 0)
-                {
-                    for (var i = 0; i < extraColumnNames.Count; i++)
-                    {
-                        if (!isFirst) rowBuffer.Append(',');
-                        isFirst = false;
-
-                        object? extraVal = null;
-                        if (entry.ExtraColumns != null && i < entry.ExtraColumns.Count)
-                        {
-                            extraVal = entry.ExtraColumns[i].Value;
-                        }
-
-                        rowBuffer.Append(FormatCsvValue(extraVal, effectiveOptions.TimestampFormat));
-                    }
-                }
 
                 for (var i = 0; i < accessors.Length; i++)
                 {
-                    if (!isFirst) rowBuffer.Append(',');
-                    isFirst = false;
+                    if (i > 0) rowBuffer.Append(',');
 
-                    var val = accessors[i].Getter(entry.Record);
+                    var val = accessors[i].Getter(record);
                     rowBuffer.Append(FormatCsvValue(val, effectiveOptions.TimestampFormat));
                 }
 
@@ -148,7 +125,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
 
             if (value is DateTime dt)
             {
-                return DataFormattingHelpers.FormatTimestamp(dt, timestampFormat);
+                return dt.FormatTimestamp(timestampFormat);
             }
 
             if (value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal or bool)

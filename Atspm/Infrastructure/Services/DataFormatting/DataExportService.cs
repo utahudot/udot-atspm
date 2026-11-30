@@ -23,9 +23,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
     /// <inheritdoc cref="IDataExportService"/>
     public class DataExportService(IEnumerable<IDataFormatter> formatters) : IDataExportService
     {
-        private static readonly IReadOnlyList<string> EmptyColumns = Array.Empty<string>();
-        private static readonly IReadOnlyList<string> DeviceIdColumn = ["DeviceId"];
-
         private readonly IReadOnlyList<IDataFormatter> _formatters = formatters.ToList();
 
         /// <inheritdoc/>
@@ -93,14 +90,9 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
 
             if (formatter.FlattensCompressedData && typeof(CompressedDataBase).IsAssignableFrom(typeof(T)))
             {
-                var extraColumns = typeof(CompressedEventLogBase).IsAssignableFrom(typeof(T))
-                    ? DeviceIdColumn
-                    : EmptyColumns;
-
                 return formatter.WriteAsync(
                     FlattenCompressedBatchesAsync(data, cancellationToken),
                     recordType,
-                    extraColumns,
                     output,
                     effectiveOptions,
                     cancellationToken);
@@ -109,7 +101,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
             return formatter.WriteAsync(
                 WrapRecordsAsync(data, cancellationToken),
                 recordType,
-                EmptyColumns,
                 output,
                 effectiveOptions,
                 cancellationToken);
@@ -121,7 +112,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
                 ?? eligible.FirstOrDefault();
         }
 
-        private static async IAsyncEnumerable<DataExportRecord> WrapRecordsAsync<T>(
+        private static async IAsyncEnumerable<object> WrapRecordsAsync<T>(
             IAsyncEnumerable<T> data,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -129,22 +120,18 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
             {
                 if (item != null)
                 {
-                    yield return new DataExportRecord(item);
+                    yield return item;
                 }
             }
         }
 
-        private static async IAsyncEnumerable<DataExportRecord> FlattenCompressedBatchesAsync<T>(
+        private static async IAsyncEnumerable<object> FlattenCompressedBatchesAsync<T>(
             IAsyncEnumerable<T> data,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await foreach (var batch in data.WithCancellation(cancellationToken))
             {
                 if (batch is not CompressedDataBase compressed) continue;
-
-                IReadOnlyList<KeyValuePair<string, object?>>? extra = compressed is CompressedEventLogBase eventBatch
-                    ? [new KeyValuePair<string, object?>("DeviceId", eventBatch.DeviceId)]
-                    : null;
 
                 var items = compressed.Data;
                 if (items == null) continue;
@@ -153,7 +140,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DataFormatting
                 {
                     if (item != null)
                     {
-                        yield return new DataExportRecord(item, extra);
+                        yield return item;
                     }
                 }
             }

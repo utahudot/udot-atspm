@@ -15,6 +15,8 @@
 // limitations under the License.
 #endregion
 
+using Utah.Udot.Atspm.Extensions;
+
 namespace Utah.Udot.Atspm.Services.DataFormatting
 {
     /// <summary>
@@ -62,15 +64,13 @@ namespace Utah.Udot.Atspm.Services.DataFormatting
         /// </summary>
         /// <param name="records">The asynchronous stream of records to format.</param>
         /// <param name="recordType">The concrete CLR type describing the record schema.</param>
-        /// <param name="extraColumnNames">Ordered names of any parent-level extra columns included on each record.</param>
         /// <param name="output">The destination stream.</param>
         /// <param name="options">Formatting options.</param>
         /// <param name="cancellationToken">Token used to cancel writing.</param>
         /// <returns>A task representing the asynchronous write operation.</returns>
         Task WriteAsync(
-            IAsyncEnumerable<DataExportRecord> records,
+            IAsyncEnumerable<object> records,
             Type recordType,
-            IReadOnlyList<string> extraColumnNames,
             Stream output,
             DataFormatOptions options,
             CancellationToken cancellationToken = default);

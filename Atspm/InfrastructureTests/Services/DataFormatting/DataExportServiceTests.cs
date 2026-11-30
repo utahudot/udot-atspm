@@ -23,6 +23,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Services.DataFormatting;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Xunit;
@@ -89,7 +90,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
         }
 
         [Fact]
-        public async Task ExportAsync_CompressedEventLogs_Csv_FlattensWithDeviceIdAndLocationIdentifier()
+        public async Task ExportAsync_CompressedEventLogs_Csv_FlattensWithoutDeviceId()
         {
             var batch = new CompressedEventLogs<IndianaEvent>
             {
@@ -123,9 +124,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
                 .Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
             Assert.Equal(2, lines.Length);
-            Assert.StartsWith("DeviceId,", lines[0]);
+            Assert.DoesNotContain("DeviceId", lines[0]);
             Assert.Contains("LocationIdentifier", lines[0]);
-            Assert.StartsWith("8505,", lines[1]);
+            Assert.DoesNotContain("8505", lines[1]);
             Assert.Contains("7115", lines[1]);
         }
 

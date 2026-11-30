@@ -276,7 +276,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
         {
             //return services.RegisterServicesByInterfaceAndConfiguration<IEmailService, EmailConfiguration>(host);
 
-            var types = AppDomain.CurrentDomain.GetAssemblies().SelectMany(m => m.GetTypes().Where(w => w.GetInterfaces().Contains(typeof(IEmailService)))).ToList();
+            var types = typeof(IEmailService).GetImplementations().ToList();
             foreach (var t in types)
             {
                 if (host.Configuration.GetSection($"{nameof(EmailConfiguration)}:{t.Name}").Exists())

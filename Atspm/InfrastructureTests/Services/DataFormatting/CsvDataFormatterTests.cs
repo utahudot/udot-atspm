@@ -22,6 +22,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Services.DataFormatting;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Xunit;
@@ -48,9 +49,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var defaultMs = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 defaultMs,
                 new DataFormatOptions());
 
@@ -62,9 +62,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var snakeMs = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 snakeMs,
                 new DataFormatOptions { Casing = PropertyCasing.SnakeCase, TimestampFormat = TimestampFormat.Sql });
 
@@ -87,9 +86,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var ms = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 ms,
                 new DataFormatOptions());
 
@@ -111,9 +109,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var ms = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(agg)]),
+                ToAsync<object>([agg]),
                 typeof(PhaseSplitMonitorAggregation),
-                Array.Empty<string>(),
                 ms,
                 new DataFormatOptions());
 
@@ -121,46 +118,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
             var columns = lines[1].Split(',');
             Assert.Contains("'=CMD()", columns);
             Assert.Contains("-1", columns);
-        }
-
-        [Fact]
-        public async Task WriteAsync_PrependsExtraColumnsBeforeRecordProperties()
-        {
-            var ev = new IndianaEvent
-            {
-                LocationIdentifier = "7115",
-                Timestamp = new DateTime(2026, 11, 1, 12, 30, 45, 500),
-                EventCode = 1,
-                EventParam = 2
-            };
-
-            IReadOnlyList<KeyValuePair<string, object?>> extra = [new KeyValuePair<string, object?>("DeviceId", 8505)];
-
-            using var ms = new MemoryStream();
-            await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(ev, extra)]),
-                typeof(IndianaEvent),
-                ["DeviceId"],
-                ms,
-                new DataFormatOptions());
-
-            var lines = SplitLines(ms);
-            Assert.Equal(2, lines.Length);
-            Assert.StartsWith("DeviceId,", lines[0]);
-            Assert.Contains("LocationIdentifier", lines[0]);
-            Assert.StartsWith("8505,", lines[1]);
-            Assert.Contains("7115", lines[1]);
-        }
-
-        [Theory]
-        [InlineData(TimestampFormat.Iso8601, "2026-11-01T21:00:00.123")]
-        [InlineData(TimestampFormat.Iso8601HighRes, "2026-11-01T21:00:00.123000")]
-        [InlineData(TimestampFormat.Sql, "2026-11-01 21:00:00.123")]
-        [InlineData(TimestampFormat.Excel, "2026-11-01 21:00:00")]
-        public void FormatTimestamp_ProducesExpectedPresets(TimestampFormat format, string expected)
-        {
-            var dt = new DateTime(2026, 11, 1, 21, 0, 0, 123, DateTimeKind.Utc);
-            Assert.Equal(expected, DataFormattingHelpers.FormatTimestamp(dt, format));
         }
 
         private static string[] SplitLines(MemoryStream ms)

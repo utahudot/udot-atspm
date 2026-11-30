@@ -22,7 +22,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Models;
-using Utah.Udot.Atspm.Infrastructure.Extensions;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Services.DataFormatting;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Xunit;
@@ -43,9 +43,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
             using var ms = new MemoryStream();
 
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 ms,
                 new DataFormatOptions());
 
@@ -68,9 +67,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var pascalMs = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 pascalMs,
                 new DataFormatOptions { Casing = PropertyCasing.PascalCase });
 
@@ -80,9 +78,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var snakeMs = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 snakeMs,
                 new DataFormatOptions { Casing = PropertyCasing.SnakeCase });
 
@@ -98,9 +95,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var secMs = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 secMs,
                 new DataFormatOptions { TimestampFormat = TimestampFormat.UnixSeconds });
 
@@ -110,9 +106,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             using var msStream = new MemoryStream();
             await _formatter.WriteAsync(
-                ToAsync([new DataExportRecord(plan)]),
+                ToAsync<object>([plan]),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 msStream,
                 new DataFormatOptions { TimestampFormat = TimestampFormat.UnixMilliseconds });
 

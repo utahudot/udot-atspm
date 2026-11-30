@@ -23,6 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Xunit;
 
@@ -65,9 +66,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
             using var ms = new MemoryStream();
 
             await formatter.WriteAsync(
-                EmptyAsync<DataExportRecord>(),
+                EmptyAsync<object>(),
                 typeof(SignalTimingPlan),
-                Array.Empty<string>(),
                 ms,
                 new DataFormatOptions());
 
@@ -104,8 +104,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
                 EventParam = 2
             };
 
-            IReadOnlyList<KeyValuePair<string, object?>> deviceExtra = [new KeyValuePair<string, object?>("DeviceId", 8505)];
-
             foreach (var casing in Enum.GetValues<PropertyCasing>())
             {
                 foreach (var ts in Enum.GetValues<TimestampFormat>())
@@ -113,15 +111,15 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
                     var options = new DataFormatOptions { Casing = casing, TimestampFormat = ts };
 
                     using var planMs = new MemoryStream();
-                    await formatter.WriteAsync(SingleAsync(new DataExportRecord(plan)), typeof(SignalTimingPlan), Array.Empty<string>(), planMs, options);
+                    await formatter.WriteAsync(SingleAsync<object>(plan), typeof(SignalTimingPlan), planMs, options);
                     Assert.True(planMs.Length > 0);
 
                     using var aggMs = new MemoryStream();
-                    await formatter.WriteAsync(SingleAsync(new DataExportRecord(agg)), typeof(PhaseCycleAggregation), Array.Empty<string>(), aggMs, options);
+                    await formatter.WriteAsync(SingleAsync<object>(agg), typeof(PhaseCycleAggregation), aggMs, options);
                     Assert.True(aggMs.Length > 0);
 
                     using var evMs = new MemoryStream();
-                    await formatter.WriteAsync(SingleAsync(new DataExportRecord(ev, deviceExtra)), typeof(IndianaEvent), ["DeviceId"], evMs, options);
+                    await formatter.WriteAsync(SingleAsync<object>(ev), typeof(IndianaEvent), evMs, options);
                     Assert.True(evMs.Length > 0);
                 }
             }
@@ -145,9 +143,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Services.DataFormatting
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 formatter.WriteAsync(
-                    SingleAsync(new DataExportRecord(plan)),
+                    SingleAsync<object>(plan),
                     typeof(SignalTimingPlan),
-                    Array.Empty<string>(),
                     ms,
                     new DataFormatOptions(),
                     cts.Token));
