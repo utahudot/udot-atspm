@@ -42,7 +42,9 @@
 *.pdb
 
 # Kernel Module Compile Results
-*.mod*
+*.mod
+*.mod.c
+*.mod.o
 *.cmd
 .tmp_versions/
 modules.order
@@ -67,8 +69,8 @@ dkms.conf
 *.vbproj.user
 
 # Generated code files
-*.Designer.cs
-*.designer.cs
+#*.Designer.cs
+#*.designer.cs
 *.g.cs
 *.g.i.cs
 *.generated.cs
@@ -136,3 +138,4 @@ Thumbs.db
 **/nuget.config
 *.rsp
 *.rsp
+/Atspm/ApplicationTests/Analysis/TestData

@@ -1688,6 +1688,111 @@ namespace Utah.Udot.ATSPM.OracleDatabaseProvider.Migrations
                             MeasureTypeId = 40,
                             Option = "binSize",
                             Value = "15"
+                        },
+                        new
+                        {
+                            Id = 127,
+                            MeasureTypeId = 41,
+                            Option = "amEntryPctOfPeak",
+                            Value = "0.55"
+                        },
+                        new
+                        {
+                            Id = 128,
+                            MeasureTypeId = 41,
+                            Option = "amExitPctOfPeak",
+                            Value = "0.40"
+                        },
+                        new
+                        {
+                            Id = 129,
+                            MeasureTypeId = 41,
+                            Option = "pmEntryPctOfPeak",
+                            Value = "0.68"
+                        },
+                        new
+                        {
+                            Id = 130,
+                            MeasureTypeId = 41,
+                            Option = "pmExitPctOfPeak",
+                            Value = "0.38"
+                        },
+                        new
+                        {
+                            Id = 131,
+                            MeasureTypeId = 41,
+                            Option = "freeEntryPctOfDailyPeak",
+                            Value = "0.22"
+                        },
+                        new
+                        {
+                            Id = 132,
+                            MeasureTypeId = 41,
+                            Option = "freeEntryPctOfDynamicRange",
+                            Value = "0.18"
+                        },
+                        new
+                        {
+                            Id = 133,
+                            MeasureTypeId = 41,
+                            Option = "entrySustainedBins",
+                            Value = "2"
+                        },
+                        new
+                        {
+                            Id = 134,
+                            MeasureTypeId = 41,
+                            Option = "freeSustainedBins",
+                            Value = "4"
+                        },
+                        new
+                        {
+                            Id = 135,
+                            MeasureTypeId = 41,
+                            Option = "freeFallbackTime",
+                            Value = "23:30"
+                        },
+                        new
+                        {
+                            Id = 136,
+                            MeasureTypeId = 41,
+                            Option = "maxAmEndTime",
+                            Value = "10:00"
+                        },
+                        new
+                        {
+                            Id = 137,
+                            MeasureTypeId = 41,
+                            Option = "maxPmEndTime",
+                            Value = "20:00"
+                        },
+                        new
+                        {
+                            Id = 138,
+                            MeasureTypeId = 41,
+                            Option = "laneCapacityVehiclesPerHour",
+                            Value = "800"
+                        },
+                        new
+                        {
+                            Id = 139,
+                            MeasureTypeId = 41,
+                            Option = "approachVolumeAssumedLanes",
+                            Value = "2"
+                        },
+                        new
+                        {
+                            Id = 140,
+                            MeasureTypeId = 41,
+                            Option = "splitReviewThresholdPercent",
+                            Value = "35"
+                        },
+                        new
+                        {
+                            Id = 141,
+                            MeasureTypeId = 41,
+                            Option = "shoulderReviewThresholdPercent",
+                            Value = "45"
                         });
                 });
 
@@ -1733,6 +1838,36 @@ namespace Utah.Udot.ATSPM.OracleDatabaseProvider.Migrations
                     b.ToTable("MeasureOptionPresets", t =>
                         {
                             t.HasComment("Measure Option Presets");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 4101,
+                            MeasureTypeId = 41,
+                            Name = "Commuter Arterial",
+                            Option = "{\"$type\":\"TimeOfDayOptions, \",\"LocationIdentifiers\":[],\"SelectedDates\":[],\"BinSizeMinutes\":15,\"DataSource\":0,\"AllDayPrimaryDirections\":[],\"AmPrimaryDirections\":[],\"PmPrimaryDirections\":[],\"AmEntryPctOfPeak\":0.6,\"AmExitPctOfPeak\":0.42,\"PmEntryPctOfPeak\":0.72,\"PmExitPctOfPeak\":0.4,\"FreeEntryPctOfDailyPeak\":0.2,\"FreeEntryPctOfDynamicRange\":0.16,\"EntrySustainedBins\":2,\"FreeSustainedBins\":4,\"FreeFallbackTime\":\"23:30\",\"MaxAmEndTime\":\"10:00\",\"MaxPmEndTime\":\"20:00\",\"LaneCapacityVehiclesPerHour\":800.0,\"ApproachVolumeAssumedLanes\":2.0,\"SplitReviewThresholdPercent\":35.0,\"ShoulderReviewThresholdPercent\":45.0,\"DirectionLaneCounts\":{\"$type\":\"System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Double, System.Private.CoreLib]], System.Private.CoreLib\"}}"
+                        },
+                        new
+                        {
+                            Id = 4102,
+                            MeasureTypeId = 41,
+                            Name = "Suburban Mixed-Use",
+                            Option = "{\"$type\":\"TimeOfDayOptions, \",\"LocationIdentifiers\":[],\"SelectedDates\":[],\"BinSizeMinutes\":15,\"DataSource\":0,\"AllDayPrimaryDirections\":[],\"AmPrimaryDirections\":[],\"PmPrimaryDirections\":[],\"AmEntryPctOfPeak\":0.55,\"AmExitPctOfPeak\":0.4,\"PmEntryPctOfPeak\":0.68,\"PmExitPctOfPeak\":0.38,\"FreeEntryPctOfDailyPeak\":0.22,\"FreeEntryPctOfDynamicRange\":0.18,\"EntrySustainedBins\":2,\"FreeSustainedBins\":4,\"FreeFallbackTime\":\"23:30\",\"MaxAmEndTime\":\"10:00\",\"MaxPmEndTime\":\"20:00\",\"LaneCapacityVehiclesPerHour\":800.0,\"ApproachVolumeAssumedLanes\":2.0,\"SplitReviewThresholdPercent\":35.0,\"ShoulderReviewThresholdPercent\":45.0,\"DirectionLaneCounts\":{\"$type\":\"System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Double, System.Private.CoreLib]], System.Private.CoreLib\"}}"
+                        },
+                        new
+                        {
+                            Id = 4103,
+                            MeasureTypeId = 41,
+                            Name = "Retail / Commercial",
+                            Option = "{\"$type\":\"TimeOfDayOptions, \",\"LocationIdentifiers\":[],\"SelectedDates\":[],\"BinSizeMinutes\":15,\"DataSource\":0,\"AllDayPrimaryDirections\":[],\"AmPrimaryDirections\":[],\"PmPrimaryDirections\":[],\"AmEntryPctOfPeak\":0.5,\"AmExitPctOfPeak\":0.38,\"PmEntryPctOfPeak\":0.62,\"PmExitPctOfPeak\":0.36,\"FreeEntryPctOfDailyPeak\":0.25,\"FreeEntryPctOfDynamicRange\":0.2,\"EntrySustainedBins\":3,\"FreeSustainedBins\":4,\"FreeFallbackTime\":\"23:30\",\"MaxAmEndTime\":\"10:00\",\"MaxPmEndTime\":\"20:00\",\"LaneCapacityVehiclesPerHour\":800.0,\"ApproachVolumeAssumedLanes\":2.0,\"SplitReviewThresholdPercent\":35.0,\"ShoulderReviewThresholdPercent\":45.0,\"DirectionLaneCounts\":{\"$type\":\"System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Double, System.Private.CoreLib]], System.Private.CoreLib\"}}"
+                        },
+                        new
+                        {
+                            Id = 4104,
+                            MeasureTypeId = 41,
+                            Name = "Weekend / Recreation",
+                            Option = "{\"$type\":\"TimeOfDayOptions, \",\"LocationIdentifiers\":[],\"SelectedDates\":[],\"BinSizeMinutes\":15,\"DataSource\":0,\"AllDayPrimaryDirections\":[],\"AmPrimaryDirections\":[],\"PmPrimaryDirections\":[],\"AmEntryPctOfPeak\":0.48,\"AmExitPctOfPeak\":0.36,\"PmEntryPctOfPeak\":0.6,\"PmExitPctOfPeak\":0.34,\"FreeEntryPctOfDailyPeak\":0.24,\"FreeEntryPctOfDynamicRange\":0.2,\"EntrySustainedBins\":3,\"FreeSustainedBins\":5,\"FreeFallbackTime\":\"23:30\",\"MaxAmEndTime\":\"10:00\",\"MaxPmEndTime\":\"20:00\",\"LaneCapacityVehiclesPerHour\":800.0,\"ApproachVolumeAssumedLanes\":2.0,\"SplitReviewThresholdPercent\":35.0,\"ShoulderReviewThresholdPercent\":45.0,\"DirectionLaneCounts\":{\"$type\":\"System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Double, System.Private.CoreLib]], System.Private.CoreLib\"}}"
                         });
                 });
 
@@ -2126,6 +2261,15 @@ namespace Utah.Udot.ATSPM.OracleDatabaseProvider.Migrations
                             Abbreviation = "TSPD",
                             DisplayOrder = 134,
                             Name = "Transit Signal Priority Details",
+                            ShowOnAggregationSite = false,
+                            ShowOnWebsite = true
+                        },
+                        new
+                        {
+                            Id = 41,
+                            Abbreviation = "TOD",
+                            DisplayOrder = 135,
+                            Name = "Time Of Day",
                             ShowOnAggregationSite = false,
                             ShowOnWebsite = true
                         });

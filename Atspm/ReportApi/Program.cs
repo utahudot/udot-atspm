@@ -38,6 +38,7 @@ using Utah.Udot.Atspm.Business.PurdueCoordinationDiagram;
 using Utah.Udot.Atspm.Business.RampMetering;
 using Utah.Udot.Atspm.Business.SplitFail;
 using Utah.Udot.Atspm.Business.SplitMonitor;
+using Utah.Udot.Atspm.Business.TimeOfDay;
 using Utah.Udot.Atspm.Business.TimeSpaceDiagram;
 using Utah.Udot.Atspm.Business.TimingAndActuation;
 using Utah.Udot.Atspm.Business.TransitSignalPriority;
@@ -77,7 +78,8 @@ builder.Host
         {
             o.IncludeXmlComments(typeof(Program).Assembly);
             o.CustomOperationIds((controller, verb, action) => $"{verb}{controller}{action}");
-            o.CustomSchemaIds(type => type.Name);
+            // A generic type's name carries a backtick (KeyValuePair`2), which is not a valid schema name.
+            o.CustomSchemaIds(type => type.Name.Replace("`", ""));
             o.EnableAnnotations();
             o.AddAtspmSecurityDefinitions();
 
@@ -129,6 +131,7 @@ builder.Host
         s.AddScoped<IReportService<SplitMonitorOptions, IEnumerable<SplitMonitorResult>>, SplitMonitorReportService>();
         s.AddScoped<IReportService<TimeSpaceDiagramOptions, IEnumerable<TimeSpaceDiagramPhaseResult>>, TimeSpaceDiagramReportService>();
         s.AddScoped<IReportService<TimeSpaceDiagramAverageOptions, IEnumerable<TimeSpaceDiagramAveragePhaseResult>>, TimeSpaceDiagramAverageReportService>();
+        s.AddScoped<IReportService<TimeOfDayOptions, TimeOfDayResult>, TimeOfDayReportService>();
         s.AddScoped<IReportService<TransitSignalPriorityOptions, List<TransitSignalPriorityResult>>, TransitSignalPriorityReportService>();
         s.AddScoped<IReportService<TimingAndActuationsOptions, IEnumerable<TimingAndActuationsForPhaseResult>>, TimingAndActuactionReportService>();
         s.AddScoped<IReportService<TurningMovementCountsOptions, TurningMovementCountsResult>, TurningMovementCountReportService>();
@@ -167,6 +170,14 @@ builder.Host
         s.AddScoped<ITimeSpaceDiagramSrmSource, TimeSpaceDiagramSrmCsvSource>();
         s.AddScoped<TimeSpaceDiagramSrmService>();
         s.AddScoped<TimeSpaceAverageService>();
+        s.AddScoped<TimeOfDayService>();
+        s.AddScoped<TimeOfDayLocationService>();
+        s.AddScoped<ITimeOfDayObservationService, TimeOfDayObservationService>();
+        s.AddScoped<ITimeOfDayProfileService, TimeOfDayProfileService>();
+        s.AddScoped<ITimeOfDayRecommendationService, TimeOfDayRecommendationService>();
+        s.AddScoped<ITimeOfDayPlanScheduleService, TimeOfDayPlanScheduleService>();
+        s.AddScoped<ITimeOfDayPlanProfileService, TimeOfDayPlanProfileService>();
+        s.AddScoped<ITimeOfDaySplitPressureService, TimeOfDaySplitPressureService>();
         s.AddScoped<TimingAndActuationsForPhaseService>();
         s.AddScoped<PriorityDetailsReportService>();
         s.AddScoped<TimeSpaceDiagramReportService>();
