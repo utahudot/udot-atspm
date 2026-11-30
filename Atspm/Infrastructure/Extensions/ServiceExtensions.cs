@@ -27,6 +27,8 @@ using Utah.Udot.Atspm.Infrastructure.Repositories;
 using Utah.Udot.Atspm.Infrastructure.Repositories.AggregationRepositories;
 using Utah.Udot.Atspm.Infrastructure.Repositories.ConfigurationRepositories;
 using Utah.Udot.Atspm.Infrastructure.Repositories.EventLogRepositories;
+using Utah.Udot.Atspm.Infrastructure.Services.DataFormatting;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.Atspm.MySqlDatabaseProvider;
 using Utah.Udot.Atspm.OracleDatabaseProvider;
 using Utah.Udot.Atspm.PostgreSQLDatabaseProvider;
@@ -284,6 +286,18 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
                 }
             }
 
+            return services;
+        }
+
+        /// <summary>
+        /// Adds all implementations of <see cref="IDataFormatter"/> discovered across loaded assemblies along with <see cref="IDataExportService"/>.
+        /// </summary>
+        /// <param name="services">The service collection to register formatters into.</param>
+        /// <returns>The updated <see cref="IServiceCollection"/>.</returns>
+        public static IServiceCollection AddAtspmDataFormatters(this IServiceCollection services)
+        {
+            services.RegisterServicesByInterface<IDataFormatter>();
+            services.AddScoped<IDataExportService, DataExportService>();
             return services;
         }
     }

@@ -23,6 +23,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.ATSPM.DataApi.Dtos;
 using Utah.Udot.NetStandardToolkit.Common;
 
@@ -37,10 +38,17 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
     /// This abstract base class extends <see cref="LocationDataControllerBase{T}"/> with data type discovery
     /// and type-filtered query endpoints for compressed data tables.
     /// </remarks>
-    public abstract class CompressedDataControllerBase<T1, T2>(ICompressedDataRepository<T1> repository, ILocationRepository locations, ILogger log)
-        : LocationDataControllerBase<T1>(repository, locations, log) where T1 : CompressedDataBase where T2 : class
+    public abstract class CompressedDataControllerBase<T1, T2>(
+        ICompressedDataRepository<T1> repository,
+        ILocationRepository locations,
+        IDataExportService exportService,
+        ILogger log)
+        : LocationDataControllerBase<T1>(repository, locations, exportService, log) where T1 : CompressedDataBase where T2 : class
     {
         private readonly ICompressedDataRepository<T1> _repository = repository;
+
+        /// <inheritdoc/>
+        protected override bool IsBaseGetDataHeterogeneous => true;
 
         private static readonly XmlDocReader XmlDocs = new XmlDocReader(typeof(T2).Assembly);
         private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propertyCache = new();
@@ -59,7 +67,6 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         /// An unexpected error occurred while retrieving data types.
         /// </response>
         [HttpGet("[Action]")]
-        [Produces("application/json")]
         [ProducesResponseType(typeof(IReadOnlyList<DataTypeMeta>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -167,29 +174,21 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         /// Inclusive end date of the archive range. Must be greater than or equal to <paramref name="start"/>.</param>
         /// <param name="dataType">
         /// Name of the data type. Must map to a valid CLR type.</param>
+        /// <param name="formatOptions">
+        /// Optional formatting parameters controlling output format, timestamp format, and property/column casing.</param>
         /// <param name="cancellationToken">
         /// Token automatically provided by ASP.NET Core. Consumers can cancel the request by aborting the HTTP call.</param>
         /// <remarks>
         /// ### Response Format
-        /// - Content type: <c>application/json</c>
-        /// - Response is a JSON array of <see cref="CompressedDataBase"/> objects.
+        /// - Content type is selected via <c>?format=</c> or the HTTP <c>Accept</c> header (defaults to <c>application/json</c>).
         ///
         /// ### Example Request
         /// - GET /GetData/1014/{dataType}?start=2024-01-01&amp;end=2024-12-31
-        ///
-        /// ### Example Response (JSON Array)
-        /// ```json
-        /// [
-        ///   {"locationId":"1014","start":"2024-01-01T00:00:00Z","end":"2024-01-01T23:59:59Z"},
-        ///   {"locationId":"1014","start":"2024-01-02T00:00:00Z","end":"2024-01-02T23:59:59Z"}
-        /// ]
-        /// ```
         /// </remarks>
         /// <response code="200">Data successfully retrieved (may be empty).</response>
         /// <response code="400">Invalid date range, malformed request, or invalid data type.</response>
         /// <response code="404">Location not found.</response>
         [HttpGet("[action]/{locationIdentifier}/{dataType}")]
-        [Produces("application/json")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
@@ -200,17 +199,30 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
             [FromRoute] string dataType,
             [FromQuery, BindRequired] DateTime start,
             [FromQuery, BindRequired] DateTime end,
+            [FromQuery] DataFormatOptions formatOptions,
             CancellationToken cancellationToken)
         {
+            var formatter = ResolveFormatter(formatOptions, isHeterogeneous: false);
+            if (formatter == null) return StatusCode(StatusCodes.Status406NotAcceptable);
+
             var error = await ValidateInputs(locationIdentifier, start, end);
             if (error != null) return error;
 
             var typeError = ValidateDataType(dataType, out var type);
             if (typeError != null) return typeError;
 
-            var list = await _repository.GetData(locationIdentifier, start, end, type!)
-                                        .ToListAsync(cancellationToken);
-            return Ok(list);
+            return await ExportDataAsync(
+                _repository.GetData(locationIdentifier, start, end, type!),
+                type!,
+                isHeterogeneous: false,
+                filePrefix: dataType,
+                locationIdentifier,
+                start,
+                end,
+                formatOptions,
+                cancellationToken,
+                skipInputValidation: true,
+                resolvedFormatter: formatter);
         }
 
         /// <summary>
@@ -240,7 +252,6 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         /// <response code="404">Location not found.</response>
         [AllowAnonymous]
         [HttpGet("[action]/{locationIdentifier}/{dataType}")]
-        [Produces("application/json")]
         [ProducesResponseType(typeof(IEnumerable<DateOnly>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]

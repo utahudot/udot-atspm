@@ -23,8 +23,10 @@ using Microsoft.Net.Http.Headers;
 using Swashbuckle.AspNetCore.Annotations;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Interfaces;
+using Utah.Udot.Atspm.DataApi.Configuration;
 using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.NetStandardToolkit.Common;
 
 namespace Utah.Udot.ATSPM.DataApi.Controllers
@@ -43,10 +45,20 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
     [ApiController]
     [AuthorizePermission(AtspmAuthorization.Permissions.DataView)]
     [Route("api/v{version:apiVersion}/[controller]")]
-    public abstract class LocationDataControllerBase<T>(ILocationDataRepository<T> repository, ILocationRepository locations, ILogger log)
+    public abstract class LocationDataControllerBase<T>(
+        ILocationDataRepository<T> repository,
+        ILocationRepository locations,
+        IDataExportService exportService,
+        ILogger log)
         : ControllerBase where T : StartEndRange, ILocationLayer
     {
         private readonly ILocationDataRepository<T> _repository = repository;
+        private readonly IDataExportService _exportService = exportService;
+
+        /// <summary>
+        /// Indicates whether the base <c>GetData/{locationIdentifier}</c> endpoint can return heterogeneous record schemas.
+        /// </summary>
+        protected virtual bool IsBaseGetDataHeterogeneous => false;
 
         /// <summary>
         /// Repository used to validate and interact with location data.
@@ -125,24 +137,18 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         /// Inclusive start date of the archive range. Must be less than or equal to <paramref name="end"/>.</param>
         /// <param name="end">
         /// Inclusive end date of the archive range. Must be greater than or equal to <paramref name="start"/>.</param>
+        /// <param name="formatOptions">
+        /// Optional formatting parameters controlling output format, timestamp format, and property/column casing.
+        /// </param>
         /// <param name="cancellationToken">
         /// Token automatically provided by ASP.NET Core. Consumers can cancel the request by aborting the HTTP call.
         /// </param>
         /// <remarks>
         /// ### Response Format
-        /// - Content type: <c>application/json</c>
-        /// - Response is a JSON array of <typeparamref name="T"/> objects.
+        /// - Content type is selected via <c>?format=</c> or the HTTP <c>Accept</c> header (defaults to <c>application/json</c>).
         ///
         /// ### Example Request
         /// - GET /GetData/1014?start=2024-01-01&amp;end=2024-12-31
-        ///
-        /// ### Example Response (JSON Array)
-        /// ```json
-        /// [
-        ///   {"locationId":"1014","start":"2024-01-01T00:00:00Z","end":"2024-01-01T23:59:59Z"},
-        ///   {"locationId":"1014","start":"2024-01-02T00:00:00Z","end":"2024-01-02T23:59:59Z"}
-        /// ]
-        /// ```
         /// </remarks>
         /// <response code="200">Data successfully retrieved (may be empty).</response>
         /// <response code="400">Invalid date range or malformed request.</response>
@@ -157,14 +163,19 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
             [FromRoute] string locationIdentifier,
             [FromQuery, BindRequired] DateTime start,
             [FromQuery, BindRequired] DateTime end,
+            [FromQuery] DataFormatOptions formatOptions,
             CancellationToken cancellationToken)
         {
-            var error = await ValidateInputs(locationIdentifier, start, end);
-            if (error != null) return error;
-
-            var list = await _repository.GetData(locationIdentifier, start, end).ToListAsync(cancellationToken);
-
-            return Ok(list);
+            return await ExportDataAsync(
+                _repository.GetData(locationIdentifier, start, end),
+                typeof(T),
+                IsBaseGetDataHeterogeneous,
+                ControllerContext.ActionDescriptor.ControllerName,
+                locationIdentifier,
+                start,
+                end,
+                formatOptions,
+                cancellationToken);
         }
 
         /// <summary>
@@ -191,7 +202,6 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         /// <response code="404">Location not found.</response>
         [AllowAnonymous]
         [HttpGet("[action]/{locationIdentifier}")]
-        [Produces("application/json")]
         [ProducesResponseType(typeof(IEnumerable<DateOnly>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
@@ -206,6 +216,95 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
             var result = _repository.GetDaysWithData(locationIdentifier, start, end);
 
             return Ok(result);
+        }
+
+        /// <summary>
+        /// Resolves the <see cref="IDataFormatter"/> for the current request using <paramref name="formatOptions"/>
+        /// and the HTTP <c>Accept</c> header.
+        /// </summary>
+        /// <param name="formatOptions">Optional formatting options from the query string.</param>
+        /// <param name="isHeterogeneous">True when the endpoint may return heterogeneous record schemas.</param>
+        /// <returns>The resolved <see cref="IDataFormatter"/>, or <c>null</c> if unsupported.</returns>
+        protected IDataFormatter? ResolveFormatter(DataFormatOptions? formatOptions, bool isHeterogeneous)
+        {
+            var acceptedMediaTypes = Request.GetTypedHeaders().Accept?
+                .OrderByDescending(h => h.Quality ?? 1.0)
+                .Select(h => h.MediaType.Value)
+                .Where(v => !string.IsNullOrEmpty(v))
+                .Cast<string>()
+                .ToList();
+
+            return _exportService.ResolveFormatter(formatOptions?.Format, acceptedMediaTypes, isHeterogeneous);
+        }
+
+        /// <summary>
+        /// Resolves the requested <see cref="IDataFormatter"/>, validates common inputs, sets response headers,
+        /// and streams formatted data directly to the HTTP response body.
+        /// </summary>
+        /// <param name="data">The asynchronous data sequence from the repository.</param>
+        /// <param name="recordType">The concrete CLR type describing the record schema.</param>
+        /// <param name="isHeterogeneous">True when the stream may contain multiple record schemas.</param>
+        /// <param name="filePrefix">Filename prefix used when <see cref="IDataFormatter.IsFileDownload"/> is true.</param>
+        /// <param name="locationIdentifier">Location identifier.</param>
+        /// <param name="start">Start date/time of the query range.</param>
+        /// <param name="end">End date/time of the query range.</param>
+        /// <param name="formatOptions">Optional formatting options.</param>
+        /// <param name="cancellationToken">Token used to cancel export.</param>
+        /// <param name="skipInputValidation">True when the caller has already run <see cref="ValidateInputs"/>.</param>
+        /// <param name="resolvedFormatter">Optional pre-resolved <see cref="IDataFormatter"/>.</param>
+        /// <returns>An <see cref="ActionResult"/> representing the exported response or an error result.</returns>
+        protected async Task<ActionResult> ExportDataAsync(
+            IAsyncEnumerable<T> data,
+            Type recordType,
+            bool isHeterogeneous,
+            string filePrefix,
+            string locationIdentifier,
+            DateTime start,
+            DateTime end,
+            DataFormatOptions? formatOptions,
+            CancellationToken cancellationToken,
+            bool skipInputValidation = false,
+            IDataFormatter? resolvedFormatter = null)
+        {
+            var formatter = resolvedFormatter ?? ResolveFormatter(formatOptions, isHeterogeneous);
+            if (formatter == null)
+            {
+                return StatusCode(StatusCodes.Status406NotAcceptable);
+            }
+
+            if (!skipInputValidation)
+            {
+                var error = await ValidateInputs(locationIdentifier, start, end);
+                if (error != null) return error;
+            }
+
+            Response.ContentType = formatter.ContentType;
+            if (formatter.IsFileDownload)
+            {
+                var fileName = SanitizeFileName($"{filePrefix}_{locationIdentifier}_{start:yyyy-MM-dd}_{end:yyyy-MM-dd}{formatter.FileExtension}");
+                Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment")
+                {
+                    FileName = fileName
+                }.ToString();
+            }
+
+            await _exportService.ExportAsync(data, recordType, formatter, Response.Body, formatOptions, cancellationToken);
+            return new EmptyResult();
+        }
+
+        private static string SanitizeFileName(string fileName)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var chars = fileName.ToCharArray();
+            for (var i = 0; i < chars.Length; i++)
+            {
+                if (Array.IndexOf(invalid, chars[i]) >= 0)
+                {
+                    chars[i] = '_';
+                }
+            }
+
+            return new string(chars);
         }
 
         /// <summary>
@@ -299,6 +398,10 @@ namespace Utah.Udot.ATSPM.DataApi.Controllers
         {
             if (end <= start)
                 return CreateProblemResult(StatusCodes.Status400BadRequest, "Invalid date range", "End must be > start");
+
+            var maxDays = HttpContext?.RequestServices.GetService<IOptions<DataQueryOptions>>()?.Value.MaxDateRangeDays;
+            if (maxDays is > 0 && (end - start) > TimeSpan.FromDays(maxDays.Value))
+                return CreateProblemResult(StatusCodes.Status400BadRequest, "Date range too large", $"Date range cannot exceed {maxDays.Value} days.");
 
             if (!await _locations.LocationExists(locationIdentifier))
                 return CreateProblemResult(StatusCodes.Status404NotFound, "Location not found", $"No location '{locationIdentifier}' exists.");

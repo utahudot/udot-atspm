@@ -91,4 +91,35 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             return tcs.Task;
         }
     }
+
+    //HACK: move to toolkit
+    /// <summary>
+    /// Extension methods for converting <see cref="DateTime"/> values to Unix epoch timestamps.
+    /// </summary>
+    public static class DateTimeExtensions
+    {
+        private static readonly DateTime UnixEpoch = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>
+        /// Converts a <see cref="DateTime"/> to whole Unix epoch seconds.
+        /// </summary>
+        /// <param name="value">The timestamp to convert.</param>
+        /// <returns>Seconds since 1970-01-01T00:00:00Z.</returns>
+        public static long ToUnixSeconds(this DateTime value)
+        {
+            var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            return (long)(utc - UnixEpoch).TotalSeconds;
+        }
+
+        /// <summary>
+        /// Converts a <see cref="DateTime"/> to Unix epoch milliseconds.
+        /// </summary>
+        /// <param name="value">The timestamp to convert.</param>
+        /// <returns>Milliseconds since 1970-01-01T00:00:00Z.</returns>
+        public static long ToUnixMilliseconds(this DateTime value)
+        {
+            var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            return (long)(utc - UnixEpoch).TotalMilliseconds;
+        }
+    }
 }

@@ -17,6 +17,7 @@
 
 using Asp.Versioning;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.ATSPM.DataApi.Controllers;
 
 namespace Utah.Udot.Atspm.DataApi.Controllers
@@ -27,8 +28,12 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
     /// </summary>
     /// <inheritdoc/>
     [ApiVersion("1.0")]
-    public class SignalTimingPlanController(ISignalTimingPlanRepository repository, ILocationRepository locations, ILogger<SignalTimingPlanController> log)
-        : LocationDataControllerBase<SignalTimingPlan>(repository, locations, log)
+    public class SignalTimingPlanController(
+        ISignalTimingPlanRepository repository,
+        ILocationRepository locations,
+        IDataExportService exportService,
+        ILogger<SignalTimingPlanController> log)
+        : LocationDataControllerBase<SignalTimingPlan>(repository, locations, exportService, log)
     {
         private readonly ISignalTimingPlanRepository _repository = repository;
     }

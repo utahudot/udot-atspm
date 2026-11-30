@@ -15,6 +15,7 @@
 // limitations under the License.
 #endregion
 
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -24,6 +25,7 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Utah.Udot.Atspm.Data;
+using Utah.Udot.Atspm.DataApi.Configuration;
 using Utah.Udot.Atspm.DataApi.CustomOperations;
 using Utah.Udot.Atspm.Infrastructure.Common;
 
@@ -43,8 +45,6 @@ builder.Host
             o.ReturnHttpNotAcceptable = true;
             o.Filters.Add(new ProducesResponseTypeAttribute(StatusCodes.Status406NotAcceptable));
             o.Filters.Add(new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json"));
-            //o.Filters.Add(new ProducesAttribute("application/json", "application/xml"));
-            //o.OutputFormatters.Add(new EventLogCsvFormatter());
             o.OutputFormatters.RemoveType<StringOutputFormatter>();
         })
         .AddNewtonsoftJson();
@@ -64,12 +64,21 @@ builder.Host
             o.CustomSchemaIds(type => type.Name);
             o.EnableAnnotations();
             o.AddAtspmSecurityDefinitions();
-            //o.OperationFilter<TimestampFormatHeader>();
             o.OperationFilter<DataTypeEnumOperationFilter>();
+            o.OperationFilter<DataFormatterOperationFilter>();
             o.DocumentFilter<GenerateAggregationSchemas>();
             o.DocumentFilter<GenerateEventSchemas>();
         });
         s.AddConfiguredCors(builder.Configuration);
+        s.PostConfigure<CorsOptions>(options =>
+        {
+            var defaultPolicy = options.GetPolicy("Default");
+            if (defaultPolicy != null && !defaultPolicy.ExposedHeaders.Contains("Content-Disposition", StringComparer.OrdinalIgnoreCase))
+            {
+                defaultPolicy.ExposedHeaders.Add("Content-Disposition");
+            }
+        });
+        s.Configure<DataQueryOptions>(h.Configuration.GetSection("DataQuery"));
         s.AddHttpLogging(l =>
         {
             l.LoggingFields = HttpLoggingFields.All;
@@ -83,6 +92,7 @@ builder.Host
         s.AddAtspmEFConfigRepositories();
         s.AddAtspmEFEventLogRepositories();
         s.AddAtspmEFAggregationRepositories();
+        s.AddAtspmDataFormatters();
         s.AddPathBaseFilter(h);
         s.AddAtspmIdentity(h);
         s.AddHealthChecks();

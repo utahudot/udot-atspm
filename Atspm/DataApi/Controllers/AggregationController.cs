@@ -17,6 +17,7 @@
 
 using Asp.Versioning;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.ATSPM.DataApi.Controllers;
 
 namespace Utah.Udot.Atspm.DataApi.Controllers
@@ -27,8 +28,12 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
     /// </summary>
     /// <inheritdoc/>
     [ApiVersion("1.0")]
-    public class AggregationController(IAggregationRepository repository, ILocationRepository locations, ILogger<AggregationController> log)
-        : CompressedDataControllerBase<CompressedAggregationBase, AggregationModelBase>(repository, locations, log)
+    public class AggregationController(
+        IAggregationRepository repository,
+        ILocationRepository locations,
+        IDataExportService exportService,
+        ILogger<AggregationController> log)
+        : CompressedDataControllerBase<CompressedAggregationBase, AggregationModelBase>(repository, locations, exportService, log)
     {
         private readonly IAggregationRepository _repository = repository;
     }

@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Swashbuckle.AspNetCore.Annotations;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.ATSPM.DataApi.Controllers;
 
 namespace Utah.Udot.Atspm.DataApi.Controllers
@@ -29,8 +30,13 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
     /// for querying raw device log data
     /// </summary>
     [ApiVersion("1.0")]
-    public class EventLogController(IEventLogRepository repository, ILocationRepository locations, IDeviceRepository devices, ILogger<EventLogController> log)
-        : CompressedDataControllerBase<CompressedEventLogBase, EventLogModelBase>(repository, locations, log)
+    public class EventLogController(
+        IEventLogRepository repository,
+        ILocationRepository locations,
+        IDeviceRepository devices,
+        IDataExportService exportService,
+        ILogger<EventLogController> log)
+        : CompressedDataControllerBase<CompressedEventLogBase, EventLogModelBase>(repository, locations, exportService, log)
     {
         private readonly IEventLogRepository _repository = repository;
         private readonly IDeviceRepository _devices = devices;
@@ -105,19 +111,20 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
         /// <param name="end">
         /// Inclusive end date of the archive range. Must be greater than or equal to <paramref name="start"/>.
         /// </param>
+        /// <param name="formatOptions">
+        /// Optional formatting parameters controlling output format, timestamp format, and property/column casing.
+        /// </param>
         /// <param name="cancellationToken">
         /// Token automatically provided by ASP.NET Core. Consumers can cancel the request by aborting the HTTP call.
         /// </param>
         /// <remarks>
         /// ### Response Format
-        /// - Content type: <c>application/json</c>
-        /// - Response is a JSON array of <see cref="CompressedEventLogBase"/> objects.
+        /// - Content type is selected via <c>?format=</c> or the HTTP <c>Accept</c> header (defaults to <c>application/json</c>).
         /// </remarks>
         /// <response code="200">Data successfully retrieved (may be empty).</response>
         /// <response code="400">Invalid date range, malformed request, or invalid data type.</response>
         /// <response code="404">Location not found.</response>
         [HttpGet("[Action]/{locationIdentifier}/{deviceId:int}")]
-        [Produces("application/json")]
         [ProducesResponseType(typeof(IEnumerable<CompressedEventLogBase>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
@@ -128,17 +135,30 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
             [FromRoute] int deviceId,
             [FromQuery, BindRequired] DateTime start,
             [FromQuery, BindRequired] DateTime end,
+            [FromQuery] DataFormatOptions formatOptions,
             CancellationToken cancellationToken)
         {
+            var formatter = ResolveFormatter(formatOptions, isHeterogeneous: true);
+            if (formatter == null) return StatusCode(StatusCodes.Status406NotAcceptable);
+
             var error = await ValidateInputs(locationIdentifier, start, end);
             if (error != null) return error;
 
             if (!await _devices.DeviceExists(deviceId))
                 return CreateProblemResult(StatusCodes.Status404NotFound, "Device not found", $"No device id '{deviceId}' exists.");
 
-            var list = await _repository.GetData(locationIdentifier, start, end, deviceId)
-                                        .ToListAsync(cancellationToken);
-            return Ok(list);
+            return await ExportDataAsync(
+                _repository.GetData(locationIdentifier, start, end, deviceId),
+                typeof(CompressedEventLogBase),
+                isHeterogeneous: true,
+                filePrefix: $"EventLog_{deviceId}",
+                locationIdentifier,
+                start,
+                end,
+                formatOptions,
+                cancellationToken,
+                skipInputValidation: true,
+                resolvedFormatter: formatter);
         }
 
         /// <summary>
@@ -221,19 +241,20 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
         /// <param name="dataType">
         /// Name of the data type. Must map to a valid CLR type.
         /// </param>
+        /// <param name="formatOptions">
+        /// Optional formatting parameters controlling output format, timestamp format, and property/column casing.
+        /// </param>
         /// <param name="cancellationToken">
         /// Token automatically provided by ASP.NET Core. Consumers can cancel the request by aborting the HTTP call.
         /// </param>
         /// <remarks>
         /// ### Response Format
-        /// - Content type: <c>application/json</c>
-        /// - Response is a JSON array of <see cref="CompressedEventLogBase"/> objects.
+        /// - Content type is selected via <c>?format=</c> or the HTTP <c>Accept</c> header (defaults to <c>application/json</c>).
         /// </remarks>
         /// <response code="200">Data successfully retrieved (may be empty).</response>
         /// <response code="400">Invalid date range, malformed request, or invalid data type.</response>
         /// <response code="404">Location not found.</response>
         [HttpGet("[action]/{locationIdentifier}/{dataType}/{deviceId:int}")]
-        [Produces("application/json")]
         [ProducesResponseType(typeof(IEnumerable<CompressedEventLogBase>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
@@ -245,8 +266,12 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
             [FromRoute] int deviceId,
             [FromQuery, BindRequired] DateTime start,
             [FromQuery, BindRequired] DateTime end,
+            [FromQuery] DataFormatOptions formatOptions,
             CancellationToken cancellationToken)
         {
+            var formatter = ResolveFormatter(formatOptions, isHeterogeneous: false);
+            if (formatter == null) return StatusCode(StatusCodes.Status406NotAcceptable);
+
             var error = await ValidateInputs(locationIdentifier, start, end);
             if (error != null) return error;
 
@@ -256,9 +281,18 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
             if (!await _devices.DeviceExists(deviceId))
                 return CreateProblemResult(StatusCodes.Status404NotFound, "Device not found", $"No device id '{deviceId}' exists.");
 
-            var list = await _repository.GetData(locationIdentifier, start, end, type!, deviceId)
-                                        .ToListAsync(cancellationToken);
-            return Ok(list);
+            return await ExportDataAsync(
+                _repository.GetData(locationIdentifier, start, end, type!, deviceId),
+                type!,
+                isHeterogeneous: false,
+                filePrefix: $"{dataType}_{deviceId}",
+                locationIdentifier,
+                start,
+                end,
+                formatOptions,
+                cancellationToken,
+                skipInputValidation: true,
+                resolvedFormatter: formatter);
         }
     }
 }
