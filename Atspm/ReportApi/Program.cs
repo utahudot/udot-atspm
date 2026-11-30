@@ -60,6 +60,7 @@ using Utah.Udot.ATSPM.ReportApi.ReportServices;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 
 builder.Host
     .ApplyVolumeConfiguration()
@@ -85,15 +86,7 @@ builder.Host
 
         });
         s.AddConfiguredCors(builder.Configuration);
-        s.AddHttpLogging(l =>
-        {
-            l.LoggingFields = HttpLoggingFields.All;
-            //l.RequestHeaders.Add("My-Request-Header");
-            //l.ResponseHeaders.Add("My-Response-Header");
-            //l.MediaTypeOptions.AddText("application/json");
-            l.RequestBodyLogLimit = 4096;
-            l.ResponseBodyLogLimit = 4096;
-        });
+        s.AddConfiguredHttpLogging(h);
 
         s.AddAtspmDbContext(h);
         s.AddAtspmEFEventLogRepositories();
@@ -256,9 +249,11 @@ if (!app.Environment.IsProduction())
 else
 {
     app.UseExceptionHandler();
+    app.UseHsts();
 }
 
 //Security
+app.UseSecurityHeaders();
 app.UseHttpsRedirection();
 app.UseCors("AllowAll");
 app.UseAuthentication();

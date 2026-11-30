@@ -15,6 +15,10 @@
 // limitations under the License.
 #endregion
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using System.ComponentModel;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.ATSPM.Infrastructure.Workflows;
@@ -89,6 +93,80 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             }
 
             return tcs.Task;
+        }
+    }
+
+    /// <summary>
+    /// Service collection extensions for configuring environment-aware HTTP logging.
+    /// </summary>
+    /// <remarks>
+    /// Move to <c>Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions</c> (<c>NetStandardToolkit/Extensions/ServiceCollectionExtensions.cs</c>).
+    /// </remarks>
+    public static class HttpLoggingServiceCollectionExtensions
+    {
+        /// <summary>
+        /// Registers environment-aware HTTP logging that avoids logging request/response bodies and sensitive headers in staging and production.
+        /// </summary>
+        /// <param name="services">The service collection to configure.</param>
+        /// <param name="host">The host builder context used to inspect the current environment.</param>
+        /// <returns>The updated <see cref="IServiceCollection"/>.</returns>
+        public static IServiceCollection AddConfiguredHttpLogging(this IServiceCollection services, HostBuilderContext host)
+        {
+            services.AddHttpLogging(options =>
+            {
+                options.CombineLogs = true;
+
+                if (host.HostingEnvironment.IsDevelopment())
+                {
+                    options.LoggingFields =
+                        HttpLoggingFields.RequestMethod |
+                        HttpLoggingFields.RequestPath |
+                        HttpLoggingFields.RequestQuery |
+                        HttpLoggingFields.RequestHeaders |
+                        HttpLoggingFields.ResponseStatusCode |
+                        HttpLoggingFields.ResponseHeaders |
+                        HttpLoggingFields.Duration;
+                }
+                else
+                {
+                    options.LoggingFields =
+                        HttpLoggingFields.RequestMethod |
+                        HttpLoggingFields.RequestPath |
+                        HttpLoggingFields.RequestQuery |
+                        HttpLoggingFields.ResponseStatusCode |
+                        HttpLoggingFields.Duration;
+                }
+            });
+
+            return services;
+        }
+    }
+
+    /// <summary>
+    /// Application builder extensions for applying standard HTTP security response headers.
+    /// </summary>
+    /// <remarks>
+    /// Move to <c>Utah.Udot.NetStandardToolkit.Extensions.ApplicationBuilderExtensions</c> (<c>NetStandardToolkit/Extensions/ApplicationBuilderExtensions.cs</c>).
+    /// </remarks>
+    public static class SecurityHeadersApplicationBuilderExtensions
+    {
+        /// <summary>
+        /// Adds defensive HTTP security response headers (<c>X-Content-Type-Options</c>, <c>X-Frame-Options</c>,
+        /// <c>Referrer-Policy</c>, and <c>Permissions-Policy</c>) to all responses.
+        /// </summary>
+        /// <param name="app">The application builder pipeline.</param>
+        /// <returns>The updated <see cref="IApplicationBuilder"/>.</returns>
+        public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app)
+        {
+            return app.Use(async (context, next) =>
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers["X-Frame-Options"] = "DENY";
+                context.Response.Headers["Referrer-Policy"] = "no-referrer";
+                context.Response.Headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+
+                await next();
+            });
         }
     }
 }

@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -264,11 +265,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             swaggerGenOptions.AddSecurityDefinition(jwtSecurityScheme.Reference.Id, jwtSecurityScheme);
             swaggerGenOptions.AddSecurityDefinition(apiKeySecurityScheme.Reference.Id, apiKeySecurityScheme);
 
-            swaggerGenOptions.AddSecurityRequirement(new OpenApiSecurityRequirement
-            {
-                { jwtSecurityScheme, Array.Empty<string>() },
-                { apiKeySecurityScheme, Array.Empty<string>() }
-            });
+            swaggerGenOptions.OperationFilter<AuthorizeOperationFilter>();
 
             return swaggerGenOptions;
         }
@@ -415,6 +412,60 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             });
 
             return services;
+        }
+    }
+
+    /// <summary>
+    /// Populates OpenAPI security requirements per operation based on <see cref="IAuthorizeData"/> and <see cref="IAllowAnonymous"/> metadata.
+    /// </summary>
+    public sealed class AuthorizeOperationFilter : IOperationFilter
+    {
+        private static readonly OpenApiSecurityRequirement BearerRequirement = new()
+        {
+            {
+                new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference
+                    {
+                        Id = JwtBearerDefaults.AuthenticationScheme,
+                        Type = ReferenceType.SecurityScheme
+                    }
+                },
+                Array.Empty<string>()
+            }
+        };
+
+        private static readonly OpenApiSecurityRequirement ApiKeyRequirement = new()
+        {
+            {
+                new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference
+                    {
+                        Id = "ApiKey",
+                        Type = ReferenceType.SecurityScheme
+                    }
+                },
+                Array.Empty<string>()
+            }
+        };
+
+        /// <inheritdoc/>
+        public void Apply(OpenApiOperation operation, OperationFilterContext context)
+        {
+            var metadata = context.ApiDescription.ActionDescriptor.EndpointMetadata;
+
+            var allowsAnonymous = metadata.OfType<IAllowAnonymous>().Any();
+            var requiresAuth = metadata.OfType<IAuthorizeData>().Any();
+
+            if (requiresAuth && !allowsAnonymous)
+            {
+                operation.Security = new List<OpenApiSecurityRequirement>
+                {
+                    BearerRequirement,
+                    ApiKeyRequirement
+                };
+            }
         }
     }
 }

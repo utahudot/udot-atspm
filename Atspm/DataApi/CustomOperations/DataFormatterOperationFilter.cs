@@ -49,6 +49,7 @@ namespace Utah.Udot.Atspm.DataApi.CustomOperations
                 ? _formatters.Where(f => f.SupportsHeterogeneousTypes).ToList()
                 : _formatters;
 
+            formatParam.Name = formatParam.Name.ToCase(PropertyCasing.CamelCase);
             formatParam.Required = false;
             formatParam.Description = isHeterogeneous
                 ? "Output format (defaults to json). Tabular formats such as csv require a specific dataType endpoint."
@@ -96,6 +97,7 @@ namespace Utah.Udot.Atspm.DataApi.CustomOperations
 
             if (param == null) return;
 
+            param.Name = param.Name.ToCase(PropertyCasing.CamelCase);
             param.Required = false;
             param.Schema = new OpenApiSchema
             {
