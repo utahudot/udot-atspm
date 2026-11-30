@@ -20,6 +20,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
     /// <summary>
     /// Configuration options for extracting controller event logs.
     /// </summary>
+    [ConfigurationSection(nameof(EventLogExtractConfiguration), "Configuration for extracting raw event log files")]
     public class EventLogExtractConfiguration
     {
         /// <summary>
