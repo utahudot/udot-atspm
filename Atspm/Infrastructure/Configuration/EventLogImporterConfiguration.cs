@@ -22,6 +22,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
     /// <summary>
     /// Options pattern model for services that implement <see cref="IEventLogImporter"/>
     /// </summary>
+    [ConfigurationSection(nameof(EventLogImporterConfiguration), "Configuration for importing raw data logs from devices")]
     [SystemConfigurable]
     public class EventLogImporterConfiguration
     {
