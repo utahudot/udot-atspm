@@ -165,7 +165,8 @@ namespace Utah.Udot.ATSPM.InfrastructureTests.WorkflowSteps
                 if (sut.TryReceive(out var chunk)) results.Add(chunk);
             }
 
-            Assert.Equal(2, results.Count);
+            // Assert
+            Assert.Equal(2, results.Count); // Two location groups: L1 and L2
 
             var l1Group = results.First(g => g.Any(p => p.LocationIdentifier == "L1")).ToList();
             var l2Group = results.First(g => g.Any(p => p.LocationIdentifier == "L2")).ToList();

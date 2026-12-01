@@ -57,7 +57,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Services.WatchDogServices
                 rampMissedDetectorHitsStartScanDate,
                 rampMissedDetectorHitsEndScanDate,
                 rampMissedDetectorHitsStartScanDate.Date + new TimeSpan(_options.RampDetectorStartHour, 0, 0),
-                rampMissedDetectorHitsEndScanDate.Date + new TimeSpan(_options.RampDetectorEndHour, 0, 0),
+                rampMissedDetectorHitsStartScanDate.Date + new TimeSpan(_options.RampDetectorEndHour, 0, 0),
                 rampMissedDetectorHitsStartScanDate.Date + new TimeSpan(_options.RampMissedDetectorHitStartHour, 0, 0),
                 rampMissedDetectorHitsEndScanDate.Date + new TimeSpan(_options.RampMissedDetectorHitEndHour, 0, 0),
                 pmScanDate.Date + new TimeSpan(_options.RampMainlineStartHour, 0, 0),

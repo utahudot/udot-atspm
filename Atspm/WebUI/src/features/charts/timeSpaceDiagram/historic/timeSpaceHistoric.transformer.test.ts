@@ -21,6 +21,7 @@ import { getCycleContinuationPatternFill } from '../shared/transformers/timeSpac
 import type {
   RawTimeSpaceDiagramResponse,
   RawTimeSpaceHistoricData,
+  TimeSpaceDisplayProps,
 } from '../shared/types'
 import transformTimeSpaceHistoricData from './timeSpaceHistoric.transformer'
 
@@ -29,6 +30,28 @@ let originalCanvasGetContext: typeof HTMLCanvasElement.prototype.getContext
 type GraphicNode = {
   style?: Record<string, unknown>
   children?: GraphicNode[]
+}
+
+function stripRichText(text: string): string {
+  return text.replace(/\{[^|}]+\|([^}]+)\}/g, '$1')
+}
+
+function collectRenderTexts(node: unknown): string[] {
+  if (!node || typeof node !== 'object') return []
+
+  const candidate = node as {
+    children?: unknown[]
+    style?: { text?: unknown }
+  }
+  const ownText =
+    typeof candidate.style?.text === 'string'
+      ? [stripRichText(candidate.style.text)]
+      : []
+  const childTexts = Array.isArray(candidate.children)
+    ? candidate.children.flatMap((child) => collectRenderTexts(child))
+    : []
+
+  return [...ownText, ...childTexts]
 }
 
 function buildHistoricLocation(
@@ -83,6 +106,7 @@ function buildHistoricLocation(
     },
     order: phaseType === 'Primary' ? 1 : 2,
     cycleLength: null,
+    programmedSplit: 45,
     isPhaseOverLap: false,
     tspNumberCheckins: 0,
     tspNumberCheckouts: 0,
@@ -93,6 +117,24 @@ function buildHistoricLocation(
     srmEntityTracks: [],
     ...overrides,
   }
+}
+
+function buildHistoricRouteEnd(
+  phaseType: 'Primary' | 'Opposing'
+): RawTimeSpaceHistoricData {
+  return buildHistoricLocation(phaseType, {
+    locationIdentifier:
+      phaseType === 'Primary' ? 'primary-route-end' : 'opposing-route-end',
+    locationDescription: `${phaseType} route end`,
+    distanceToNextLocation: 0,
+    distanceToPreviousLocation: 100,
+    calculatedDistanceToNext: 0,
+    calculatedDistanceToPrevious: 100,
+    order: 2,
+    laneByLaneCountDetectors: [],
+    advanceCountDetectors: [],
+    stopBarPresenceDetectors: [],
+  })
 }
 
 function renderStopBarPresenceNode(
@@ -160,6 +202,68 @@ function renderStopBarPresenceNode(
 }
 
 describe('transformTimeSpaceHistoricData detection series interaction', () => {
+  it.each(['distance', 'sequence', 'hybrid'] as const)(
+    'aligns GPX with the directional signal rows in %s spacing',
+    (distanceSpacingMode) => {
+      const rows = [
+        buildHistoricLocation('Primary', {
+          locationIdentifier: '7000',
+          order: 0,
+        }),
+        buildHistoricLocation('Primary', {
+          locationIdentifier: '7001',
+          order: 1,
+        }),
+        buildHistoricLocation('Opposing', {
+          locationIdentifier: '7001',
+          order: 0,
+        }),
+        buildHistoricLocation('Opposing', {
+          locationIdentifier: '7000',
+          order: 1,
+        }),
+      ]
+      const result = transformTimeSpaceHistoricData(
+        {
+          type: ToolType.TimeSpaceHistoric,
+          data: rows.map((row) => ({
+            isSuccess: true,
+            error: null,
+            result: row,
+          })),
+        },
+        { distanceSpacingMode }
+      )
+      const chart = result.data.chart as EChartsOption
+      const series = chart.series as SeriesOption[]
+      const route = (result.data.chart.displayProps as TimeSpaceDisplayProps)
+        .gpxRoute
+      if (!route) throw new Error('Expected the chart to provide a GPX route')
+
+      expect(route.signals).toHaveLength(2)
+      for (const signal of route.signals) {
+        const primary = series.find(
+          (entry) =>
+            String(entry.id).startsWith(
+              `Cycle Rail ${signal.locationIdentifier} `
+            ) && String(entry.id).endsWith(' primary')
+        )
+        const opposing = series.find(
+          (entry) =>
+            String(entry.id).startsWith(
+              `Cycle Rail ${signal.locationIdentifier} `
+            ) && String(entry.id).endsWith(' opposing')
+        )
+        expect(signal.primaryChartPosition).toBe(
+          (primary?.data as [string, number][])[0][1]
+        )
+        expect(signal.opposingChartPosition).toBe(
+          (opposing?.data as [string, number][])[0][1]
+        )
+      }
+    }
+  )
+
   beforeAll(() => {
     originalCanvasGetContext = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = jest.fn(() => null)
@@ -355,12 +459,22 @@ describe('transformTimeSpaceHistoricData detection series interaction', () => {
         {
           isSuccess: true,
           error: null,
+          result: buildHistoricRouteEnd('Primary'),
+        },
+        {
+          isSuccess: true,
+          error: null,
           result: buildHistoricLocation('Opposing', {
             tmcForPhase: {
               leftTurnEvents: [{ start: '2026-04-07T08:27:00Z' }] as never[],
               rightTurnEvents: [{ start: '2026-04-07T08:28:00Z' }] as never[],
             },
           }),
+        },
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricRouteEnd('Opposing'),
         },
       ],
     }
@@ -385,8 +499,7 @@ describe('transformTimeSpaceHistoricData detection series interaction', () => {
       (entry) => String(entry.name) === 'Left Turn SBT ph6'
     )
     const opposingLeftTurnData = opposingLeftTurn?.data as
-      | Array<[string, number] | null>
-      | undefined
+      Array<[string, number] | null> | undefined
 
     expect(primaryLeftTurn).toBeDefined()
     expect(opposingLeftTurn).toBeDefined()
@@ -835,6 +948,11 @@ describe('transformTimeSpaceHistoricData detection series interaction', () => {
         {
           isSuccess: true,
           error: null,
+          result: buildHistoricRouteEnd('Primary'),
+        },
+        {
+          isSuccess: true,
+          error: null,
           result: buildHistoricLocation('Opposing', {
             srmEntityTracks: [
               {
@@ -857,6 +975,11 @@ describe('transformTimeSpaceHistoricData detection series interaction', () => {
             ],
           }),
         },
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricRouteEnd('Opposing'),
+        },
       ],
     }
 
@@ -871,6 +994,71 @@ describe('transformTimeSpaceHistoricData detection series interaction', () => {
     const data = srmCollection?.data as [string, number][]
 
     expect(data[1][1]).toBeLessThan(data[0][1])
+  })
+
+  it('draws the configured opposing lane forward when the route is reversed', () => {
+    const response: RawTimeSpaceDiagramResponse = {
+      type: ToolType.TimeSpaceHistoric,
+      data: [
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricLocation('Primary'),
+        },
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricRouteEnd('Primary'),
+        },
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricLocation('Opposing', {
+            srmEntityTracks: [
+              {
+                entityId: 'bus-42',
+                points: [
+                  {
+                    time: '2026-04-07T08:00:00Z',
+                    timestampMs: Date.parse('2026-04-07T08:00:00Z'),
+                    distance: 0,
+                    intersectionId: 'opposing-location',
+                  },
+                  {
+                    time: '2026-04-07T08:01:00Z',
+                    timestampMs: Date.parse('2026-04-07T08:01:00Z'),
+                    distance: 20,
+                    intersectionId: 'opposing-location',
+                  },
+                ],
+              },
+            ],
+          }),
+        },
+        {
+          isSuccess: true,
+          error: null,
+          result: buildHistoricRouteEnd('Opposing'),
+        },
+      ],
+    }
+
+    const result = transformTimeSpaceHistoricData(response, {
+      routeOrientation: 'reversed',
+    })
+    const chart = result.data.chart as EChartsOption
+    const series = Array.isArray(chart.series)
+      ? (chart.series as SeriesOption[])
+      : []
+    const srmCollection = series.find(
+      (entry) => String(entry.name) === 'SRM Collection SBT ph6'
+    )
+    const data = srmCollection?.data as [string, number][]
+
+    expect(
+      (chart.displayProps as { locations?: string[] } | undefined)?.locations
+    ).toEqual(['opposing-location', 'opposing-route-end'])
+    expect(data[1][1]).toBeGreaterThan(data[0][1])
   })
 
   it('renders stop-bar-presence continuations in striped grey', () => {

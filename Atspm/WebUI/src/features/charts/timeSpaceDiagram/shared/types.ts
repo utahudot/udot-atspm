@@ -21,7 +21,7 @@ import {
   PedestrianInterval,
 } from '@/features/charts/timingAndActuation/types'
 import { GpxPoint } from './gpxFileParser'
-import type { SrmEntityTrack } from './srmFileParser'
+import type { GpxRoute } from './gpxRoutePlacement'
 
 export const TIME_SPACE_GPX_TRACKS_LEGEND_NAME = 'GPX Tracks'
 
@@ -97,6 +97,8 @@ export interface RawTimeSpaceBaseData extends BaseChartData {
   approachId: number
   approachDescription: string
   phaseType: 'Primary' | 'Opposing'
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export interface TimeSpaceBaseData extends RawTimeSpaceBaseData {
@@ -128,6 +130,7 @@ export interface RawTimeSpaceHistoricData extends TimeSpaceBaseData {
 
   order: number
   cycleLength: number | null
+  programmedSplit: number | null
   isPhaseOverLap: boolean
 
   tspNumberCheckins: number
@@ -197,9 +200,18 @@ export type TimeSpaceOptions =
   | TimeSpaceAverageOptions
 
 export type TimeSpaceDistanceSpacingMode = 'distance' | 'sequence' | 'hybrid'
+export type TimeSpaceRouteOrientation = 'configured' | 'reversed'
 
 export interface TimeSpaceTransformOptions {
   distanceSpacingMode?: TimeSpaceDistanceSpacingMode
+  routeOrientation?: TimeSpaceRouteOrientation
+}
+
+// What the time-space transformers hand the results page beside the chart.
+export interface TimeSpaceDisplayProps {
+  height: number
+  gpxRoute: GpxRoute
+  [key: string]: unknown
 }
 
 export interface RawTimeSpaceDiagramResponse {
@@ -211,9 +223,9 @@ export interface GpxUploadOptions {
   id: string
   file?: File
   parsedData?: GpxPoint[]
-  parsedEntityData?: SrmEntityTrack[]
-  startLocation: string
-  endLocation: string
+  // Only used when the route's signals have no map positions.
+  startLocation?: string
+  endLocation?: string
   primary?: boolean
   error?: string | null
 }
