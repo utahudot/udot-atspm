@@ -91,8 +91,8 @@ namespace Utah.Udot.Atspm.Business.Common
             analysisPhaseData.ConsecutiveMaxOut = FindConsecutiveEvents(analysisPhaseData.TerminationEvents, 5, consecutiveCount) ?? new List<IndianaEvent>();
             analysisPhaseData.ConsecutiveForceOff = FindConsecutiveEvents(analysisPhaseData.TerminationEvents, 6, consecutiveCount) ?? new List<IndianaEvent>();
             analysisPhaseData.UnknownTermination = FindUnknownTerminationEvents(cleanTerminationEventsForPhase.ToList(), phaseNumber) ?? new List<IndianaEvent>();
-            analysisPhaseData.PercentMaxOuts = CalculateTerminationPercentage(analysisPhaseData.TerminationEvents, 5);
-            analysisPhaseData.PercentForceOffs = CalculateTerminationPercentage(analysisPhaseData.TerminationEvents, 6);
+            analysisPhaseData.PercentMaxOuts = FindPercentageConsecutiveEvents(analysisPhaseData.TerminationEvents, 5);
+            analysisPhaseData.PercentForceOffs = FindPercentageConsecutiveEvents(analysisPhaseData.TerminationEvents, 6);
             analysisPhaseData.TotalPhaseTerminations = analysisPhaseData.TerminationEvents.Count;
             analysisPhaseData.Location = location;
             return analysisPhaseData;
@@ -208,8 +208,7 @@ namespace Utah.Udot.Atspm.Business.Common
         }
 
 
-        // Calculates the share of all known terminations, regardless of consecutive runs.
-        private double CalculateTerminationPercentage(List<IndianaEvent> terminationEvents, short eventtype)
+        private double FindPercentageConsecutiveEvents(List<IndianaEvent> terminationEvents, short eventtype)
         {
             double percentile = 0;
             double total = terminationEvents.Count(t => t.EventCode != 7);
