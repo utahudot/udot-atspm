@@ -37,6 +37,7 @@ namespace Utah.Udot.Atspm.Business.Watchdog
         public int RampStuckQueueStartHour { get; set; }
         public int RampStuckQueueEndHour { get; set; }
         public bool WeekdayOnly { get; set; }
+        // Passed to phase analysis to build consecutive-event lists; does not affect Watchdog alerts.
         public int ConsecutiveCount { get; set; }
         public int MinPhaseTerminations { get; set; }
         public double PercentThreshold { get; set; }
@@ -71,6 +72,7 @@ namespace Utah.Udot.Atspm.Business.Watchdog
         public DateTime AmScanDate { get; set; }
         public int AmStartHour { get; set; }
         public int AmEndHour { get; set; }
+        // Passed to phase analysis to build consecutive-event lists; does not affect Watchdog alerts.
         public int ConsecutiveCount { get; set; }
         public int MinPhaseTerminations { get; set; }
         public double PercentThreshold { get; set; }
