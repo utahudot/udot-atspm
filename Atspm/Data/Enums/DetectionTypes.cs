@@ -27,7 +27,7 @@ namespace Utah.Udot.Atspm.Data.Enums
         /// <summary>
         /// Not applicable
         /// </summary>
-        [Display(Name = "Unknown", Order = 0)]
+        [Display(Name = "NA", Order = 0)]
         NA = 0,
 
         /// <summary>
