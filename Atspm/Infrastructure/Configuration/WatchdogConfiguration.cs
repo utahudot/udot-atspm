@@ -41,7 +41,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
         public int RampStuckQueueEndHour { get; set; } = 4;
 
         public bool WeekdayOnly { get; set; } = true;
-        // Passed to phase analysis to build consecutive-event lists; does not affect Watchdog alerts.
         public int ConsecutiveCount { get; set; } = 3;
         public int MinPhaseTerminations { get; set; } = 50;
         public double PercentThreshold { get; set; } = .9;
