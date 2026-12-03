@@ -27,6 +27,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Utility
     public class NormalizedStringListToJsonValueConverterTests
     {
         private readonly NormalizedStringListToJsonValueConverter _converter = new();
+        private readonly StringListToJsonValueConverter _plainConverter = new();
         private readonly StringListValueComparer _comparer = new();
 
         /// <summary>
@@ -108,6 +109,27 @@ namespace Utah.Udot.Atspm.InfrastructureTests.Utility
 
             Assert.Equal(["1", "2"], snapshot);
             Assert.False(_comparer.Equals(first, snapshot));
+        }
+
+        /// <summary>
+        /// Verifies <see cref="StringListToJsonValueConverter"/> preserves exact element order and handles null/empty/invalid JSON safely.
+        /// </summary>
+        [Fact]
+        public void StringListToJsonValueConverter_PreservesOrderAndHandlesEdgeCases()
+        {
+            var toProvider = _plainConverter.ConvertToProviderExpression.Compile();
+            var fromProvider = _plainConverter.ConvertFromProviderExpression.Compile();
+
+            Assert.Equal("[]", toProvider(null!));
+            Assert.Equal("[]", toProvider([]));
+
+            var json = toProvider(["datZ", "dat", "datZ"]);
+            Assert.Equal("[\"datZ\",\"dat\",\"datZ\"]", json);
+            Assert.Equal(["datZ", "dat", "datZ"], fromProvider(json));
+
+            Assert.Empty(fromProvider(null!));
+            Assert.Empty(fromProvider(""));
+            Assert.Empty(fromProvider("not-valid-json"));
         }
     }
 }

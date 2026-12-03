@@ -17,7 +17,6 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Newtonsoft.Json;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Utility;
 
@@ -60,10 +59,7 @@ namespace Utah.Udot.Atspm.Data.Configuration
             builder.Property(e => e.Query)
                 .IsRequired(false)
                 .HasDefaultValueSql("('[]')")
-                .HasMaxLength(512)
-                .HasConversion(
-                v => JsonConvert.SerializeObject(v),
-                v => JsonConvert.DeserializeObject<string[]>(v));
+                .HasMaxLength(512);
 
             builder.Property(e => e.ConnectionTimeout)
                 .HasDefaultValueSql("((2000))");
@@ -74,10 +70,7 @@ namespace Utah.Udot.Atspm.Data.Configuration
             builder.Property(e => e.Decoders)
                 .IsRequired(false)
                 .HasDefaultValueSql("('[]')")
-                .HasMaxLength(512)
-                .HasConversion(
-                v => JsonConvert.SerializeObject(v),
-                v => JsonConvert.DeserializeObject<string[]>(v));
+                .HasMaxLength(512);
 
             builder.Property(e => e.UserName)
                 .IsRequired(false)

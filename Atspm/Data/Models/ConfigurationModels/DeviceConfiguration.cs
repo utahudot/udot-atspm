@@ -62,7 +62,7 @@ namespace Utah.Udot.Atspm.Data.Models
         /// Query to filter results from <see cref="Path"/>
         /// Can be uri or sql query string
         /// </summary>
-        public string[] Query { get; set; }
+        public List<string> Query { get; set; } = [];
 
         /// <summary>
         /// Device connection timeout in milliseconds
@@ -82,7 +82,7 @@ namespace Utah.Udot.Atspm.Data.Models
         /// <summary>
         /// Decoders used to decode events logs
         /// </summary>
-        public string[] Decoders { get; set; }
+        public List<string> Decoders { get; set; } = [];
 
         /// <summary>
         /// Username

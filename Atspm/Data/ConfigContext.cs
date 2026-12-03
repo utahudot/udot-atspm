@@ -192,6 +192,7 @@ namespace Utah.Udot.Atspm.Data
             configurationBuilder.ApplyProviderDateTimeTypes(Database.ProviderName);
 
             configurationBuilder.Properties<string>().AreUnicode(false);
+            configurationBuilder.Properties<List<string>>().HaveConversion<StringListToJsonValueConverter, StringListValueComparer>();
             configurationBuilder.Properties<IPAddress>().HaveConversion<string>();
             configurationBuilder.Properties<DetectionHardwareTypes>().HaveConversion<int>();
             configurationBuilder.Properties<LocationVersionActions>().HaveConversion<int>();
