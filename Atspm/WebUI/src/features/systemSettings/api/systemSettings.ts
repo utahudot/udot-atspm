@@ -2,6 +2,7 @@ import type { SystemSettingDto } from '@/api/config'
 import {
   deleteSystemSettingsFromKey,
   getGetSystemSettingsQueryKey,
+  getSystemSettings,
   putSystemSettingsFromKey,
   useGetSystemSettings,
 } from '@/api/config'
@@ -31,8 +32,13 @@ const withTimeLimit = <T>(request: Promise<T>): Promise<T> => {
 export const useSystemSettings = () =>
   // The server wraps the list in `value`, where the specification describes a plain list.
   useGetSystemSettings<ApiResponse<SystemSettingDto>>(undefined, {
-    // A failed load says so at once. It also keeps a save from waiting on retries when the list can't load again.
-    query: { retry: false },
+    query: {
+      // The generated call, with the page's limit on how long it waits.
+      queryFn: ({ signal }) =>
+        withTimeLimit(getSystemSettings(undefined, signal)),
+      // A failed load says so at once. It also keeps a save from waiting on retries when the list can't load again.
+      retry: false,
+    },
   })
 
 // A key holds a colon, such as WatchdogConfiguration:AmStartHour, so it is encoded for the address.
@@ -104,8 +110,6 @@ export const useSaveSystemSettings = () => {
     mutationFn: saveOverrides,
     // Waits for the list to load again, so saved settings don't flash their old values.
     onSettled: () =>
-      withTimeLimit(
-        queryClient.invalidateQueries(getGetSystemSettingsQueryKey())
-      ).catch(() => undefined),
+      queryClient.invalidateQueries(getGetSystemSettingsQueryKey()),
   })
 }

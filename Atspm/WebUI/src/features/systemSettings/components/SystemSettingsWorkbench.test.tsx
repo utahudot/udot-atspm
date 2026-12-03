@@ -55,7 +55,7 @@ const WATCHDOG = 'WatchdogConfiguration'
 
 const makeDto = (
   name: string,
-  overrides: Partial<SystemSettingDto> = {}
+  overrides: Partial<Omit<SystemSettingDto, 'key'>> = {}
 ): SystemSettingDto & { key: string } => ({
   key: `${WATCHDOG}:${name}`,
   section: WATCHDOG,
@@ -100,7 +100,7 @@ const WHOLE_NUMBER_ERROR = 'Enter a whole number of 0 or more.'
 const saved = (...keys: string[]): OverrideChangeResult[] =>
   keys.map((key) => ({ key, error: null, isMissing: false }))
 
-const renderPage = (settings = SETTINGS) => {
+const renderPage = (settings: SystemSettingDto[] = SETTINGS) => {
   const user = userEvent.setup()
   // The app gives the page a theme, which its layout reads.
   render(
@@ -175,6 +175,24 @@ describe('SystemSettingsWorkbench', () => {
         return Promise.resolve(true)
       }
     )
+  })
+
+  it('leaves out a setting that comes without a key, since it could not be saved', () => {
+    renderPage([
+      amStart,
+      amEnd,
+      minPhaseTerminations,
+      percentThreshold,
+      { ...senderEmail, key: null },
+    ])
+
+    // Emails holds only that setting here, so the category isn't listed either.
+    expect(
+      screen.queryByRole('button', { name: 'Emails' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'AM Checks' })
+    ).toBeInTheDocument()
   })
 
   describe('the dialog before every save', () => {

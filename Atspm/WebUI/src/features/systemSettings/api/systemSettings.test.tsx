@@ -40,6 +40,11 @@ const httpError = (status: number, data?: unknown) => ({
   response: { status, data },
 })
 
+// A test that fails on fake timers must not leave them on for the tests after it.
+afterEach(() => {
+  jest.useRealTimers()
+})
+
 const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -84,6 +89,23 @@ describe('useSystemSettings', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(mockGet).toHaveBeenCalledWith('/SystemSettings')
     expect(result.current.data).toEqual(response)
+  })
+
+  it('gives up on a load the server never answers', async () => {
+    jest.useFakeTimers()
+    mockGet.mockReturnValue(new Promise(() => undefined))
+    const errorLog = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    const { wrapper } = createWrapper()
+
+    const { result } = renderHook(() => useSystemSettings(), { wrapper })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REQUEST_LIMIT_MS)
+    })
+
+    expect(result.current.isError).toBe(true)
+    errorLog.mockRestore()
   })
 
   it('does not retry a failed load, even where the app retries by default', async () => {
@@ -218,7 +240,6 @@ describe('useSaveSystemSettings', () => {
       await jest.advanceTimersByTimeAsync(REQUEST_LIMIT_MS)
       results = await saving
     })
-    jest.useRealTimers()
 
     expect(results).toEqual([
       { key: AM_START, error: GENERIC_ERROR, isMissing: false },
