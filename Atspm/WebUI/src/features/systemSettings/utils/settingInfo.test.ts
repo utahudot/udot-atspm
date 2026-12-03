@@ -1,4 +1,4 @@
-import type { SystemSettingDto } from '@/features/systemSettings/types'
+import type { SystemSettingDto } from '@/api/config'
 import { toSystemSetting } from './settingInfo'
 
 const WATCHDOG = 'WatchdogConfiguration'

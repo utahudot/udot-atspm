@@ -1,3 +1,4 @@
+import type { SystemSettingDto } from '@/api/config'
 import CategoryRail, {
   Category,
 } from '@/features/systemSettings/components/CategoryRail'
@@ -10,7 +11,6 @@ import SystemSettingRow, {
 } from '@/features/systemSettings/components/SystemSettingRow'
 import { useLeaveWarning } from '@/features/systemSettings/hooks/useLeaveWarning'
 import { useOverrideEdits } from '@/features/systemSettings/hooks/useOverrideEdits'
-import { SystemSettingDto } from '@/features/systemSettings/types'
 import {
   describeSaveFailure,
   OVERRIDES_APPLY_NOTE,
@@ -93,7 +93,10 @@ const SystemSettingsWorkbench = ({
     theme.breakpoints.down('md')
   )
 
-  const sections = groupBySection(settings.map(toSystemSetting))
+  const sections = groupBySection(
+    // The specification lets a setting come without a key; one can't be saved, so it is left out.
+    settings.filter(({ key }) => key).map(toSystemSetting)
+  )
     .sort((a, b) => compareSections(a.section, b.section))
     .map(({ section, items }) => {
       const sectionLabel = formatSectionLabel(section)

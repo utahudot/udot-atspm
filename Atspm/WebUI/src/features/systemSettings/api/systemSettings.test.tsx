@@ -11,23 +11,38 @@ const mockGet = jest.fn()
 const mockPut = jest.fn()
 const mockDelete = jest.fn()
 
+// The generated calls send every request through this one function.
 jest.mock('@/lib/axios', () => ({
-  configAxios: {
-    get: (...args: unknown[]) => mockGet(...args),
-    put: (...args: unknown[]) => mockPut(...args),
-    delete: (...args: unknown[]) => mockDelete(...args),
-  },
+  configRequest: ({
+    url,
+    method,
+    data,
+  }: {
+    url: string
+    method: string
+    data?: unknown
+  }) =>
+    method === 'GET'
+      ? mockGet(url)
+      : method === 'PUT'
+        ? mockPut(url, data)
+        : mockDelete(url),
 }))
 
 const AM_START = 'WatchdogConfiguration:AmStartHour'
 const AM_START_PATH = '/SystemSettings/WatchdogConfiguration%3AAmStartHour'
 const GENERIC_ERROR = 'Not saved. Try again.'
-/** Every request gives up after this long, so the page never waits on one for good. */
-const REQUEST_LIMIT = { timeout: 30_000 }
+/** How long the page waits on a request before giving up. */
+const REQUEST_LIMIT_MS = 30_000
 
 /** A rejection shaped like an axios error with a server response. */
 const httpError = (status: number, data?: unknown) => ({
   response: { status, data },
+})
+
+// A test that fails on fake timers must not leave them on for the tests after it.
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 const createWrapper = () => {
@@ -72,8 +87,25 @@ describe('useSystemSettings', () => {
     const { result } = renderHook(() => useSystemSettings(), { wrapper })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(mockGet).toHaveBeenCalledWith('/SystemSettings', REQUEST_LIMIT)
+    expect(mockGet).toHaveBeenCalledWith('/SystemSettings')
     expect(result.current.data).toEqual(response)
+  })
+
+  it('gives up on a load the server never answers', async () => {
+    jest.useFakeTimers()
+    mockGet.mockReturnValue(new Promise(() => undefined))
+    const errorLog = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    const { wrapper } = createWrapper()
+
+    const { result } = renderHook(() => useSystemSettings(), { wrapper })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REQUEST_LIMIT_MS)
+    })
+
+    expect(result.current.isError).toBe(true)
+    errorLog.mockRestore()
   })
 
   it('does not retry a failed load, even where the app retries by default', async () => {
@@ -105,11 +137,7 @@ describe('useSaveSystemSettings', () => {
 
     const result = await saveOne('5')
 
-    expect(mockPut).toHaveBeenCalledWith(
-      AM_START_PATH,
-      { value: '5' },
-      REQUEST_LIMIT
-    )
+    expect(mockPut).toHaveBeenCalledWith(AM_START_PATH, { value: '5' })
     expect(mockDelete).not.toHaveBeenCalled()
     expect(result).toEqual({ key: AM_START, error: null, isMissing: false })
   })
@@ -119,7 +147,7 @@ describe('useSaveSystemSettings', () => {
 
     const result = await saveOne(null)
 
-    expect(mockDelete).toHaveBeenCalledWith(AM_START_PATH, REQUEST_LIMIT)
+    expect(mockDelete).toHaveBeenCalledWith(AM_START_PATH)
     expect(mockPut).not.toHaveBeenCalled()
     expect(result).toEqual({ key: AM_START, error: null, isMissing: false })
   })
@@ -201,6 +229,23 @@ describe('useSaveSystemSettings', () => {
     })
   })
 
+  it('gives up on a save the server never answers', async () => {
+    jest.useFakeTimers()
+    mockPut.mockReturnValue(new Promise(() => undefined))
+    const { result } = renderSaveHook()
+
+    let results: OverrideChangeResult[] = []
+    await act(async () => {
+      const saving = result.current.mutateAsync([{ key: AM_START, value: '5' }])
+      await jest.advanceTimersByTimeAsync(REQUEST_LIMIT_MS)
+      results = await saving
+    })
+
+    expect(results).toEqual([
+      { key: AM_START, error: GENERIC_ERROR, isMissing: false },
+    ])
+  })
+
   it('reports each change in the order it was sent', async () => {
     mockPut.mockImplementation((path: string) => {
       if (path.endsWith('AmStartHour')) {
@@ -252,7 +297,7 @@ describe('useSaveSystemSettings', () => {
       await result.current.save.mutateAsync([{ key: AM_START, value: '5' }])
     })
 
-    expect(invalidateQueries).toHaveBeenCalledWith(['systemSettings'])
+    expect(invalidateQueries).toHaveBeenCalledWith(['/SystemSettings'])
     expect(mockGet).toHaveBeenCalledTimes(2)
   })
 })
