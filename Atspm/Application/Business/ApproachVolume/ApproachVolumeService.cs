@@ -51,6 +51,10 @@ namespace Utah.Udot.Atspm.Business.ApproachVolume
             DirectionTypes opposingDirection
             )
         {
+            // Peak-hour calculations require a whole number of bins per hour.
+            if (options.BinSize <= 0 || options.BinSize > 60 || 60 % options.BinSize != 0)
+                throw new ArgumentOutOfRangeException(nameof(options.BinSize), "Bin size must be between 1 and 60 minutes and divide evenly into 60 minutes.");
+
             int binSizeMultiplier = 60 / options.BinSize;
             var primaryDirectionVolume = new VolumeCollection(
                 options.Start,
