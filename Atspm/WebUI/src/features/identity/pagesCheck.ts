@@ -36,6 +36,7 @@ export enum PageNames {
   ImpactTypes = 'Impact Types',
   Segments = 'Segments',
   UpdateNewEntityVersion = 'Versions',
+  SystemSettings = 'System Settings',
 }
 
 const generalConfigListToLink: Map<string, string> = new Map([
@@ -72,10 +73,16 @@ const rolesConfigToLink: Map<string, string> = new Map([
   [PageNames.Roles, '/admin/roles'],
 ])
 
+// No permission grants these pages; only admins see them.
+const adminOnlyToLink: Map<string, string> = new Map([
+  [PageNames.SystemSettings, '/admin/system-settings'],
+])
+
 const adminAccessToLinks = new Map([
   ['GeneralConfiguration:View', generalConfigListToLink],
   ['LocationConfiguration:View', locationConfigListToLink],
   ['Device:View', deviceConfigListToLink],
+  ['Admin', adminOnlyToLink],
   ['User:View', userConfigToLink],
   ['Role:View', rolesConfigToLink],
   ['SpeedConfiguration:View', speedManagementConfigToLink],
