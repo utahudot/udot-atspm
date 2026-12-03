@@ -1,16 +1,3 @@
-/** A setting as the configuration service lists it. */
-export type SystemSettingDto = {
-  key: string
-  section: string | null
-  name: string | null
-  /** The override when there is one; otherwise the configuration service's own value, or the built-in default. */
-  value: string | null
-  description: string | null
-  valueType: string | null
-  /** True when the setting has no override. */
-  isDefault: boolean
-}
-
 /** A setting with the name, rules and description the page gives it. */
 export type SystemSetting = {
   key: string

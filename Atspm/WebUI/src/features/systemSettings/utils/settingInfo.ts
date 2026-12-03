@@ -1,7 +1,5 @@
-import {
-  SystemSetting,
-  SystemSettingDto,
-} from '@/features/systemSettings/types'
+import type { SystemSettingDto } from '@/api/config'
+import { SystemSetting } from '@/features/systemSettings/types'
 
 type SettingInfo = {
   displayName?: string
@@ -227,24 +225,25 @@ const matchAllowedValue = (
 
 /** A setting in the form the shared inputs and checks read, with the page's own names and rules. */
 export const toSystemSetting = (dto: SystemSettingDto): SystemSetting => {
-  const info = getInfo(dto.section, dto.name)
+  const info = getInfo(dto.section ?? null, dto.name ?? null)
   const allowedValues =
     typeof info?.allowedValues === 'function'
       ? info.allowedValues()
       : (info?.allowedValues ?? null)
   return {
-    key: dto.key,
-    section: dto.section,
-    name: dto.name,
+    // The page leaves out a setting with no key before it gets here.
+    key: dto.key ?? '',
+    section: dto.section ?? null,
+    name: dto.name ?? null,
     displayName: info?.displayName ?? null,
     isPercent: info?.isPercent ?? false,
     value: matchAllowedValue(
-      dto.value,
+      dto.value ?? null,
       allowedValues,
       info?.ignoresCase ?? false
     ),
-    description: info?.description ?? dto.description,
-    valueType: dto.valueType,
+    description: info?.description ?? dto.description ?? null,
+    valueType: dto.valueType ?? null,
     isOverridden: !dto.isDefault,
     minimum: info?.minimum ?? null,
     maximum: info?.maximum ?? null,

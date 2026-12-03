@@ -3323,3 +3323,81 @@ select?: string;
 expand?: string;
 };
 
+/**
+ * Data transfer object representing a system-configurable application setting, its XML documentation, and its override status.
+ */
+export interface SystemSettingDto {
+  /**
+   * Hierarchical configuration key.
+   * @nullable
+   */
+  key: string | null;
+  /**
+   * Configuration section name.
+   * @nullable
+   */
+  section?: string | null;
+  /**
+   * Property name on the configuration class.
+   * @nullable
+   */
+  name?: string | null;
+  /**
+   * Current effective value of the setting.
+   * @nullable
+   */
+  value?: string | null;
+  /**
+   * Human-readable description from the configuration property's XML summary comment.
+   * @nullable
+   */
+  description?: string | null;
+  /**
+   * Data type name of the configuration property.
+   * @nullable
+   */
+  valueType?: string | null;
+  /** True if the value comes from external configuration; false if overridden in the SystemSettings database table. */
+  isDefault?: boolean;
+}
+
+/**
+ * Request payload for creating or updating a system-configurable setting value.
+ */
+export interface UpdateSystemSettingDto {
+  /**
+   * New configuration value to persist as an override.
+   * @nullable
+   */
+  value?: string | null;
+}
+
+export type GetSystemSettingsParams = {
+select?: string;
+expand?: string;
+filter?: string;
+orderby?: string;
+top?: number;
+skip?: number;
+count?: boolean;
+};
+
+export type GetSystemSettingsCountParams = {
+select?: string;
+expand?: string;
+filter?: string;
+orderby?: string;
+top?: number;
+skip?: number;
+count?: boolean;
+};
+
+export type GetSystemSettingsFromKeyParams = {
+select?: string;
+};
+
+export type PutSystemSettingsFromKeyParams = {
+select?: string;
+expand?: string;
+};
+

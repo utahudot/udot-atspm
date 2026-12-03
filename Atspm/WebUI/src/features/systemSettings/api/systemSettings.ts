@@ -1,29 +1,42 @@
+import type { SystemSettingDto } from '@/api/config'
+import {
+  deleteSystemSettingsFromKey,
+  getGetSystemSettingsQueryKey,
+  putSystemSettingsFromKey,
+  useGetSystemSettings,
+} from '@/api/config'
 import {
   OverrideChange,
   OverrideChangeResult,
-  SystemSettingDto,
 } from '@/features/systemSettings/types'
-import { configAxios } from '@/lib/axios'
 import { ApiResponse } from '@/types'
 import { AxiosError } from 'axios'
-import { useMutation, useQuery, useQueryClient } from 'react-query'
+import { useMutation, useQueryClient } from 'react-query'
 
-const route = '/SystemSettings'
-// A request the server never answers ends here, so the page doesn't wait on it for good.
-const REQUEST_LIMIT = { timeout: 30_000 }
-const systemSettingsQueryKey = ['systemSettings']
+/** How long the page waits on a request. The generated calls set no limit of their own. */
+const REQUEST_LIMIT_MS = 30_000
+
+/** Stops waiting on a request the server never answers, so the page isn't held for good. */
+const withTimeLimit = <T>(request: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout>
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('The server did not answer in time.')),
+      REQUEST_LIMIT_MS
+    )
+  })
+  return Promise.race([request, limit]).finally(() => clearTimeout(timer))
+}
 
 export const useSystemSettings = () =>
-  useQuery({
-    queryKey: systemSettingsQueryKey,
-    queryFn: (): Promise<ApiResponse<SystemSettingDto>> =>
-      configAxios.get(route, REQUEST_LIMIT),
+  // The server wraps the list in `value`, where the specification describes a plain list.
+  useGetSystemSettings<ApiResponse<SystemSettingDto>>(undefined, {
     // A failed load says so at once. It also keeps a save from waiting on retries when the list can't load again.
-    retry: false,
+    query: { retry: false },
   })
 
 // A key holds a colon, such as WatchdogConfiguration:AmStartHour, so it is encoded for the address.
-const settingPath = (key: string) => `${route}/${encodeURIComponent(key)}`
+const toPathKey = (key: string) => encodeURIComponent(key)
 
 const isMissingError = (error: unknown) =>
   (error as AxiosError | undefined)?.response?.status === 404
@@ -46,11 +59,11 @@ const getChangeError = (error: unknown) => {
 
 const applyChange = async ({ key, value }: OverrideChange) => {
   if (value !== null) {
-    await configAxios.put(settingPath(key), { value }, REQUEST_LIMIT)
+    await withTimeLimit(putSystemSettingsFromKey(toPathKey(key), { value }))
     return
   }
   try {
-    await configAxios.delete(settingPath(key), REQUEST_LIMIT)
+    await withTimeLimit(deleteSystemSettingsFromKey(toPathKey(key)))
   } catch (error) {
     // Nothing to remove: the override is already gone.
     if (!isMissingError(error)) throw error
@@ -80,12 +93,19 @@ const saveOverrides = async (
   })
 }
 
+/**
+ * Saves a set of changes in one go with the generated request calls, where the
+ * generated hooks save one setting each and can't report on the set.
+ */
 export const useSaveSystemSettings = () => {
   // The app's own cache, so the page's list of settings loads again after a save.
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: saveOverrides,
     // Waits for the list to load again, so saved settings don't flash their old values.
-    onSettled: () => queryClient.invalidateQueries(systemSettingsQueryKey),
+    onSettled: () =>
+      withTimeLimit(
+        queryClient.invalidateQueries(getGetSystemSettingsQueryKey())
+      ).catch(() => undefined),
   })
 }

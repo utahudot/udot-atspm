@@ -1,7 +1,5 @@
-import type {
-  OverrideChangeResult,
-  SystemSettingDto,
-} from '@/features/systemSettings/types'
+import type { SystemSettingDto } from '@/api/config'
+import type { OverrideChangeResult } from '@/features/systemSettings/types'
 import { createTheme, ThemeProvider } from '@mui/material'
 import '@testing-library/jest-dom'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -58,7 +56,7 @@ const WATCHDOG = 'WatchdogConfiguration'
 const makeDto = (
   name: string,
   overrides: Partial<SystemSettingDto> = {}
-): SystemSettingDto => ({
+): SystemSettingDto & { key: string } => ({
   key: `${WATCHDOG}:${name}`,
   section: WATCHDOG,
   name,
