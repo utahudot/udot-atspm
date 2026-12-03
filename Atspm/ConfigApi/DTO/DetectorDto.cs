@@ -29,7 +29,7 @@ namespace Utah.Udot.ATSPM.ConfigApi.DTO
         public int? MinSpeedFilter { get; set; }
         public DateTime DateAdded { get; set; }
         public DateTime? DateDisabled { get; set; }
-        public int? LaneNumber { get; set; }
+        public List<string> LaneIdentifiers { get; set; } = [];
         public MovementTypes MovementType { get; set; }
         public LaneTypes LaneType { get; set; }
         public DetectionHardwareTypes DetectionHardware { get; set; }

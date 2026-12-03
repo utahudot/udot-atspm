@@ -86,7 +86,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                         detector.MinSpeedFilter = detectorDto.MinSpeedFilter;
                         detector.DateAdded = detectorDto.DateAdded;
                         detector.DateDisabled = detectorDto.DateDisabled;
-                        detector.LaneNumber = detectorDto.LaneNumber;
+                        detector.LaneIdentifiers = detectorDto.LaneIdentifiers ?? [];
                         detector.MovementType = detectorDto.MovementType;
                         detector.LaneType = detectorDto.LaneType;
                         detector.DetectionHardware = detectorDto.DetectionHardware;
@@ -108,7 +108,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                             MinSpeedFilter = detectorDto.MinSpeedFilter,
                             DateAdded = detectorDto.DateAdded,
                             DateDisabled = detectorDto.DateDisabled,
-                            LaneNumber = detectorDto.LaneNumber,
+                            LaneIdentifiers = detectorDto.LaneIdentifiers ?? [],
                             MovementType = detectorDto.MovementType,
                             LaneType = detectorDto.LaneType,
                             DetectionHardware = detectorDto.DetectionHardware,
@@ -160,7 +160,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                         MinSpeedFilter = d.MinSpeedFilter,
                         DateAdded = d.DateAdded,
                         DateDisabled = d.DateDisabled,
-                        LaneNumber = d.LaneNumber,
+                        LaneIdentifiers = d.LaneIdentifiers ?? [],
                         MovementType = d.MovementType,
                         LaneType = d.LaneType,
                         DetectionHardware = d.DetectionHardware,
@@ -222,7 +222,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     MinSpeedFilter = d.MinSpeedFilter,
                     DateAdded = d.DateAdded,
                     DateDisabled = d.DateDisabled,
-                    LaneNumber = d.LaneNumber,
+                    LaneIdentifiers = d.LaneIdentifiers ?? [],
                     MovementType = d.MovementType,
                     LaneType = d.LaneType,
                     DetectionHardware = d.DetectionHardware,

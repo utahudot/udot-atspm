@@ -17,6 +17,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Utah.Udot.Atspm.Data.Utility;
 
 namespace Utah.Udot.Atspm.Data.Configuration
 {
@@ -35,6 +36,12 @@ namespace Utah.Udot.Atspm.Data.Configuration
             builder.Property(e => e.DectectorIdentifier)
                 .IsRequired()
                 .HasMaxLength(50);
+
+            builder.Property(e => e.LaneIdentifiers)
+                .IsRequired()
+                .HasMaxLength(256)
+                .HasDefaultValueSql("'[]'")
+                .HasConversion<NormalizedStringListToJsonValueConverter>(new StringListValueComparer());
         }
     }
 }

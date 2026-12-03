@@ -425,7 +425,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             routeDetectorDto.MinSpeedFilter = detector.MinSpeedFilter;
             routeDetectorDto.DateAdded = detector.DateAdded;
             routeDetectorDto.DateDisabled = detector.DateDisabled;
-            routeDetectorDto.LaneNumber = detector.LaneNumber;
+            routeDetectorDto.LaneIdentifiers = detector.LaneIdentifiers ?? [];
             routeDetectorDto.MovementType = detector.MovementType;
             routeDetectorDto.LaneType = detector.LaneType;
             routeDetectorDto.DetectionHardware = detector.DetectionHardware;

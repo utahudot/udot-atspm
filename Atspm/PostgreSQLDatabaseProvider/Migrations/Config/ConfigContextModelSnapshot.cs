@@ -241,7 +241,7 @@ namespace Utah.Udot.ATSPM.PostgreSQLDatabaseProvider.Migrations
                         {
                             Id = 0,
                             Abbreviation = "NA",
-                            Description = "Unknown",
+                            Description = "NA",
                             DisplayOrder = 0
                         },
                         new
@@ -374,8 +374,12 @@ namespace Utah.Udot.ATSPM.PostgreSQLDatabaseProvider.Migrations
                     b.Property<int?>("DistanceFromStopBar")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("LaneNumber")
-                        .HasColumnType("integer");
+                    b.Property<string>("LaneIdentifiers")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasDefaultValueSql("'[]'");
 
                     b.Property<int>("LaneType")
                         .HasColumnType("integer");

@@ -35,6 +35,11 @@ namespace Utah.Udot.Atspm.ConfigApi.Configuration
                 .Page(default, default)
                 .Expand(1, SelectExpandType.Automatic, new string[] { "approach" });
 
+            //HACK: remove this after business data has been updated
+#pragma warning disable CS0618
+            model.Ignore(p => p.LaneNumber);
+#pragma warning restore CS0618
+
             switch (apiVersion.MajorVersion)
             {
                 case 1:
