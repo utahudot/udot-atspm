@@ -734,6 +734,86 @@ namespace Utah.Udot.ATSPM.ApplicationTests.Business.Common
             Assert.Equal(end, plan.End);
         }
 
+        [Theory]
+        [InlineData("7390")]
+        [InlineData("7612")]
+        [InlineData("7423")]
+        public async Task GetPlansAsync_PartialTimingPlanTable_RecoversPatternsFromControllerEvents(string locationIdentifier)
+        {
+            // Synthetic reproduction: only Plan 7 exists in the timing-plan table.
+            var start = new DateTime(2026, 11, 10, 7, 0, 0);
+            var end = start.AddHours(7);
+            var repository = new Mock<ISignalTimingPlanRepository>();
+            repository.Setup(r => r.GetListAsync(It.IsAny<Expression<Func<SignalTimingPlan, bool>>>()))
+                .ReturnsAsync(new List<SignalTimingPlan>
+                {
+                    CreateSignalTimingPlan(locationIdentifier, 7, start.AddHours(5), start.AddHours(6))
+                });
+            var events = new List<IndianaEvent>
+            {
+                new() { LocationIdentifier = locationIdentifier, EventCode = 131, EventParam = 254, Timestamp = start.AddMinutes(-10) },
+                new() { LocationIdentifier = locationIdentifier, EventCode = 131, EventParam = 1, Timestamp = start.AddHours(1) },
+                new() { LocationIdentifier = locationIdentifier, EventCode = 131, EventParam = 13, Timestamp = start.AddHours(3) },
+                new() { LocationIdentifier = locationIdentifier, EventCode = 131, EventParam = 7, Timestamp = start.AddHours(5) },
+                new() { LocationIdentifier = locationIdentifier, EventCode = 131, EventParam = 1, Timestamp = start.AddHours(6) },
+                // Neither another location nor an unrelated event may introduce a pattern.
+                new() { LocationIdentifier = "other", EventCode = 131, EventParam = 99, Timestamp = start.AddHours(2) },
+                new() { LocationIdentifier = locationIdentifier, EventCode = 132, EventParam = 99, Timestamp = start.AddHours(4) }
+            };
+            events.Reverse();
+            var originalTimestamps = events.Select(e => e.Timestamp).ToArray();
+
+            var result = await new PlanService(repository.Object).GetPlansAsync(locationIdentifier, start, end, events);
+
+            Assert.Equal(new[] { "254", "1", "13", "7", "1" }, result.Select(p => p.PlanNumber));
+            Assert.Equal(new[] { "Free", "Plan 1", "Plan 13", "Plan 7", "Plan 1" }, result.Select(p => p.PlanDescription));
+            Assert.Equal(new[] { start, start.AddHours(1), start.AddHours(3), start.AddHours(5), start.AddHours(6) }, result.Select(p => p.Start));
+            Assert.Equal(new[] { start.AddHours(1), start.AddHours(3), start.AddHours(5), start.AddHours(6), end }, result.Select(p => p.End));
+            Assert.Equal(originalTimestamps, events.Select(e => e.Timestamp));
+        }
+
+        [Fact]
+        public async Task GetPlansAsync_PartialTimingPlanTable_PreservesKnownPlansAndGapsWithoutEventEvidence()
+        {
+            var start = new DateTime(2026, 11, 10, 7, 0, 0);
+            var repository = new Mock<ISignalTimingPlanRepository>();
+            repository.Setup(r => r.GetListAsync(It.IsAny<Expression<Func<SignalTimingPlan, bool>>>()))
+                .ReturnsAsync(new List<SignalTimingPlan>
+                {
+                    CreateSignalTimingPlan(LocationIdentifier, 7, start.AddHours(1), start.AddHours(2)),
+                    CreateSignalTimingPlan(LocationIdentifier, 1, start.AddHours(3), start.AddHours(4))
+                });
+            var events = new List<IndianaEvent>
+            {
+                new() { LocationIdentifier = LocationIdentifier, EventCode = 131, EventParam = 13, Timestamp = start.AddHours(2).AddMinutes(30) }
+            };
+
+            var result = await new PlanService(repository.Object).GetPlansAsync(LocationIdentifier, start, start.AddHours(4), events);
+
+            Assert.Equal(new[] { "0", "7", "0", "13", "1" }, result.Select(p => p.PlanNumber));
+            Assert.Equal(new[] { start, start.AddHours(1), start.AddHours(2), start.AddHours(2).AddMinutes(30), start.AddHours(3) }, result.Select(p => p.Start));
+            Assert.Equal(new[] { start.AddHours(1), start.AddHours(2), start.AddHours(2).AddMinutes(30), start.AddHours(3), start.AddHours(4) }, result.Select(p => p.End));
+        }
+
+        [Fact]
+        public async Task GetPlansAsync_PartialTimingPlanTable_WithoutControllerEvents_KeepsUnknownWindows()
+        {
+            var start = new DateTime(2026, 11, 10, 7, 0, 0);
+            var repository = new Mock<ISignalTimingPlanRepository>();
+            repository.Setup(r => r.GetListAsync(It.IsAny<Expression<Func<SignalTimingPlan, bool>>>()))
+                .ReturnsAsync(new List<SignalTimingPlan>
+                {
+                    CreateSignalTimingPlan(LocationIdentifier, 7, start.AddHours(1), start.AddHours(2))
+                });
+
+            var result = await new PlanService(repository.Object).GetPlansAsync(
+                LocationIdentifier, start, start.AddHours(3), new List<IndianaEvent>());
+
+            Assert.Equal(new[] { "0", "7", "0" }, result.Select(p => p.PlanNumber));
+            Assert.Equal(new[] { start, start.AddHours(1), start.AddHours(2) }, result.Select(p => p.Start));
+            Assert.Equal(new[] { start.AddHours(1), start.AddHours(2), start.AddHours(3) }, result.Select(p => p.End));
+        }
+
         [Fact]
         public async Task GetPlansAsync_WithFallbackEvents_UsesTableRowsWhenPresent()
         {
