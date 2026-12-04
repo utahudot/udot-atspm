@@ -1,4 +1,4 @@
-﻿#region license
+#region license
 // Copyright 2026 Utah Departement of Transportation
 // for ReportApi - Utah.Udot.Atspm.ReportApi.DataAggregation/SignalAggregationMetricOptions.cs
 // 
@@ -213,12 +213,14 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             foreach (var signal in signals)
             {
                 var binsContainers = GetBinsContainersBySignal(signal, options);
+                var bins = binsContainers.SelectMany(container => container.Bins).ToList();
                 var dataPoint = new AggregationDataPoint
                 {
                     Identifier = signal.LocationDescription(),
                     Value = options.SelectedAggregationType == AggregationCalculationType.Sum
                         ? binsContainers.Sum(b => b.SumValue)
-                        : Convert.ToInt32(Math.Round(binsContainers.Sum(b => b.SumValue) / signals.Count))
+                        // Average this location's time bins independently of other selected locations.
+                        : bins.Count == 0 ? 0 : Convert.ToInt32(Math.Round(bins.Average(bin => bin.Sum)))
                 };
                 series.DataPoints.Add(dataPoint);
             }
