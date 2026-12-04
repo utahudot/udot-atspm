@@ -107,8 +107,11 @@ export const identityRequest = <T>(config: AxiosRequestConfig): Promise<T> => {
   return identityAxios.request<unknown, T>(config)
 }
 
-export const dataRequest = <T>(config: AxiosRequestConfig): Promise<T> => {
-  return dataAxios.request<unknown, T>(config)
+export const dataRequest = <T>(
+  config: AxiosRequestConfig,
+  options?: AxiosRequestConfig
+): Promise<T> => {
+  return dataAxios.request<unknown, T>({ ...config, ...options })
 }
 
 export const speedRequest = <T>(config: AxiosRequestConfig): Promise<T> => {

@@ -191,12 +191,14 @@ export const useDayAvailability = (
                   locationIdentifier,
                   dataSource.dataType,
                   params,
+                  undefined,
                   abortController.signal
                 )
               : getEventLogDaysWithDataFromLocationIdentifierAndDataType(
                   locationIdentifier,
                   dataSource.dataType,
                   params,
+                  undefined,
                   abortController.signal
                 )
           })

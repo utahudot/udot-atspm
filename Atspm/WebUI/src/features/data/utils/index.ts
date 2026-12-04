@@ -14,58 +14,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import { CompressedDataBase } from '@/api/data/data-api.schemas'
-import { ResponseFormat } from '@/features/data/api/getEventLogs'
+import { Location } from '@/api/config'
 import { DataTypeOption } from '@/features/data/components/dataTypeSelector'
 import { dateToTimestamp } from '@/utils/dateTime'
 
-export const formatData = (data: CompressedDataBase[], type: string) => {
-  if (type === 'application/json') {
-    return JSON.stringify(data)
-  }
-  if (type === 'text/csv' || type === 'application/xml') {
-    const eventLogData = data.flatMap((d) => d.data)
-    if (eventLogData.length === 0) return ''
-
-    const headers = Object.keys(eventLogData[0])
-    if (type === 'text/csv') {
-      // Build CSV string
-      let csv = headers.join(',') + '\n'
-      eventLogData.forEach((eventLog: any) => {
-        const row = headers
-          .map((header) => {
-            if (header === 'timestamp') {
-              return eventLog[header].replace('T', ' ')
-            }
-            // Wrap string with commas in quotes
-            if (
-              typeof eventLog[header] === 'string' &&
-              eventLog[header].includes(',')
-            ) {
-              return `"${eventLog[header]}"`
-            }
-            return eventLog[header]
-          })
-          .join(',')
-        csv += row + '\n'
-      })
-      return csv
-    } else if (type === 'application/xml') {
-      // Build XML string
-      let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<eventLogs>\n'
-      eventLogData.forEach((eventLog: any) => {
-        xml += '  <eventLog>\n'
-        headers.forEach((header) => {
-          xml += `    <${header}>${eventLog[header]}</${header}>\n`
-        })
-        xml += '  </eventLog>\n'
-      })
-      xml += '</eventLogs>'
-      return xml
-    }
-  }
-  return data
-}
+export type ResponseFormat = 'csv' | 'json' | 'parquet'
 
 export const generateFilename = (
   location: Location | null,
@@ -83,14 +36,8 @@ export const generateFilename = (
     : `${baseName}_${endStr}.${downloadFormat}`
 }
 
-export const downloadData = async (
-  data: CompressedDataBase[],
-  filename: string,
-  mimeType: string
-) => {
-  const formattedData = formatData(data, mimeType)
-  const blob = new Blob([formattedData], { type: mimeType })
-  const url = URL.createObjectURL(blob)
+export const downloadData = (file: Blob, filename: string) => {
+  const url = URL.createObjectURL(file)
   const a = document.createElement('a')
   a.href = url
   a.download = filename
