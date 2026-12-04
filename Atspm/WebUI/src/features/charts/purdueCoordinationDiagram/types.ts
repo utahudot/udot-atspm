@@ -39,7 +39,7 @@ export interface PurdueCoordinationDiagramChartOptionsDefaults {
 export interface purdueCoordinationDiagramPlan extends BasePlan {
   percentGreenTime: number
   percentArrivalOnGreen: number
-  platoonRatio: number
+  platoonRatio?: number | null
 }
 
 export interface RawPurdueCoordinationDiagramData extends BaseChartData {

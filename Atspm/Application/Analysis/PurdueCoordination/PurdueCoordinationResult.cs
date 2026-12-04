@@ -91,16 +91,16 @@ namespace Utah.Udot.Atspm.Analysis.PurdueCoordination
         public double PercentArrivalOnRed => TotalVolume > 0 ? Math.Round(TotalArrivalOnRed / TotalVolume * 100) : 0;
 
         /// <inheritdoc/>
-        public double PercentGreen => TotalVolume > 0 ? Math.Round(TotalGreenTime / TotalTime * 100) : 0;
+        public double PercentGreen => TotalTime > 0 ? Math.Round(TotalGreenTime / TotalTime * 100) : 0;
 
         /// <inheritdoc/>
-        public double PercentYellow => TotalVolume > 0 ? Math.Round(TotalYellowTime / TotalTime * 100) : 0;
+        public double PercentYellow => TotalTime > 0 ? Math.Round(TotalYellowTime / TotalTime * 100) : 0;
 
         /// <inheritdoc/>
-        public double PercentRed => TotalVolume > 0 ? Math.Round(TotalRedTime / TotalTime * 100) : 0;
+        public double PercentRed => TotalTime > 0 ? Math.Round(TotalRedTime / TotalTime * 100) : 0;
 
         /// <inheritdoc/>
-        public double PlatoonRatio => TotalVolume > 0 ? Math.Round(PercentArrivalOnGreen / PercentGreen, 2) : 0;
+        public double? PlatoonRatio => PurdueCoordinationRatios.CalculatePlatoonRatio(TotalArrivalOnGreen, TotalVolume, TotalGreenTime, TotalTime);
 
         /// <inheritdoc/>
         public IReadOnlyList<ICycleArrivals> ArrivalCycles => Plans.SelectMany(s => s.ArrivalCycles).ToList();
