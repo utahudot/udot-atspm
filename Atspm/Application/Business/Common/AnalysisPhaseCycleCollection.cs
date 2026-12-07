@@ -70,7 +70,7 @@ namespace Utah.Udot.Atspm.Business.Common
                                                    c.StartTime && r.Timestamp <= c.EndTime
                                              select r).ToList();
 
-                    if ((c.EndTime - c.StartTime).Seconds > PedEventsForCycle.Count)
+                    if ((c.EndTime - c.StartTime).TotalSeconds > PedEventsForCycle.Count)
                     {
                         SetPedTimesForCycle(PedEventsForCycle, c);
                     }
