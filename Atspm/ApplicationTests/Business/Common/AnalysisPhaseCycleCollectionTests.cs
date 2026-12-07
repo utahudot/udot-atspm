@@ -26,9 +26,11 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.Common
     public class AnalysisPhaseCycleCollectionTests
     {
         [Theory]
-        [InlineData(60)]
-        [InlineData(120)]
-        public void WholeMinuteCycleRecordsPedestrianService(int cycleLengthSeconds)
+        [InlineData(60, false)]
+        [InlineData(120, false)]
+        [InlineData(60, true)]
+        [InlineData(120, true)]
+        public void WholeMinuteCycleRecordsCompletedPedestrianService(int cycleLengthSeconds, bool hasTrailingWalk)
         {
             const short phaseNumber = 2;
             const string locationId = "1001";
@@ -46,6 +48,10 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.Common
                 new IndianaEvent { Timestamp = pedStart, EventCode = 21, EventParam = phaseNumber, LocationIdentifier = locationId },
                 new IndianaEvent { Timestamp = pedEnd, EventCode = 23, EventParam = phaseNumber, LocationIdentifier = locationId }
             };
+            if (hasTrailingWalk)
+            {
+                pedEvents.Add(new IndianaEvent { Timestamp = pedEnd.AddSeconds(5), EventCode = 21, EventParam = phaseNumber, LocationIdentifier = locationId });
+            }
 
             var cycles = new AnalysisPhaseCycleCollection(phaseNumber, locationId, cycleEvents, pedEvents, new List<IndianaEvent>());
 
