@@ -45,6 +45,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
     /// <summary>
     /// Unit and integration tests for <see cref="SaveSignalTimingPlansStep"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "SignalTimingPlans")]
     public class SaveSignalTimingPlansStepTests : WorkflowStepTestBase<SaveSignalTimingPlansStep, SaveSignalTimingPlansTestData, Location, IEnumerable<SignalTimingPlan>, IEnumerable<SignalTimingPlan>>, IClassFixture<EFContextFixture<AggregationContext>>
     {
         private readonly AggregationContext _context;
@@ -164,7 +166,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
         /// Verifies that a new plan is added when LookupAsync returns null.
         /// </summary>
         [Fact]
-        [Trait(nameof(SaveSignalTimingPlansStep), "Process")]
         public async Task Process_AddsNewPlan_WhenLookupReturnsNull()
         {
             var plan = new SignalTimingPlan { LocationIdentifier = "L1", PlanNumber = 1, Start = DateTime.Now };
@@ -191,7 +192,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
         /// Verifies that an existing plan's End timestamp is updated when a subsequent plan arrives.
         /// </summary>
         [Fact]
-        [Trait(nameof(SaveSignalTimingPlansStep), "Process")]
         public async Task Process_UpdatesExistingPlan_WhenSubsequentPlanArrives()
         {
             var existingStart = new DateTime(2026, 7, 14, 6, 0, 0);
@@ -225,7 +225,6 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
         /// Verifies that out-of-order batches reconcile into contiguous intervals and produce the exact report timeline.
         /// </summary>
         [Fact]
-        [Trait(nameof(SaveSignalTimingPlansStep), "Process")]
         public async Task Process_ReconcilesOutOfOrderBatches_IntoContiguousTimeline()
         {
             var loc = "7115";

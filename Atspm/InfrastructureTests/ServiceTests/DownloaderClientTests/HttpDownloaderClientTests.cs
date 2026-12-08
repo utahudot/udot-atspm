@@ -163,5 +163,46 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
                 if (File.Exists(tempPath)) File.Delete(tempPath);
             }
         }
+
+        [Fact]
+        public async Task ListResourcesAsync_EmptyQuery_ReturnsBaseAddressUri()
+        {
+            using var sut = await CreateConnectedAsync();
+
+            var result = (await sut.ListResourcesAsync("v1/asclog/xml/full", default)).ToList();
+
+            Assert.Single(result);
+            Assert.Equal("http://127.0.0.1/v1/asclog/xml/full", result[0].AbsoluteUri);
+        }
+
+        [Fact]
+        public async Task ConnectAsync_EmptyCredentials_OmitsAuthorizationHeader()
+        {
+            HttpRequestMessage captured = null;
+            var httpClient = CreateMockHttpClient((req, _) =>
+            {
+                captured = req;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("ok")
+                });
+            });
+
+            using var sut = new HttpDownloaderClient(httpClient);
+            await sut.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 80), new NetworkCredential(string.Empty, string.Empty));
+
+            var tempPath = Path.Combine(Path.GetTempPath(), $"http-noauth-{Guid.NewGuid():N}.xml");
+            try
+            {
+                await sut.DownloadResourceAsync(new Uri(tempPath), SampleRemoteUri);
+
+                Assert.NotNull(captured);
+                Assert.Null(captured.Headers.Authorization);
+            }
+            finally
+            {
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+            }
+        }
     }
 }

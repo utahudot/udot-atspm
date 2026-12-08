@@ -38,6 +38,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
     /// <summary>
     /// Integration tests for <see cref="SignalTimingPlansWorkflow"/> using an in-memory SQLite <see cref="AggregationContext"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "SignalTimingPlans")]
     public class SignalTimingPlansWorkflowTests : IClassFixture<EFContextFixture<AggregationContext>>
     {
         private readonly AggregationContext _context;

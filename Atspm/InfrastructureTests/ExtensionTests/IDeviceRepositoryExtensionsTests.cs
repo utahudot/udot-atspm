@@ -36,6 +36,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ExtensionTests
     /// <summary>
     /// SQLite in-memory tests for <see cref="IDeviceRepositoryExtensions.GetDevicesForLogging"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "EventLogUtility")]
     public class IDeviceRepositoryExtensionsTests
     {
         private static async Task<(SqliteConnection Connection, ConfigContext Context, DeviceEFRepository Repo)> CreateSeededRepositoryAsync()
@@ -172,6 +174,37 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ExtensionTests
 
             var remaining = Assert.Single(excluded);
             Assert.Equal("D-SFTP-2", remaining.DeviceIdentifier);
+        }
+
+        [Fact]
+        public async Task GetDevicesForLogging_FiltersByNullOptionsDeviceIdConfigIdDeviceTypeAndStatus()
+        {
+            var (connection, context, repo) = await CreateSeededRepositoryAsync();
+            await using var _ = connection;
+            await using var __ = context;
+
+            var nullOptions = await repo.GetDevicesForLogging(null).ToListAsync();
+            Assert.Equal(2, nullOptions.Count);
+
+            var byDeviceId = await repo.GetDevicesForLogging(new DeviceEventLoggingQueryOptions
+            {
+                IncludedDevices = ["D-SFTP-2"],
+                DeviceType = DeviceTypes.RampController,
+                DeviceStatus = DeviceStatus.Active,
+                IncludedLocations = ["7200"]
+            }).ToListAsync();
+
+            var single = Assert.Single(byDeviceId);
+            Assert.Equal("D-SFTP-2", single.DeviceIdentifier);
+
+            var configId = single.DeviceConfigurationId.Value;
+            var byConfig = await repo.GetDevicesForLogging(new DeviceEventLoggingQueryOptions
+            {
+                IncludeConfigurations = [configId]
+            }).ToListAsync();
+
+            Assert.Single(byConfig);
+            Assert.Equal(configId, byConfig[0].DeviceConfigurationId);
         }
     }
 }

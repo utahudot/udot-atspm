@@ -32,6 +32,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.RepositoryTests
     /// <summary>
     /// SQLite in-memory tests for <see cref="SignalTimingPlanEFRepository"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "SignalTimingPlans")]
     public class SignalTimingPlanEFRepositoryTests
     {
         [Fact]
@@ -65,6 +67,27 @@ namespace Utah.Udot.Atspm.InfrastructureTests.RepositoryTests
 
             Assert.Equal([2, 3, 4], results.Select(p => (int)p.PlanNumber).ToArray());
             Assert.All(results, p => Assert.Equal("7115", p.LocationIdentifier));
+        }
+
+        [Fact]
+        public async Task GetPlansInWindowAsync_EmptyTableOrNoMatchingLocation_ReturnsEmpty()
+        {
+            await using var connection = new SqliteConnection("DataSource=:memory:");
+            await connection.OpenAsync();
+
+            var options = new DbContextOptionsBuilder<AggregationContext>()
+                .UseSqlite(connection)
+                .Options;
+
+            await using var context = new AggregationContext(options);
+            await context.Database.EnsureCreatedAsync();
+
+            var repo = new SignalTimingPlanEFRepository(context, new Mock<ILogger<SignalTimingPlanEFRepository>>().Object);
+            var t0 = new DateTime(2026, 12, 7, 8, 0, 0);
+
+            var results = await repo.GetPlansInWindowAsync("0000", t0, t0.AddHours(4));
+
+            Assert.Empty(results);
         }
     }
 }

@@ -41,6 +41,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="parallelProcesses">The maximum degree of parallelism for processing blocks.</param>
         /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
         public SignalTimingPlansWorkflow(IServiceScopeFactory services, int batchSize = 50000, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _batchSize = batchSize;

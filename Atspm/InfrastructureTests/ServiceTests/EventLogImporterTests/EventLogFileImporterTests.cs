@@ -27,6 +27,7 @@ using System.Threading.Tasks;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Exceptions;
 using Utah.Udot.Atspm.Infrastructure.Configuration;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters;
 using Utah.Udot.Atspm.Services;
@@ -37,6 +38,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
     /// <summary>
     /// Unit tests for <see cref="EventLogFileImporter"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
+    [Trait("Interface", nameof(IEventLogImporter))]
     public class EventLogFileImporterTests : ExecutableServiceTestsBase<EventLogFileImporter, Tuple<Device, FileInfo>, Tuple<Device, EventLogModelBase>, ControllerDecodeProgress>, IDisposable
     {
         private readonly string _validTempFile;
@@ -71,6 +75,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
         {
             public List<EventLogModelBase> EventsToReturn { get; set; } = [];
             public bool ThrowCancel { get; set; }
+            public bool ThrowDecoderException { get; set; }
             public bool IsCompressedResult { get; set; }
 
             public bool IsCompressed(Stream stream) => IsCompressedResult;
@@ -80,6 +85,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
             public IEnumerable<EventLogModelBase> Decode(Device device, Stream stream, CancellationToken cancelToken = default)
             {
                 if (ThrowCancel) throw new OperationCanceledException(cancelToken);
+                if (ThrowDecoderException) throw new EventLogDecoderException(new InvalidDataException("corrupt"));
                 return EventsToReturn;
             }
         }
@@ -129,24 +135,30 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
         }
 
         [Fact]
-        public async Task Execute_NullParameterOrNullDeviceOrMissingFile_ThrowsExpectedExceptions()
+        public async Task Execute_NullDeviceNullFileMissingFileOrNullDecoders_ThrowsExpectedExceptions()
         {
             using var sut = CreateSut([]);
             var missing = new FileInfo(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.dat"));
-
-            await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            {
-                await foreach (var _ in sut.Execute(null)) { }
-            });
+            var noDecoders = new Device { Id = 1, DeviceConfiguration = new DeviceConfiguration { Decoders = null } };
 
             await Assert.ThrowsAsync<ArgumentNullException>(async () =>
             {
                 await foreach (var _ in sut.Execute(Tuple.Create<Device, FileInfo>(null, missing))) { }
             });
 
+            await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            {
+                await foreach (var _ in sut.Execute(Tuple.Create<Device, FileInfo>(CreateDevice(nameof(FakeDecoderA)), null))) { }
+            });
+
             await Assert.ThrowsAsync<FileNotFoundException>(async () =>
             {
                 await foreach (var _ in sut.Execute(Tuple.Create(CreateDevice(nameof(FakeDecoderA)), missing))) { }
+            });
+
+            await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            {
+                await foreach (var _ in sut.Execute(Tuple.Create(noDecoders, new FileInfo(_validTempFile)))) { }
             });
         }
 
@@ -221,6 +233,71 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
                     File.Delete(tempFile);
                 }
             }
+        }
+
+        [Fact]
+        public async Task Execute_DeleteSourceFalse_RetainsLocalFile()
+        {
+            var decoder = new FakeDecoderA
+            {
+                EventsToReturn = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 1, Timestamp = DateTime.Now.AddMinutes(-1) }]
+            };
+
+            using var sut = CreateSut([decoder], deleteSource: false);
+            var results = new List<Tuple<Device, EventLogModelBase>>();
+
+            await foreach (var item in sut.Execute(Tuple.Create(CreateDevice(nameof(FakeDecoderA)), new FileInfo(_validTempFile))))
+            {
+                results.Add(item);
+            }
+
+            Assert.Single(results);
+            Assert.True(File.Exists(_validTempFile));
+        }
+
+        [Fact]
+        public async Task Execute_FutureTimestampEvents_FilteredOut()
+        {
+            var decoder = new FakeDecoderA
+            {
+                EventsToReturn =
+                [
+                    new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 1, Timestamp = DateTime.Now.AddHours(2) },
+                    new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 2, Timestamp = DateTime.Now.AddMinutes(-2) }
+                ]
+            };
+
+            using var sut = CreateSut([decoder], deleteSource: false);
+            var results = new List<Tuple<Device, EventLogModelBase>>();
+
+            await foreach (var item in sut.Execute(Tuple.Create(CreateDevice(nameof(FakeDecoderA)), new FileInfo(_validTempFile))))
+            {
+                results.Add(item);
+            }
+
+            var single = Assert.Single(results);
+            Assert.Equal(2, ((IndianaEvent)single.Item2).EventParam);
+        }
+
+        [Fact]
+        public async Task Execute_DecoderThrowsEventLogDecoderException_ContinuesToNextDecoder()
+        {
+            var decoderA = new FakeDecoderA { ThrowDecoderException = true };
+            var decoderB = new FakeDecoderB
+            {
+                EventsToReturn = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 131, EventParam = 7, Timestamp = DateTime.Now.AddMinutes(-1) }]
+            };
+
+            using var sut = CreateSut([decoderA, decoderB], deleteSource: false);
+            var results = new List<Tuple<Device, EventLogModelBase>>();
+
+            await foreach (var item in sut.Execute(Tuple.Create(CreateDevice(nameof(FakeDecoderA), nameof(FakeDecoderB)), new FileInfo(_validTempFile))))
+            {
+                results.Add(item);
+            }
+
+            var single = Assert.Single(results);
+            Assert.Equal(7, ((IndianaEvent)single.Item2).EventParam);
         }
     }
 }

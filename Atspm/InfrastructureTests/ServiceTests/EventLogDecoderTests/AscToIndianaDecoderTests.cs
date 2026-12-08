@@ -17,6 +17,7 @@
 
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogDecoders;
@@ -50,6 +51,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
         }
 
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_SyntheticValidStream_DecodesExpectedIndianaEvents()
         {
             var start = new DateTime(2026, 12, 7, 13, 30, 0);
@@ -61,6 +63,39 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
             Assert.Equal(2, results.Count);
             Assert.Contains(results, e => e.LocationIdentifier == "7115" && e.EventCode == 1 && e.EventParam == 2 && e.Timestamp == start.AddSeconds(1.5));
             Assert.Contains(results, e => e.LocationIdentifier == "7115" && e.EventCode == 131 && e.EventParam == 4 && e.Timestamp == start.AddSeconds(3.0));
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void Decode_InvalidHeaderOrTruncatedStream_ReturnsEmpty()
+        {
+            var sut = CreateDecoder();
+            using var invalidHeader = new MemoryStream(Encoding.ASCII.GetBytes("NOT-A-VALID-TIMESTAMP-HEADER"));
+
+            var results = sut.Decode(CreateDevice("7115"), invalidHeader).ToList();
+
+            Assert.Empty(results);
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void Decompress_ZlibDeflateStream_DecompressesPayload()
+        {
+            var sut = CreateDecoder();
+            var expected = Encoding.ASCII.GetBytes("synthetic-asc-payload");
+            using var compressed = new MemoryStream();
+            compressed.WriteByte(0x78);
+            compressed.WriteByte(0x9C);
+            using (var deflate = new DeflateStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                deflate.Write(expected, 0, expected.Length);
+            }
+            compressed.Position = 0;
+
+            using var result = sut.Decompress(compressed);
+            using var reader = new StreamReader(result, Encoding.ASCII);
+
+            Assert.Equal("synthetic-asc-payload", reader.ReadToEnd());
         }
     }
 }

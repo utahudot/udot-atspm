@@ -200,5 +200,47 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
             Assert.Single(resources);
             Assert.Equal("/Set1/ECON_1.datZ", resources[0].AbsolutePath);
         }
+
+        [Fact]
+        public async Task ListResourcesAsync_EmptyOrSingleFileDirectory_ReturnsEmpty()
+        {
+            var client = CreateMockClient(true);
+            client.Setup(s => s.GetListing("/Set1", FtpListOption.Auto, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new FtpListItem { Type = FtpObjectType.File, Name = "only.dat", FullName = "/Set1/only.dat", RawModified = new DateTime(2026, 12, 7, 13, 15, 0) }]);
+
+            using var sut = new FluentFTPDownloaderClient(client.Object);
+
+            var singleResult = (await sut.ListResourcesAsync("/Set1", default, ".dat")).ToList();
+            Assert.Empty(singleResult);
+
+            client.Setup(s => s.GetListing("/Set1", FtpListOption.Auto, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+
+            var emptyResult = (await sut.ListResourcesAsync("/Set1", default, ".dat")).ToList();
+            Assert.Empty(emptyResult);
+        }
+
+        [Fact]
+        public async Task ConnectAsync_InvalidConnectionProperties_IgnoresMalformedValuesAndConnects()
+        {
+            var client = CreateMockClient(false);
+            client.Setup(s => s.Connect(It.IsAny<CancellationToken>()))
+                .Callback(() => client.SetupGet(p => p.IsConnected).Returns(true))
+                .Returns(Task.CompletedTask);
+
+            using var sut = new FluentFTPDownloaderClient(client.Object);
+            var props = new Dictionary<string, string>
+            {
+                ["DataConnectionConnectTimeout"] = "not-an-int",
+                ["DataConnectionType"] = "InvalidEnum",
+                ["Encoding"] = "UnknownEncoding",
+                ["AutoConnect"] = "not-a-bool"
+            };
+
+            await sut.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 21), new NetworkCredential("u", "p"), 2000, 3000, props);
+
+            Assert.True(sut.IsConnected);
+            client.Verify(s => s.Connect(It.IsAny<CancellationToken>()), Times.Once);
+        }
     }
 }

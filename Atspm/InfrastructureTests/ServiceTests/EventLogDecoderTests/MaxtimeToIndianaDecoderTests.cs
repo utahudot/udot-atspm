@@ -30,6 +30,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
     public class MaxtimeToIndianaDecoderTests : EventLogDecoderTestsBase<MaxtimeToIndianaDecoder>
     {
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_SyntheticValidXml_DecodesExpectedIndianaEvents()
         {
             const string xml = """
@@ -50,12 +51,35 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
         }
 
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_MalformedXml_ThrowsEventLogDecoderException()
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<EventResponse><Broken"));
             var sut = CreateDecoder();
 
             Assert.Throws<EventLogDecoderException>(() => sut.Decode(CreateDevice(), stream));
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void Decode_XmlWithNoEventNodes_ReturnsEmpty()
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<EventResponse></EventResponse>"));
+            var sut = CreateDecoder();
+
+            var results = sut.Decode(CreateDevice("7115"), stream).ToList();
+
+            Assert.Empty(results);
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void Decode_EventMissingRequiredAttributes_ThrowsEventLogDecoderException()
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<EventResponse><Event EventTypeID=\"1\" /></EventResponse>"));
+            var sut = CreateDecoder();
+
+            Assert.Throws<EventLogDecoderException>(() => sut.Decode(CreateDevice("7115"), stream));
         }
     }
 }

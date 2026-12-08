@@ -34,8 +34,10 @@ using Xunit;
 namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
 {
     /// <summary>
-    /// Unit tests for <see cref="ImportEventLogsWorkflow"/>.
+    /// Integration tests for <see cref="ImportEventLogsWorkflow"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "EventLogUtility")]
     public class ImportEventLogsWorkflowTests
     {
         private sealed class FakeDownloader : ExecutableServiceWithProgressAsyncBase<Device, Tuple<Device, FileInfo>, ControllerDownloadProgress>, IDeviceDownloader
@@ -91,6 +93,20 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             Assert.Single(outputs);
             var ev = Assert.IsType<IndianaEvent>(outputs[0].Item2);
             Assert.Equal(131, ev.EventCode);
+        }
+
+        [Fact]
+        public async Task Workflow_CancelledToken_CancelsCompletion()
+        {
+            var services = new ServiceCollection();
+            await using var provider = services.BuildServiceProvider();
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var workflow = new ImportEventLogsWorkflow(provider.GetRequiredService<IServiceScopeFactory>(), parallelProcesses: 2, cancellationToken: cts.Token);
+            await workflow.Initialize();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workflow.Output.Completion);
         }
     }
 }

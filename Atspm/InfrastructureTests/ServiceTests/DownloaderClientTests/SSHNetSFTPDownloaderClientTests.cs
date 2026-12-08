@@ -20,12 +20,14 @@ using Renci.SshNet;
 using Renci.SshNet.Sftp;
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients;
 using Utah.Udot.Atspm.Services;
+using Xunit;
 using Xunit.Abstractions;
 
 namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
@@ -148,6 +150,67 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
             var client = CreateMockClient(true);
             client.Setup(s => s.Disconnect()).Throws(new InvalidOperationException("disconnect failed"));
             return Task.FromResult<IDownloaderClient>(new SSHNetSFTPDownloaderClient(client.Object));
+        }
+
+        [Fact]
+        public async Task ListResourcesAsync_EmptyOrSingleFileDirectory_ReturnsEmpty()
+        {
+            var onlyFile = new Mock<ISftpFile>();
+            onlyFile.SetupGet(f => f.FullName).Returns("/Set1/only.datZ");
+            onlyFile.SetupGet(f => f.LastWriteTime).Returns(new DateTime(2026, 12, 7, 13, 15, 0));
+
+            var client = CreateMockClient(true);
+            client.Setup(s => s.ListDirectoryAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                .ReturnsAsync([onlyFile.Object]);
+
+            using var sut = new SSHNetSFTPDownloaderClient(client.Object);
+
+            Assert.Empty(await sut.ListResourcesAsync("/Set1", default, ".datZ"));
+
+            client.Setup(s => s.ListDirectoryAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                .ReturnsAsync([]);
+
+            Assert.Empty(await sut.ListResourcesAsync("/Set1", default, ".datZ"));
+        }
+
+        [Fact]
+        public async Task ListResourcesAsync_MultipleFiles_ExcludesNewestLastWriteTime()
+        {
+            var f1 = new Mock<ISftpFile>();
+            f1.SetupGet(f => f.FullName).Returns("/Set1/old1.datZ");
+            f1.SetupGet(f => f.LastWriteTime).Returns(new DateTime(2026, 12, 7, 13, 0, 0));
+
+            var f2 = new Mock<ISftpFile>();
+            f2.SetupGet(f => f.FullName).Returns("/Set1/old2.datZ");
+            f2.SetupGet(f => f.LastWriteTime).Returns(new DateTime(2026, 12, 7, 13, 5, 0));
+
+            var f3 = new Mock<ISftpFile>();
+            f3.SetupGet(f => f.FullName).Returns("/Set1/active.datZ");
+            f3.SetupGet(f => f.LastWriteTime).Returns(new DateTime(2026, 12, 7, 13, 15, 0));
+
+            var client = CreateMockClient(true);
+            client.Setup(s => s.ListDirectoryAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                .ReturnsAsync([f1.Object, f2.Object, f3.Object]);
+
+            using var sut = new SSHNetSFTPDownloaderClient(client.Object);
+            var resources = (await sut.ListResourcesAsync("/Set1", default, ".datZ")).ToList();
+
+            Assert.Equal(2, resources.Count);
+            Assert.DoesNotContain(resources, u => u.AbsolutePath.EndsWith("active.datZ"));
+        }
+
+        [Fact]
+        public async Task ConnectAsync_SetsOperationTimeoutOnClient()
+        {
+            var client = CreateMockClient(false);
+            client.Setup(s => s.ConnectAsync(It.IsAny<CancellationToken>()))
+                .Callback(() => client.SetupGet(p => p.IsConnected).Returns(true))
+                .Returns(Task.CompletedTask);
+
+            using var sut = new SSHNetSFTPDownloaderClient(client.Object);
+            await sut.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 22), new NetworkCredential("u", "p"), 3000, 4500);
+
+            Assert.Equal(TimeSpan.FromMilliseconds(4500), client.Object.OperationTimeout);
         }
     }
 }

@@ -36,6 +36,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
     /// <summary>
     /// Unit tests for <see cref="DownloadDeviceData"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
     public class DownloadDeviceDataTests
     {
         private sealed class ScopeTrackingDownloader : ExecutableServiceWithProgressAsyncBase<Device, Tuple<Device, FileInfo>, ControllerDownloadProgress>, IDeviceDownloader

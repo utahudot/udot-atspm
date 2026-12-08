@@ -36,6 +36,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
     /// <summary>
     /// Unit tests for <see cref="DecodeDeviceData"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
     public class DecodeDeviceDataTests
     {
         private sealed class ScopeTrackingImporter : ExecutableServiceWithProgressAsyncBase<Tuple<Device, FileInfo>, Tuple<Device, EventLogModelBase>, ControllerDecodeProgress>, IEventLogImporter

@@ -35,6 +35,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
     /// Template-method base test suite verifying both the <see cref="IDownloaderClient"/> interface contract
     /// and <see cref="DownloaderClientBase"/> shared behavior for any concrete downloader client implementation.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "DownloaderClients")]
+    [Trait("Interface", nameof(IDownloaderClient))]
     public abstract class DownloaderClientTestsBase
     {
         protected readonly ITestOutputHelper _output;
@@ -398,6 +401,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
     /// <summary>
     /// Assembly-scanning contract invariant tests automatically run against every concrete <see cref="IDownloaderClient"/> implementation.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "DownloaderClients")]
+    [Trait("Interface", nameof(IDownloaderClient))]
     public class DownloaderClientDiscoveryTests
     {
         /// <summary>

@@ -33,6 +33,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
     /// <summary>
     /// Unit tests for <see cref="SaveArchivedEventLogs"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
     public class SaveArchivedEventLogsTests
     {
         [Fact]
@@ -73,6 +75,54 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
             Assert.Single(outputs);
             Assert.Same(compressed, outputs[0]);
             repo.Verify(r => r.AddAsync(compressed), Times.Once);
+        }
+
+        [Fact]
+        public async Task Process_ExistingCompressedLog_UpdatesExistingRecord()
+        {
+            var existing = new CompressedEventLogs<IndianaEvent>
+            {
+                LocationIdentifier = "7115",
+                DeviceId = 10,
+                Start = new DateTime(2026, 12, 7, 13, 0, 0),
+                End = new DateTime(2026, 12, 7, 14, 0, 0),
+                DataType = typeof(IndianaEvent),
+                Data = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 1, Timestamp = new DateTime(2026, 12, 7, 13, 1, 0) }]
+            };
+
+            var incoming = new CompressedEventLogs<IndianaEvent>
+            {
+                LocationIdentifier = "7115",
+                DeviceId = 10,
+                Start = new DateTime(2026, 12, 7, 13, 0, 0),
+                End = new DateTime(2026, 12, 7, 14, 0, 0),
+                DataType = typeof(IndianaEvent),
+                Data = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 2, Timestamp = new DateTime(2026, 12, 7, 13, 5, 0) }]
+            };
+
+            var repo = new Mock<IEventLogRepository>();
+            repo.Setup(r => r.LookupAsync(incoming)).ReturnsAsync(existing);
+            repo.Setup(r => r.UpdateAsync(It.IsAny<CompressedEventLogBase>())).Returns(Task.CompletedTask);
+
+            var services = new ServiceCollection();
+            services.AddScoped(_ => repo.Object);
+            await using var provider = services.BuildServiceProvider();
+
+            var step = new SaveArchivedEventLogs(provider.GetRequiredService<IServiceScopeFactory>());
+            await step.SendAsync(incoming);
+            step.Complete();
+
+            var outputs = new List<CompressedEventLogBase>();
+            while (await step.OutputAvailableAsync())
+            {
+                outputs.Add(await step.ReceiveAsync());
+            }
+
+            await step.Completion;
+
+            Assert.Single(outputs);
+            repo.Verify(r => r.UpdateAsync(It.IsAny<CompressedEventLogBase>()), Times.Once);
+            repo.Verify(r => r.AddAsync(It.IsAny<CompressedEventLogBase>()), Times.Never);
         }
 
         [Fact]

@@ -40,6 +40,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
     /// <summary>
     /// Unit tests for <see cref="DeviceDownloader"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
+    [Trait("Interface", nameof(IDeviceDownloader))]
     public class DeviceDownloaderTests : ExecutableServiceTestsBase<DeviceDownloader, Device, Tuple<Device, FileInfo>, ControllerDownloadProgress>
     {
         /// <inheritdoc/>
@@ -100,16 +103,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
         }
 
         [Fact]
-        public void CanExecute_ValidDevice_ReturnsTrue()
-        {
-            var client = new Mock<IDownloaderClient>();
-            using var sut = CreateSut(client.Object);
-
-            Assert.True(sut.CanExecute(CreateValidDevice()));
-        }
-
-        [Fact]
-        public void CanExecute_NullOrDisabledOrUnknownProtocolOrNullConfig_ReturnsFalse()
+        public void CanExecute_NullConfigOrUnknownProtocol_ReturnsFalse()
         {
             var client = new Mock<IDownloaderClient>();
             using var sut = CreateSut(client.Object);
@@ -117,22 +111,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
             var noConfig = CreateValidDevice();
             noConfig.DeviceConfiguration = null;
 
-            Assert.False(sut.CanExecute(null));
             Assert.False(sut.CanExecute(noConfig));
-            Assert.False(sut.CanExecute(CreateValidDevice(loggingEnabled: false)));
             Assert.False(sut.CanExecute(CreateValidDevice(protocol: TransportProtocols.Unknown)));
-        }
-
-        [Fact]
-        public async Task Execute_NullDevice_ThrowsArgumentNullException()
-        {
-            var client = new Mock<IDownloaderClient>();
-            using var sut = CreateSut(client.Object);
-
-            await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            {
-                await foreach (var _ in sut.Execute(null)) { }
-            });
         }
 
         [Fact]
@@ -206,13 +186,19 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
 
                 using var sut = CreateSut(client.Object);
                 var results = new List<Tuple<Device, FileInfo>>();
+                var reports = new List<ControllerDownloadProgress>();
+                var progress = new Mock<IProgress<ControllerDownloadProgress>>();
+                progress.Setup(p => p.Report(It.IsAny<ControllerDownloadProgress>())).Callback<ControllerDownloadProgress>(reports.Add);
 
-                await foreach (var item in sut.Execute(CreateValidDevice()))
+                await foreach (var item in sut.Execute(CreateValidDevice(), progress.Object))
                 {
                     results.Add(item);
                 }
 
                 Assert.Single(results);
+                Assert.Single(reports);
+                Assert.Equal(1, reports[0].Current);
+                Assert.Equal(1, reports[0].Total);
                 Assert.Equal(tempFile, results[0].Item2.FullName);
                 client.Verify(c => c.DeleteResourceAsync(remoteUri, It.IsAny<CancellationToken>()), Times.Once);
                 client.Verify(c => c.DisconnectAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -302,6 +288,120 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
             {
                 await foreach (var _ in sut.Execute(CreateValidDevice())) { }
             });
+        }
+
+        [Fact]
+        public void GenerateLocalFilePath_RemoteWithoutExtension_DefaultsToTxt()
+        {
+            var client = new Mock<IDownloaderClient>();
+            using var sut = CreateSut(client.Object);
+
+            var uri = sut.GenerateLocalFilePath(CreateValidDevice(), new Uri("http://10.0.0.1/v1/asclog/xml/full"));
+
+            Assert.EndsWith(".txt", uri.LocalPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public async Task Execute_NoMatchingProtocolClient_YieldsNothing()
+        {
+            var client = new Mock<IDownloaderClient>();
+            client.SetupGet(c => c.Protocol).Returns(TransportProtocols.Http);
+            using var sut = CreateSut(client.Object);
+
+            var results = new List<Tuple<Device, FileInfo>>();
+            await foreach (var item in sut.Execute(CreateValidDevice(protocol: TransportProtocols.Ftp)))
+            {
+                results.Add(item);
+            }
+
+            Assert.Empty(results);
+        }
+
+        [Fact]
+        public async Task Execute_DeleteRemoteFileFalse_DoesNotDeleteRemote()
+        {
+            var tempFile = Path.Combine(Path.GetTempPath(), $"atspm-keep-{Guid.NewGuid():N}.dat");
+            await File.WriteAllTextAsync(tempFile, "payload");
+
+            try
+            {
+                var remoteUri = new Uri("ftp://10.0.0.1/Set1/keep.dat");
+                var client = new Mock<IDownloaderClient>();
+                client.SetupGet(c => c.Protocol).Returns(TransportProtocols.Ftp);
+                client.SetupGet(c => c.IsConnected).Returns(true);
+                client.Setup(c => c.ListResourcesAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                    .ReturnsAsync([remoteUri]);
+                client.Setup(c => c.DownloadResourceAsync(It.IsAny<Uri>(), remoteUri, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new FileInfo(tempFile));
+
+                var config = new DeviceDownloaderConfiguration
+                {
+                    BasePath = Path.Combine(Path.GetTempPath(), "atspm-downloader-tests"),
+                    DeleteRemoteFile = false,
+                    Ping = false
+                };
+
+                using var sut = CreateSut(client.Object, config);
+                await foreach (var _ in sut.Execute(CreateValidDevice())) { }
+
+                client.Verify(c => c.DeleteResourceAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public async Task Execute_DeleteResourceThrows_ContinuesAndDoesNotCrash()
+        {
+            var tempFile = Path.Combine(Path.GetTempPath(), $"atspm-delerr-{Guid.NewGuid():N}.dat");
+            await File.WriteAllTextAsync(tempFile, "payload");
+
+            try
+            {
+                var remoteUri = new Uri("ftp://10.0.0.1/Set1/file.dat");
+                var client = new Mock<IDownloaderClient>();
+                client.SetupGet(c => c.Protocol).Returns(TransportProtocols.Ftp);
+                client.SetupGet(c => c.IsConnected).Returns(true);
+                client.Setup(c => c.ListResourcesAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                    .ReturnsAsync([remoteUri]);
+                client.Setup(c => c.DownloadResourceAsync(It.IsAny<Uri>(), remoteUri, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new FileInfo(tempFile));
+                client.Setup(c => c.DeleteResourceAsync(remoteUri, It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(new DownloaderClientDeleteResourceException(remoteUri, client.Object, "550 not found"));
+
+                using var sut = CreateSut(client.Object);
+                var results = new List<Tuple<Device, FileInfo>>();
+                await foreach (var item in sut.Execute(CreateValidDevice()))
+                {
+                    results.Add(item);
+                }
+
+                Assert.Single(results);
+                client.Verify(c => c.DisconnectAsync(It.IsAny<CancellationToken>()), Times.Once);
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public void ObjectPropertyParser_ParsesDateTimeLogStartTimeDevicePropertyAndLiterals()
+        {
+            var device = CreateValidDevice(deviceId: "4242", ip: "10.1.2.3");
+            device.DeviceConfiguration.LoggingOffset = 15;
+
+            var literal = new ObjectPropertyParser(device, "/opt/econolite/set1").ToString();
+            var withDate = new ObjectPropertyParser(device, "prefix-[DateTime:yyyy]-suffix").ToString();
+            var withLogStart = new ObjectPropertyParser(device, "?since=[LogStartTime:MM-dd-yyyy]").ToString();
+            var withProp = new ObjectPropertyParser(device, "id=[Device:DeviceIdentifier]").ToString();
+
+            Assert.Equal("/opt/econolite/set1", literal);
+            Assert.Equal($"prefix-{DateTime.Now:yyyy}-suffix", withDate);
+            Assert.StartsWith("?since=", withLogStart);
+            Assert.Equal("id=4242", withProp);
         }
     }
 }

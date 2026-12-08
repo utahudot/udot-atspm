@@ -38,6 +38,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="parallelProcesses">The maximum degree of parallelism.</param>
         /// <param name="cancellationToken">The cancellation token for the workflow.</param>
         public ImportEventLogsWorkflow(IServiceScopeFactory services, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _parallelProcesses = parallelProcesses;

@@ -18,7 +18,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogDecoders;
@@ -33,6 +35,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
     /// for any concrete decoder implementation.
     /// </summary>
     /// <typeparam name="TDecoder">The concrete <see cref="IEventLogDecoder"/> type under test.</typeparam>
+    [Trait("Feature", "EventLogDecoders")]
+    [Trait("Interface", nameof(IEventLogDecoder))]
     public abstract class EventLogDecoderTestsBase<TDecoder> where TDecoder : class, IEventLogDecoder, new()
     {
         /// <summary>
@@ -55,6 +59,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
         }
 
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_NullDevice_ThrowsArgumentNullException()
         {
             var sut = CreateDecoder();
@@ -64,6 +69,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
         }
 
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_EmptyStream_ThrowsInvalidDataException()
         {
             var sut = CreateDecoder();
@@ -73,6 +79,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
         }
 
         [Fact]
+        [Trait("Category", "Unit")]
         public void Decode_CancelledToken_ThrowsOperationCanceledException()
         {
             var sut = CreateDecoder();
@@ -83,8 +90,40 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
             Assert.Throws<OperationCanceledException>(() => sut.Decode(CreateDevice(), stream, cts.Token));
         }
 
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void IsCompressed_PlainAndGzipStreams_ReturnsExpectedResult()
+        {
+            var sut = CreateDecoder();
+            using var plain = new MemoryStream(Encoding.ASCII.GetBytes("plain ascii text"));
+            using var gzipped = new MemoryStream();
+            using (var gz = new GZipStream(gzipped, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                var payload = Encoding.ASCII.GetBytes("compressed payload");
+                gz.Write(payload, 0, payload.Length);
+            }
+            gzipped.Position = 0;
+
+            Assert.False(sut.IsCompressed(plain));
+            Assert.True(sut.IsCompressed(gzipped));
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        public void IsEncoded_AsciiAndBinaryStreams_ReturnsExpectedResult()
+        {
+            var sut = CreateDecoder();
+            using var ascii = new MemoryStream(Encoding.ASCII.GetBytes("ASCII-123"));
+            using var binary = new MemoryStream([0x10, 0x20, 0x80, 0xFF]);
+
+            Assert.False(sut.IsEncoded(ascii));
+            Assert.True(sut.IsEncoded(binary));
+        }
+
         [Theory]
         [EncodedControllerTestFiles]
+        [Trait("Category", "Integration")]
+        [Trait("Requires", "TestData")]
         public void Decode_TestDataFilesForDecoder_ReturnsEvents(FileInfo file)
         {
             var sut = CreateDecoder();
@@ -112,6 +151,9 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogDecoderTests
     /// <summary>
     /// Assembly-scanning contract tests automatically run against every concrete <see cref="IEventLogDecoder"/> in Infrastructure.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogDecoders")]
+    [Trait("Interface", nameof(IEventLogDecoder))]
     public class EventLogDecoderDiscoveryTests
     {
         /// <summary>

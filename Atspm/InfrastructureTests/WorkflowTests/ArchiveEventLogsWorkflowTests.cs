@@ -30,8 +30,10 @@ using Xunit;
 namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
 {
     /// <summary>
-    /// Unit tests for <see cref="ArchiveEventLogsWorkflow"/>.
+    /// Integration tests for <see cref="ArchiveEventLogsWorkflow"/>.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "EventLogUtility")]
     public class ArchiveEventLogsWorkflowTests
     {
         [Fact]

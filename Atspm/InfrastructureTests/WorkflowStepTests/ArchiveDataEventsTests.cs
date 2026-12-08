@@ -31,6 +31,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
     /// <summary>
     /// Unit tests for <see cref="ArchiveDataEvents"/>.
     /// </summary>
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "EventLogUtility")]
     public class ArchiveDataEventsTests
     {
         [Fact]

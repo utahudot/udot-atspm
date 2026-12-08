@@ -24,7 +24,8 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
     /// <summary>
     /// A high-level composite workflow that coordinates the import, broadcasting, transformation, and archival of device event logs.
     /// </summary>
-    public class DeviceEventLogWorkflow(IServiceScopeFactory services, int batchSize = 50000, int parallelProcesses = 50, CancellationToken cancellationToken = default) : WorkflowBase<Device, Tuple<Device, EventLogModelBase>>
+    public class DeviceEventLogWorkflow(IServiceScopeFactory services, int batchSize = 50000, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+        : WorkflowBase<Device, Tuple<Device, EventLogModelBase>>(new DataflowBlockOptions { CancellationToken = cancellationToken })
     {
         private readonly IServiceScopeFactory _services = services;
         private readonly int _batchSize = batchSize;
