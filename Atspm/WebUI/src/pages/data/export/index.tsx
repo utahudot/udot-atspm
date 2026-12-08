@@ -2,16 +2,23 @@ import { Location } from '@/api/config'
 import {
   getAggregationDataFromLocationIdentifierAndDataType,
   getEventLogDataFromLocationIdentifierAndDataType,
+  getSignalTimingPlanDataFromLocationIdentifier,
 } from '@/api/data'
 import OptionsWrapper from '@/components/OptionsWrapper'
 import { ResponsivePageLayout } from '@/components/ResponsivePage'
 import SelectDateTime from '@/components/selectTimeSpan'
-import { ResponseFormat } from '@/features/data/api/getEventLogs'
 import {
   DataTypeOption,
   DataTypeSelector,
 } from '@/features/data/components/dataTypeSelector'
-import { downloadData, generateFilename } from '@/features/data/utils'
+import {
+  downloadData,
+  downloadErrorReason,
+  generateFilename,
+  nameDownloadedFile,
+  RESPONSE_FORMATS,
+  ResponseFormat,
+} from '@/features/data/utils'
 import SelectLocation from '@/features/locations/components/selectLocation'
 import useMissingDays from '@/hooks/useMissingDays'
 import Authorization from '@/lib/Authorization'
@@ -46,24 +53,60 @@ const DEFAULT_DATA_TYPE: DataTypeOption = {
   type: 'raw',
 }
 
-const EXPORT_FORMATS: ResponseFormat[] = ['csv', 'json']
-
 const REQUIRED_CLAIM = 'Data:View'
+
+type EventLogDataType = Parameters<
+  typeof getEventLogDataFromLocationIdentifierAndDataType
+>[1]
+type AggregationDataType = Parameters<
+  typeof getAggregationDataFromLocationIdentifierAndDataType
+>[1]
 
 const buildRangeParams = (start: Date, end: Date) => ({
   start: isValid(start) ? dateToTimestamp(start) : '',
   end: isValid(end) ? dateToTimestamp(end) : '',
 })
 
-const mimeTypeForFormat = (format: ResponseFormat): string => {
-  switch (format) {
-    case 'json':
-      return 'application/json'
-    case 'xml':
-      return 'application/xml'
-    case 'csv':
-    default:
-      return 'text/csv'
+// Csv keeps lower-case-first column names and space-separated timestamps.
+const fileOptionsFor = (format: ResponseFormat) =>
+  format === 'csv'
+    ? ({ format, casing: 'CamelCase', timestampFormat: 'Sql' } as const)
+    : ({ format } as const)
+
+type FileParams = ReturnType<typeof buildRangeParams> &
+  ReturnType<typeof fileOptionsFor>
+
+const fileResponse = {
+  responseType: 'blob',
+  transformResponse: nameDownloadedFile,
+} as const
+
+const requestFile = (
+  dataType: DataTypeOption,
+  locationId: string,
+  params: FileParams
+) => {
+  switch (dataType.type) {
+    case 'raw':
+      return getEventLogDataFromLocationIdentifierAndDataType(
+        locationId,
+        dataType.name as EventLogDataType,
+        params,
+        fileResponse
+      )
+    case 'signalTimingPlan':
+      return getSignalTimingPlanDataFromLocationIdentifier(
+        locationId,
+        params,
+        fileResponse
+      )
+    case 'aggregation':
+      return getAggregationDataFromLocationIdentifierAndDataType(
+        locationId,
+        dataType.name as AggregationDataType,
+        params,
+        fileResponse
+      )
   }
 }
 
@@ -73,7 +116,7 @@ const ExportData = () => {
   const isMobileView = useMediaQuery(theme.breakpoints.down('md'))
 
   const [location, setLocation] = useState<Location | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const [startDateTime, setStartDateTime] = useState(startOfToday())
 
@@ -114,38 +157,39 @@ const ExportData = () => {
 
   const downloadEventLogs = async () => {
     setIsDownloading(true)
-    setError(false)
+    setError(null)
 
     const endDateTime = add(startDateTime, { days: 1 })
 
     try {
       const locationId = location?.locationIdentifier || ''
-      const range = buildRangeParams(startDateTime, endDateTime)
+      const params = {
+        ...buildRangeParams(startDateTime, endDateTime),
+        ...fileOptionsFor(downloadFormat),
+      }
 
-      const fetchFn =
-        selectedDataType.type === 'raw'
-          ? getEventLogDataFromLocationIdentifierAndDataType
-          : getAggregationDataFromLocationIdentifierAndDataType
+      const file = await requestFile(selectedDataType, locationId, params)
 
-      const data = await fetchFn(locationId, selectedDataType.name, range)
+      // The Data API names CSV and Parquet files; JSON downloads get the page's name.
+      const filename =
+        file instanceof File
+          ? file.name
+          : generateFilename(
+              location,
+              selectedDataType,
+              startDateTime,
+              endDateTime,
+              downloadFormat
+            )
 
-      const filename = generateFilename(
-        location,
-        selectedDataType,
-        startDateTime,
-        endDateTime,
-        downloadFormat
-      )
-
-      const mimeType = mimeTypeForFormat(downloadFormat)
-      await downloadData(data, filename, mimeType)
+      downloadData(file as Blob, filename)
       addNotification({
         type: 'success',
         title: 'Download completed.',
       })
     } catch (err) {
       console.error('Error fetching data:', err)
-      setError(true)
+      setError(await downloadErrorReason(err))
     } finally {
       setIsDownloading(false)
     }
@@ -207,7 +251,7 @@ const ExportData = () => {
               <OptionsWrapper header="Export Options" noPadding>
                 <Box sx={{ overflow: 'auto' }}>
                   <List sx={{ mt: '-8px' }}>
-                    {EXPORT_FORMATS.map((opt) => (
+                    {RESPONSE_FORMATS.map((opt) => (
                       <ListItemButton
                         key={opt}
                         onClick={() => setDownloadFormat(opt)}
@@ -237,7 +281,7 @@ const ExportData = () => {
 
           {error && (
             <Box sx={{ ml: '1rem', mt: '19px', height: '48px' }}>
-              <Alert severity="error">No Data Found</Alert>
+              <Alert severity="error">{error}</Alert>
             </Box>
           )}
         </Box>

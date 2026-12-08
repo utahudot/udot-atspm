@@ -16,9 +16,13 @@
 #endregion
 
 using Asp.Versioning;
+using Microsoft.AspNetCore.Mvc;
+using System.Reflection;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Utah.Udot.Atspm.Services.DataFormatting;
 using Utah.Udot.ATSPM.DataApi.Controllers;
+using Utah.Udot.ATSPM.DataApi.Dtos;
+using Utah.Udot.NetStandardToolkit.Common;
 
 namespace Utah.Udot.Atspm.DataApi.Controllers
 {
@@ -36,5 +40,48 @@ namespace Utah.Udot.Atspm.DataApi.Controllers
         : LocationDataControllerBase<SignalTimingPlan>(repository, locations, exportService, log)
     {
         private readonly ISignalTimingPlanRepository _repository = repository;
+
+        private static readonly XmlDocReader XmlDocs = new(typeof(SignalTimingPlan).Assembly);
+        private static readonly PropertyInfo[] PlanProperties = typeof(SignalTimingPlan).GetProperties();
+
+        /// <summary>
+        /// Retrieves the signal timing plan data type with its description and fields,
+        /// in the same shape as the event log and aggregation data type lists.
+        /// </summary>
+        /// <returns>A list with the one signal timing plan data type.</returns>
+        /// <response code="200">Call completed successfully and returns the data type.</response>
+        /// <response code="500">An unexpected error occurred while retrieving the data type.</response>
+        [HttpGet("[Action]")]
+        [ProducesResponseType(typeof(IReadOnlyList<DataTypeMeta>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public ActionResult<IReadOnlyList<DataTypeMeta>> GetDataTypes()
+        {
+            try
+            {
+                var type = typeof(SignalTimingPlan);
+
+                return Ok(new List<DataTypeMeta>
+                {
+                    new()
+                    {
+                        Name = type.Name,
+                        Description = XmlDocs.GetTypeComment(type),
+                        Properties = PlanProperties
+                            .Select(p => new PropertyMeta { Name = p.Name, Description = XmlDocs.GetPropertyComment(p) })
+                            .ToList()
+                    }
+                });
+            }
+            catch (Exception)
+            {
+                return Problem(
+                    title: "Unexpected error",
+                    detail: "An error occurred while retrieving data types.",
+                    statusCode: StatusCodes.Status500InternalServerError
+                );
+            }
+        }
     }
 }

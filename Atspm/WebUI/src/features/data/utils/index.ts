@@ -14,58 +14,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import { CompressedDataBase } from '@/api/data/data-api.schemas'
-import { ResponseFormat } from '@/features/data/api/getEventLogs'
+import { Location } from '@/api/config'
+import { GetEventLogDataFromLocationIdentifierAndDataTypeFormat } from '@/api/data'
 import { DataTypeOption } from '@/features/data/components/dataTypeSelector'
 import { dateToTimestamp } from '@/utils/dateTime'
+import { AxiosHeaders, AxiosResponseTransformer, isAxiosError } from 'axios'
 
-export const formatData = (data: CompressedDataBase[], type: string) => {
-  if (type === 'application/json') {
-    return JSON.stringify(data)
-  }
-  if (type === 'text/csv' || type === 'application/xml') {
-    const eventLogData = data.flatMap((d) => d.data)
-    if (eventLogData.length === 0) return ''
+// The file formats the Data API can build exports in.
+export type ResponseFormat =
+  NonNullable<GetEventLogDataFromLocationIdentifierAndDataTypeFormat>
 
-    const headers = Object.keys(eventLogData[0])
-    if (type === 'text/csv') {
-      // Build CSV string
-      let csv = headers.join(',') + '\n'
-      eventLogData.forEach((eventLog: any) => {
-        const row = headers
-          .map((header) => {
-            if (header === 'timestamp') {
-              return eventLog[header].replace('T', ' ')
-            }
-            // Wrap string with commas in quotes
-            if (
-              typeof eventLog[header] === 'string' &&
-              eventLog[header].includes(',')
-            ) {
-              return `"${eventLog[header]}"`
-            }
-            return eventLog[header]
-          })
-          .join(',')
-        csv += row + '\n'
-      })
-      return csv
-    } else if (type === 'application/xml') {
-      // Build XML string
-      let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<eventLogs>\n'
-      eventLogData.forEach((eventLog: any) => {
-        xml += '  <eventLog>\n'
-        headers.forEach((header) => {
-          xml += `    <${header}>${eventLog[header]}</${header}>\n`
-        })
-        xml += '  </eventLog>\n'
-      })
-      xml += '</eventLogs>'
-      return xml
-    }
-  }
-  return data
-}
+export const RESPONSE_FORMATS: ResponseFormat[] = Object.values(
+  GetEventLogDataFromLocationIdentifierAndDataTypeFormat
+)
 
 export const generateFilename = (
   location: Location | null,
@@ -83,14 +44,63 @@ export const generateFilename = (
     : `${baseName}_${endStr}.${downloadFormat}`
 }
 
-export const downloadData = async (
-  data: CompressedDataBase[],
-  filename: string,
-  mimeType: string
-) => {
-  const formattedData = formatData(data, mimeType)
-  const blob = new Blob([formattedData], { type: mimeType })
-  const url = URL.createObjectURL(blob)
+// Reads the file name from a Content-Disposition header, preferring the encoded form.
+export const fileNameFromContentDisposition = (
+  header: unknown
+): string | null => {
+  if (typeof header !== 'string') return null
+
+  const encoded = /filename\*\s*=\s*(?:[\w-]+'[^']*')?([^;]+)/i.exec(header)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ''))
+    } catch {
+      // Fall back to the plain file name.
+    }
+  }
+
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(header)
+  const name = (plain?.[1] ?? plain?.[2])?.trim()
+  return name || null
+}
+
+// Keeps the file name the Data API sends by returning the download as a named File.
+export const nameDownloadedFile: AxiosResponseTransformer = (data, headers) => {
+  const name = fileNameFromContentDisposition(
+    AxiosHeaders.from(headers ?? {}).get('content-disposition')
+  )
+  return name && data instanceof Blob
+    ? new File([data], name, { type: data.type })
+    : data
+}
+
+const readProblemReason = async (data: unknown): Promise<string | null> => {
+  try {
+    const text = data instanceof Blob ? await data.text() : String(data)
+    const problem = JSON.parse(text)
+    return problem.detail || problem.title || null
+  } catch {
+    return null
+  }
+}
+
+// The reason a download failed, from the Data API's problem response when it sends one.
+export const downloadErrorReason = async (error: unknown): Promise<string> => {
+  if (!isAxiosError(error) || !error.response) {
+    return 'The download could not reach the Data API.'
+  }
+
+  const { status, data } = error.response
+  if (status === 401) return 'Your sign-in has expired. Sign in again.'
+  if (status === 403) return 'You do not have permission to export data.'
+
+  return (
+    (await readProblemReason(data)) ?? `The download failed (error ${status}).`
+  )
+}
+
+export const downloadData = (file: Blob, filename: string) => {
+  const url = URL.createObjectURL(file)
   const a = document.createElement('a')
   a.href = url
   a.download = filename
