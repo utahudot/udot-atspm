@@ -33,23 +33,78 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
         /// <returns></returns>
         public static IAsyncEnumerable<Device> GetDevicesForLogging(this IDeviceRepository repo, DeviceEventLoggingQueryOptions queryOptions)
         {
-            var result = repo.GetList()
-                .Where(w => w.LoggingEnabled)
-                .Where(w => queryOptions.DeviceType == DeviceTypes.Unknown || w.DeviceType == queryOptions.DeviceType)
-                .Where(w => queryOptions.DeviceStatus == DeviceStatus.Unknown || w.DeviceStatus == queryOptions.DeviceStatus)
-                .Where(w => queryOptions.TransportProtocol == TransportProtocols.Unknown || w.DeviceConfiguration.Protocol == queryOptions.TransportProtocol)
-                .AsQueryable()
-                .AsAsyncEnumerable()
-                .Where(w => !(queryOptions.IncludedDevices?.Count() > 0) || queryOptions.IncludedDevices.Any(a => w.DeviceIdentifier == a))
-                .Where(w => !(queryOptions.IncludeConfigurations?.Count() > 0) || queryOptions.IncludeConfigurations.Any(a => w.DeviceConfigurationId == a))
-                .Where(w => !(queryOptions.IncludedLocations?.Count() > 0) || queryOptions.IncludedLocations.Any(a => w.Location.LocationIdentifier == a))
-                .Where(w => !(queryOptions.ExcludedLocations?.Count() > 0) || !queryOptions.ExcludedLocations.Any(a => w.Location.LocationIdentifier == a))
-                .Where(w => !(queryOptions.IncludedAreas?.Count() > 0) || queryOptions.IncludedAreas.Any(l => w.Location.Areas.Any(a => a.Name == l)))
-                .Where(w => !(queryOptions.IncludedRegions?.Count() > 0) || queryOptions.IncludedRegions.Any(a => w.Location.Region.Description == a))
-                .Where(w => !(queryOptions.IncludedJurisdictions?.Count() > 0) || queryOptions.IncludedJurisdictions.Any(a => w.Location.Jurisdiction.Name == a))
-                .Where(w => !(queryOptions.IncludedLocationTypes?.Count() > 0) || queryOptions.IncludedLocationTypes.Any(a => w.Location.LocationType.Name == a));
+            var query = repo.GetList()
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Where(w => w.LoggingEnabled);
 
-            return result;
+            if (queryOptions != null)
+            {
+                if (queryOptions.DeviceType != DeviceTypes.Unknown)
+                {
+                    query = query.Where(w => w.DeviceType == queryOptions.DeviceType);
+                }
+
+                if (queryOptions.DeviceStatus != DeviceStatus.Unknown)
+                {
+                    query = query.Where(w => w.DeviceStatus == queryOptions.DeviceStatus);
+                }
+
+                if (queryOptions.TransportProtocol != TransportProtocols.Unknown)
+                {
+                    query = query.Where(w => w.DeviceConfiguration.Protocol == queryOptions.TransportProtocol);
+                }
+
+                var includedDevices = queryOptions.IncludedDevices?.ToList();
+                if (includedDevices?.Count > 0)
+                {
+                    query = query.Where(w => includedDevices.Contains(w.DeviceIdentifier));
+                }
+
+                var includeConfigurations = queryOptions.IncludeConfigurations?.ToList();
+                if (includeConfigurations?.Count > 0)
+                {
+                    query = query.Where(w => w.DeviceConfigurationId.HasValue && includeConfigurations.Contains(w.DeviceConfigurationId.Value));
+                }
+
+                var includedLocations = queryOptions.IncludedLocations?.ToList();
+                if (includedLocations?.Count > 0)
+                {
+                    query = query.Where(w => includedLocations.Contains(w.Location.LocationIdentifier));
+                }
+
+                var excludedLocations = queryOptions.ExcludedLocations?.ToList();
+                if (excludedLocations?.Count > 0)
+                {
+                    query = query.Where(w => !excludedLocations.Contains(w.Location.LocationIdentifier));
+                }
+
+                var includedAreas = queryOptions.IncludedAreas?.ToList();
+                if (includedAreas?.Count > 0)
+                {
+                    query = query.Where(w => w.Location.Areas.Any(a => includedAreas.Contains(a.Name)));
+                }
+
+                var includedRegions = queryOptions.IncludedRegions?.ToList();
+                if (includedRegions?.Count > 0)
+                {
+                    query = query.Where(w => includedRegions.Contains(w.Location.Region.Description));
+                }
+
+                var includedJurisdictions = queryOptions.IncludedJurisdictions?.ToList();
+                if (includedJurisdictions?.Count > 0)
+                {
+                    query = query.Where(w => includedJurisdictions.Contains(w.Location.Jurisdiction.Name));
+                }
+
+                var includedLocationTypes = queryOptions.IncludedLocationTypes?.ToList();
+                if (includedLocationTypes?.Count > 0)
+                {
+                    query = query.Where(w => includedLocationTypes.Contains(w.Location.LocationType.Name));
+                }
+            }
+
+            return query.AsAsyncEnumerable();
         }
 
         /// <summary>

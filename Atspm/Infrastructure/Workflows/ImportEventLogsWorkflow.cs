@@ -60,10 +60,21 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         protected override void InstantiateSteps()
         {
-            Thread.MemoryBarrier();
+            DownloadDeviceData = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 4, 64),
+                CancellationToken = _cancellationToken
+            });
 
-            DownloadDeviceData = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
+            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 8, 128),
+                CancellationToken = _cancellationToken
+            });
         }
 
         /// <inheritdoc/>

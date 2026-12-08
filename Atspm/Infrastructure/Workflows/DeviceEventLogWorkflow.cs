@@ -35,14 +35,9 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         public ImportEventLogsWorkflow ImportEventLogsWorkflow { get; private set; }
 
         /// <summary>
-        /// Gets the block that broadcasts imported events to multiple downstream processing paths.
+        /// Gets the bounded fan-out block that forwards imported events to archival and signal timing plan workflows.
         /// </summary>
-        public BroadcastBlock<Tuple<Device, EventLogModelBase>> BroadcastEvents { get; private set; }
-
-        /// <summary>
-        /// Gets the block that filters and transforms event logs into Indiana-specific event types.
-        /// </summary>
-        public TransformManyBlock<Tuple<Device, EventLogModelBase>, IndianaEvent> TranformToIndianaEvent { get; private set; }
+        public ActionBlock<Tuple<Device, EventLogModelBase>> FanOutEvents { get; private set; }
 
         /// <inheritdoc/>
         public ArchiveEventLogsWorkflow ArchiveEventLogsWorkflow { get; private set; }
@@ -73,8 +68,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         protected override void AddStepsToTracker()
         {
             Steps.Add(ImportEventLogsWorkflow.Output);
-            Steps.Add(BroadcastEvents);
-            Steps.Add(TranformToIndianaEvent);
+            Steps.Add(FanOutEvents);
             Steps.Add(ArchiveEventLogsWorkflow.Output);
             Steps.Add(SignalTimingPlansWorkflow.Output);
         }
@@ -83,23 +77,33 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         protected override void InstantiateSteps()
         {
             ImportEventLogsWorkflow = new(_services, _parallelProcesses, _cancellationToken);
-            BroadcastEvents = new(null, new DataflowBlockOptions() { CancellationToken = _cancellationToken });
-            TranformToIndianaEvent = new(t => new[] { t.Item2 }.OfType<IndianaEvent>(), new ExecutionDataflowBlockOptions { EnsureOrdered = false, CancellationToken = _cancellationToken });
             ArchiveEventLogsWorkflow = new(_services, _batchSize, _parallelProcesses, _cancellationToken);
             SignalTimingPlansWorkflow = new(_services, _batchSize, _parallelProcesses, _cancellationToken);
+
+            FanOutEvents = new ActionBlock<Tuple<Device, EventLogModelBase>>(
+                async item =>
+                {
+                    await ArchiveEventLogsWorkflow.Input.SendAsync(item, _cancellationToken);
+
+                    if (item.Item2 is IndianaEvent indianaEvent)
+                    {
+                        await SignalTimingPlansWorkflow.Input.SendAsync(indianaEvent, _cancellationToken);
+                    }
+                },
+                new ExecutionDataflowBlockOptions
+                {
+                    EnsureOrdered = false,
+                    BoundedCapacity = _batchSize,
+                    CancellationToken = _cancellationToken
+                });
         }
 
         /// <inheritdoc/>
         protected override void LinkSteps()
         {
             Input.LinkTo(ImportEventLogsWorkflow.Input, new DataflowLinkOptions() { PropagateCompletion = true });
-            ImportEventLogsWorkflow.Output.LinkTo(BroadcastEvents, new DataflowLinkOptions() { PropagateCompletion = true });
+            ImportEventLogsWorkflow.Output.LinkTo(FanOutEvents, new DataflowLinkOptions() { PropagateCompletion = true });
 
-            BroadcastEvents.LinkTo(ArchiveEventLogsWorkflow.Input, new DataflowLinkOptions() { PropagateCompletion = true });
-            BroadcastEvents.LinkTo(TranformToIndianaEvent, new DataflowLinkOptions() { PropagateCompletion = true });
-            BroadcastEvents.LinkTo(Output, new DataflowLinkOptions() { PropagateCompletion = false });
-
-            TranformToIndianaEvent.LinkTo(SignalTimingPlansWorkflow.Input, new DataflowLinkOptions() { PropagateCompletion = true });
             SignalTimingPlansWorkflow.Output.LinkTo(DataflowBlock.NullTarget<SignalTimingPlan>());
             ArchiveEventLogsWorkflow.Output.LinkTo(DataflowBlock.NullTarget<CompressedEventLogBase>());
         }
@@ -108,6 +112,11 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         {
             try
             {
+                await FanOutEvents.Completion;
+
+                ArchiveEventLogsWorkflow.Input.Complete();
+                SignalTimingPlansWorkflow.Input.Complete();
+
                 await Task.WhenAll(
                     ArchiveEventLogsWorkflow.Output.Completion,
                     SignalTimingPlansWorkflow.Output.Completion
@@ -117,6 +126,8 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
             }
             catch (Exception ex)
             {
+                ((IDataflowBlock)ArchiveEventLogsWorkflow.Input).Fault(ex);
+                ((IDataflowBlock)SignalTimingPlansWorkflow.Input).Fault(ex);
                 ((IDataflowBlock)Output).Fault(ex);
             }
         }

@@ -48,7 +48,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
         /// Potato Analogy: This is the number of **people peeling potatoes** at a single table. 
         /// More people peel the table's pile faster, but too many may bump elbows (CPU contention).
         /// </remarks>
-        [Range(1, 100, ErrorMessage = "It is not recommended to set Parallel Processes than 100")]
+        [Range(1, 100, ErrorMessage = "It is not recommended to set Parallel Processes greater than 100")]
         public int ParallelProcesses { get; set; } = 5;
 
         /// <summary>

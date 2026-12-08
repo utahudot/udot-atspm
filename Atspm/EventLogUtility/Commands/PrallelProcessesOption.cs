@@ -28,7 +28,7 @@ namespace Utah.Udot.Atspm.EventLogUtility.Commands
             AddValidator(r =>
             {
                 var value = r.GetValueForOption(this);
-                if (value > 100) r.ErrorMessage = "It is not recommended to set Parallel Processes than 100";
+                if (value > 100) r.ErrorMessage = "It is not recommended to set Parallel Processes greater than 100";
             });
         }
     }
