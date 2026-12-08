@@ -13,7 +13,9 @@ import {
 } from '@/features/data/components/dataTypeSelector'
 import {
   downloadData,
+  downloadErrorReason,
   generateFilename,
+  nameDownloadedFile,
   RESPONSE_FORMATS,
   ResponseFormat,
 } from '@/features/data/utils'
@@ -74,7 +76,10 @@ const fileOptionsFor = (format: ResponseFormat) =>
 type FileParams = ReturnType<typeof buildRangeParams> &
   ReturnType<typeof fileOptionsFor>
 
-const fileResponse = { responseType: 'blob' } as const
+const fileResponse = {
+  responseType: 'blob',
+  transformResponse: nameDownloadedFile,
+} as const
 
 const requestFile = (
   dataType: DataTypeOption,
@@ -111,7 +116,7 @@ const ExportData = () => {
   const isMobileView = useMediaQuery(theme.breakpoints.down('md'))
 
   const [location, setLocation] = useState<Location | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const [startDateTime, setStartDateTime] = useState(startOfToday())
 
@@ -152,7 +157,7 @@ const ExportData = () => {
 
   const downloadEventLogs = async () => {
     setIsDownloading(true)
-    setError(false)
+    setError(null)
 
     const endDateTime = add(startDateTime, { days: 1 })
 
@@ -165,13 +170,17 @@ const ExportData = () => {
 
       const file = await requestFile(selectedDataType, locationId, params)
 
-      const filename = generateFilename(
-        location,
-        selectedDataType,
-        startDateTime,
-        endDateTime,
-        downloadFormat
-      )
+      // The Data API names CSV and Parquet files; JSON downloads get the page's name.
+      const filename =
+        file instanceof File
+          ? file.name
+          : generateFilename(
+              location,
+              selectedDataType,
+              startDateTime,
+              endDateTime,
+              downloadFormat
+            )
 
       downloadData(file as Blob, filename)
       addNotification({
@@ -180,7 +189,7 @@ const ExportData = () => {
       })
     } catch (err) {
       console.error('Error fetching data:', err)
-      setError(true)
+      setError(await downloadErrorReason(err))
     } finally {
       setIsDownloading(false)
     }
@@ -272,7 +281,7 @@ const ExportData = () => {
 
           {error && (
             <Box sx={{ ml: '1rem', mt: '19px', height: '48px' }}>
-              <Alert severity="error">No Data Found</Alert>
+              <Alert severity="error">{error}</Alert>
             </Box>
           )}
         </Box>

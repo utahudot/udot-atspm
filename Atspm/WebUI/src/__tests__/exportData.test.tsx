@@ -7,6 +7,7 @@ import ExportData from '@/pages/data/export'
 import { useNotificationStore } from '@/stores/notifications'
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AxiosError, AxiosHeaders } from 'axios'
 import type { ReactNode } from 'react'
 
 jest.mock('nanoid', () => ({
@@ -91,6 +92,12 @@ const mockGetSignalTimingPlanData =
   getSignalTimingPlanDataFromLocationIdentifier as jest.Mock
 
 const file = new Blob(['eventCode,eventParam,locationIdentifier,timestamp\n'])
+
+// The Data API's error body arrives as a file; the test browser cannot read file text.
+const problemFile = (problem: object) => {
+  const body = JSON.stringify(problem)
+  return Object.assign(new Blob([body]), { text: async () => body })
+}
 let savedFiles: { blob: Blob; name: string }[] = []
 
 const pickLocationAndDay = () => {
@@ -152,7 +159,7 @@ describe('Export Data page', () => {
         casing: 'CamelCase',
         timestampFormat: 'Sql',
       },
-      { responseType: 'blob' }
+      expect.objectContaining({ responseType: 'blob' })
     )
     expect(useNotificationStore.getState().notifications).toEqual([
       expect.objectContaining({
@@ -183,7 +190,7 @@ describe('Export Data page', () => {
         '5000',
         'IndianaEvent',
         { start: '2026-04-15T00:00:00', end: '2026-04-16T00:00:00', format },
-        { responseType: 'blob' }
+        expect.objectContaining({ responseType: 'blob' })
       )
     }
   )
@@ -204,7 +211,7 @@ describe('Export Data page', () => {
       '5000',
       'ApproachSpeedAggregation',
       expect.objectContaining({ format: 'csv' }),
-      { responseType: 'blob' }
+      expect.objectContaining({ responseType: 'blob' })
     )
     expect(mockGetEventLogData).not.toHaveBeenCalled()
   })
@@ -230,21 +237,56 @@ describe('Export Data page', () => {
         end: '2026-04-16T00:00:00',
         format: 'csv',
       }),
-      { responseType: 'blob' }
+      expect.objectContaining({ responseType: 'blob' })
     )
     expect(mockGetEventLogData).not.toHaveBeenCalled()
     expect(mockGetAggregationData).not.toHaveBeenCalled()
   })
 
-  it('shows No Data Found and saves nothing when the download fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    mockGetEventLogData.mockRejectedValue(new Error('Request failed'))
+  it('saves the file under the name the Data API sends', async () => {
+    mockGetEventLogData.mockResolvedValue(
+      new File(['eventCode'], 'IndianaEvent_5000_2026-04-15_2026-04-16.csv')
+    )
     render(<ExportData />)
 
     pickLocationAndDay()
     clickDownload()
 
-    expect(await screen.findByText('No Data Found')).toBeInTheDocument()
+    await waitFor(() => expect(savedFiles).toHaveLength(1))
+    expect(savedFiles[0].name).toBe(
+      'IndianaEvent_5000_2026-04-15_2026-04-16.csv'
+    )
+  })
+
+  it('shows the Data API reason and saves nothing when the download fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockGetEventLogData.mockRejectedValue(
+      new AxiosError(
+        'Request failed',
+        'ERR_BAD_REQUEST',
+        undefined,
+        undefined,
+        {
+          status: 404,
+          statusText: 'Not Found',
+          data: problemFile({
+            status: 404,
+            title: 'Location not found',
+            detail: "No location '5000' exists.",
+          }),
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+        }
+      )
+    )
+    render(<ExportData />)
+
+    pickLocationAndDay()
+    clickDownload()
+
+    expect(
+      await screen.findByText("No location '5000' exists.")
+    ).toBeInTheDocument()
     expect(savedFiles).toHaveLength(0)
     expect(useNotificationStore.getState().notifications).toEqual([])
   })
