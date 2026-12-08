@@ -104,7 +104,9 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
                 }
             }
 
-            return query.AsAsyncEnumerable();
+            return query is IAsyncEnumerable<Device> asyncQuery
+                ? asyncQuery
+                : query.ToAsyncEnumerable();
         }
 
         /// <summary>

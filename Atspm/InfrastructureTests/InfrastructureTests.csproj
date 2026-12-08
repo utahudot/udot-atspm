@@ -61,7 +61,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Folder Include="EventLogDecoderTests\TestData\" />
+		<Folder Include="ServiceTests\EventLogDecoderTests\TestData\" />
 	</ItemGroup>
 
 </Project>

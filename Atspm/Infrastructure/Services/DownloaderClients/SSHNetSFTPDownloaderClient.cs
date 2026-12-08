@@ -136,7 +136,13 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             {
                 if (_client.IsConnected)
                 {
-                    _client.Disconnect();
+                    try
+                    {
+                        _client.Disconnect();
+                    }
+                    catch
+                    {
+                    }
                 }
 
                 if (_ownsClient)
