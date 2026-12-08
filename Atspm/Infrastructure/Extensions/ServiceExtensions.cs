@@ -229,6 +229,8 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
         /// <returns></returns>
         public static IServiceCollection AddDownloaderClients(this IServiceCollection services)
         {
+            services.AddHttpClient();
+
             return services.RegisterServicesByInterface<IDownloaderClient>();
         }
 
