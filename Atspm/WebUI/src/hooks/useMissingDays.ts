@@ -17,6 +17,7 @@
 import {
   getAggregationDaysWithDataFromLocationIdentifierAndDataType,
   getEventLogDaysWithDataFromLocationIdentifierAndDataType,
+  getSignalTimingPlanDaysWithDataFromLocationIdentifier,
 } from '@/api/data'
 import { dateToTimestamp } from '@/utils/dateTime'
 import {
@@ -31,7 +32,7 @@ import { useEffect, useState } from 'react'
 const useMissingDays = (
   locationIdentifier: string,
   dataType: string,
-  dataCategory: 'raw' | 'aggregation',
+  dataCategory: 'raw' | 'signalTimingPlan' | 'aggregation',
   startDate: Date,
   endDate: Date
 ): Date[] => {
@@ -43,30 +44,45 @@ const useMissingDays = (
       return
     }
 
+    // Stops an older request from overwriting the days for a newer selection.
+    const abortController = new AbortController()
+
     const computeMissingDays = async () => {
       try {
+        const range = {
+          start: dateToTimestamp(startDate),
+          end: dateToTimestamp(endDate),
+        }
         let availableDaysRaw = []
         if (dataCategory === 'raw') {
           availableDaysRaw =
             await getEventLogDaysWithDataFromLocationIdentifierAndDataType(
               locationIdentifier,
               dataType,
-              {
-                start: dateToTimestamp(startDate),
-                end: dateToTimestamp(endDate),
-              }
+              range,
+              undefined,
+              abortController.signal
+            )
+        } else if (dataCategory === 'signalTimingPlan') {
+          availableDaysRaw =
+            await getSignalTimingPlanDaysWithDataFromLocationIdentifier(
+              locationIdentifier,
+              range,
+              undefined,
+              abortController.signal
             )
         } else {
           availableDaysRaw =
             await getAggregationDaysWithDataFromLocationIdentifierAndDataType(
               locationIdentifier,
               dataType,
-              {
-                start: dateToTimestamp(startDate),
-                end: dateToTimestamp(endDate),
-              }
+              range,
+              undefined,
+              abortController.signal
             )
         }
+
+        if (abortController.signal.aborted) return
 
         const availableDays = availableDaysRaw.map((dayStr: string) =>
           parse(dayStr, 'yyyy-MM-dd', new Date())
@@ -82,12 +98,15 @@ const useMissingDays = (
 
         setMissingDays(missing)
       } catch (error) {
+        if (abortController.signal.aborted) return
         console.error('Error computing missing days in hook:', error)
         setMissingDays([])
       }
     }
 
     computeMissingDays()
+
+    return () => abortController.abort()
   }, [locationIdentifier, dataType, startDate, endDate, dataCategory])
 
   return missingDays

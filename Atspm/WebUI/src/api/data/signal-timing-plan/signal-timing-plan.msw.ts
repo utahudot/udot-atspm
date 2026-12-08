@@ -33,9 +33,12 @@ import {
 } from 'msw';
 
 import type {
+  DataTypeMeta,
   SignalTimingPlan
 } from '../data-api.schemas';
 
+
+export const getGetSignalTimingPlanDataTypesResponseMock = (): DataTypeMeta[] => (Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({name: faker.helpers.arrayElement([faker.helpers.arrayElement([faker.string.alpha(20), null]), undefined]), description: faker.helpers.arrayElement([faker.helpers.arrayElement([faker.string.alpha(20), null]), undefined]), properties: faker.helpers.arrayElement([Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({name: faker.helpers.arrayElement([faker.helpers.arrayElement([faker.string.alpha(20), null]), undefined]), description: faker.helpers.arrayElement([faker.helpers.arrayElement([faker.string.alpha(20), null]), undefined])})), undefined])})))
 
 export const getGetSignalTimingPlanStreamDataFromLocationIdentifierResponseMock = (): string => (faker.word.sample())
 
@@ -43,6 +46,18 @@ export const getGetSignalTimingPlanDataFromLocationIdentifierResponseMock = (): 
 
 export const getGetSignalTimingPlanDaysWithDataFromLocationIdentifierResponseMock = (): string[] => (Array.from({length: faker.number.int({min: 1,max: 10})}, () => faker.word.sample()))
 
+
+export const getGetSignalTimingPlanDataTypesMockHandler = (overrideResponse?: DataTypeMeta[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<DataTypeMeta[]> | DataTypeMeta[])) => {
+  return http.get('*/api/v1/SignalTimingPlan/GetDataTypes', async (info) => {await delay(1000);
+  
+    return new HttpResponse(JSON.stringify(overrideResponse !== undefined 
+            ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse) 
+            : getGetSignalTimingPlanDataTypesResponseMock()),
+      { status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+  })
+}
 
 export const getGetSignalTimingPlanStreamDataFromLocationIdentifierMockHandler = (overrideResponse?: string | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string> | string)) => {
   return http.get('*/api/v1/SignalTimingPlan/StreamData/:locationIdentifier', async (info) => {await delay(1000);
@@ -80,6 +95,7 @@ export const getGetSignalTimingPlanDaysWithDataFromLocationIdentifierMockHandler
   })
 }
 export const getSignalTimingPlanMock = () => [
+  getGetSignalTimingPlanDataTypesMockHandler(),
   getGetSignalTimingPlanStreamDataFromLocationIdentifierMockHandler(),
   getGetSignalTimingPlanDataFromLocationIdentifierMockHandler(),
   getGetSignalTimingPlanDaysWithDataFromLocationIdentifierMockHandler()

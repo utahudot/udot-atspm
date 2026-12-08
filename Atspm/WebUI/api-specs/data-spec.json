@@ -2487,6 +2487,78 @@
         }
       }
     },
+    "/api/v1/SignalTimingPlan/GetDataTypes": {
+      "get": {
+        "tags": [
+          "SignalTimingPlan"
+        ],
+        "summary": "Retrieves the signal timing plan data type with its description and fields,\r\nin the same shape as the event log and aggregation data type lists.",
+        "operationId": "GetSignalTimingPlanDataTypes",
+        "responses": {
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred while retrieving the data type.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Call completed successfully and returns the data type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTypeMeta"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKey": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/SignalTimingPlan/StreamData/{locationIdentifier}": {
       "get": {
         "tags": [

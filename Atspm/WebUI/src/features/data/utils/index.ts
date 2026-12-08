@@ -15,10 +15,17 @@
 // limitations under the License.
 // #endregion
 import { Location } from '@/api/config'
+import { GetEventLogDataFromLocationIdentifierAndDataTypeFormat } from '@/api/data'
 import { DataTypeOption } from '@/features/data/components/dataTypeSelector'
 import { dateToTimestamp } from '@/utils/dateTime'
 
-export type ResponseFormat = 'csv' | 'json' | 'parquet'
+// The file formats the Data API can build exports in.
+export type ResponseFormat =
+  NonNullable<GetEventLogDataFromLocationIdentifierAndDataTypeFormat>
+
+export const RESPONSE_FORMATS: ResponseFormat[] = Object.values(
+  GetEventLogDataFromLocationIdentifierAndDataTypeFormat
+)
 
 export const generateFilename = (
   location: Location | null,

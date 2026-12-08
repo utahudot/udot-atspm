@@ -2,6 +2,7 @@ import {
   DataTypeMeta,
   useGetAggregationDataTypes,
   useGetEventLogDataTypes,
+  useGetSignalTimingPlanDataTypes,
 } from '@/api/data'
 import OptionsWrapper from '@/components/OptionsWrapper'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -34,7 +35,7 @@ export interface DataTypeOption {
   displayName: string
   description?: string | null
   fields: FieldMeta[]
-  type: 'raw' | 'aggregation'
+  type: 'raw' | 'signalTimingPlan' | 'aggregation'
 }
 
 interface SelectDataTypeProps {
@@ -48,8 +49,14 @@ export const DataTypeSelector = ({
 }: SelectDataTypeProps) => {
   const { data: aggData, isLoading: aggLoading } = useGetAggregationDataTypes()
   const { data: rawData, isLoading: rawLoading } = useGetEventLogDataTypes()
+  const { data: planData, isLoading: planLoading } =
+    useGetSignalTimingPlanDataTypes()
 
   const rawOptions = useMemo(() => toOptions(rawData, 'raw'), [rawData])
+  const signalTimingPlanOptions = useMemo(
+    () => toOptions(planData, 'signalTimingPlan'),
+    [planData]
+  )
   const aggregateOptions = useMemo(
     () => toOptions(aggData, 'aggregation'),
     [aggData]
@@ -265,6 +272,31 @@ export const DataTypeSelector = ({
               <List disablePadding>{rawOptions.map(renderRow)}</List>
             )}
 
+            {/* SIGNAL TIMING PLANS */}
+            <Box
+              sx={{
+                px: 2,
+                pt: 1.25,
+                pb: 0.75,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Typography sx={{ fontSize: '.9rem', fontWeight: 'bold' }}>
+                Signal Timing Plans ({signalTimingPlanOptions.length})
+              </Typography>
+            </Box>
+
+            {planLoading ? (
+              <Box sx={{ px: 2, py: 1 }}>
+                <Skeleton height={48} />
+              </Box>
+            ) : (
+              <List disablePadding>
+                {signalTimingPlanOptions.map(renderRow)}
+              </List>
+            )}
+
             {/* AGGREGATIONS */}
             <Box
               sx={{
@@ -318,13 +350,13 @@ const toOptions = (
         ]
 
         return {
-          name: dataType.name,
+          name: dataType.name ?? '',
           displayName: dataType?.name
             ? createDisplayName(dataType.name)
             : 'unknown',
           description: dataType.description ?? null,
           fields: ordered.map((f) => ({
-            name: f.name,
+            name: f.name ?? '',
             description: f.description ?? null,
           })),
           type,

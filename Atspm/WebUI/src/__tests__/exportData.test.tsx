@@ -1,6 +1,7 @@
 import {
   getAggregationDataFromLocationIdentifierAndDataType,
   getEventLogDataFromLocationIdentifierAndDataType,
+  getSignalTimingPlanDataFromLocationIdentifier,
 } from '@/api/data'
 import ExportData from '@/pages/data/export'
 import { useNotificationStore } from '@/stores/notifications'
@@ -13,8 +14,10 @@ jest.mock('nanoid', () => ({
 }))
 jest.mock('@/api/data', () => ({
   __esModule: true,
+  ...jest.requireActual('@/api/data/data-api.schemas'),
   getEventLogDataFromLocationIdentifierAndDataType: jest.fn(),
   getAggregationDataFromLocationIdentifierAndDataType: jest.fn(),
+  getSignalTimingPlanDataFromLocationIdentifier: jest.fn(),
 }))
 jest.mock('@/lib/Authorization', () => ({
   __esModule: true,
@@ -51,18 +54,32 @@ jest.mock('@/features/data/components/dataTypeSelector', () => ({
   }: {
     setSelectedDataType: (dataType: unknown) => void
   }) => (
-    <button
-      onClick={() =>
-        setSelectedDataType({
-          name: 'ApproachSpeedAggregation',
-          displayName: 'Approach Speed',
-          fields: [],
-          type: 'aggregation',
-        })
-      }
-    >
-      Pick Approach Speed
-    </button>
+    <>
+      <button
+        onClick={() =>
+          setSelectedDataType({
+            name: 'ApproachSpeedAggregation',
+            displayName: 'Approach Speed',
+            fields: [],
+            type: 'aggregation',
+          })
+        }
+      >
+        Pick Approach Speed
+      </button>
+      <button
+        onClick={() =>
+          setSelectedDataType({
+            name: 'SignalTimingPlan',
+            displayName: 'Signal Timing Plan',
+            fields: [],
+            type: 'signalTimingPlan',
+          })
+        }
+      >
+        Pick Signal Timing Plan
+      </button>
+    </>
   ),
 }))
 
@@ -70,6 +87,8 @@ const mockGetEventLogData =
   getEventLogDataFromLocationIdentifierAndDataType as jest.Mock
 const mockGetAggregationData =
   getAggregationDataFromLocationIdentifierAndDataType as jest.Mock
+const mockGetSignalTimingPlanData =
+  getSignalTimingPlanDataFromLocationIdentifier as jest.Mock
 
 const file = new Blob(['eventCode,eventParam,locationIdentifier,timestamp\n'])
 let savedFiles: { blob: Blob; name: string }[] = []
@@ -188,6 +207,33 @@ describe('Export Data page', () => {
       { responseType: 'blob' }
     )
     expect(mockGetEventLogData).not.toHaveBeenCalled()
+  })
+
+  it('saves signal timing plan files with the end of the range in the name', async () => {
+    mockGetSignalTimingPlanData.mockResolvedValue(file)
+    render(<ExportData />)
+
+    pickLocationAndDay()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pick Signal Timing Plan' })
+    )
+    clickDownload()
+
+    await waitFor(() => expect(savedFiles).toHaveLength(1))
+    expect(savedFiles[0].name).toBe(
+      '5000_SignalTimingPlan_2026-04-15T00:00:00_2026-04-16T00:00:00.csv'
+    )
+    expect(mockGetSignalTimingPlanData).toHaveBeenCalledWith(
+      '5000',
+      expect.objectContaining({
+        start: '2026-04-15T00:00:00',
+        end: '2026-04-16T00:00:00',
+        format: 'csv',
+      }),
+      { responseType: 'blob' }
+    )
+    expect(mockGetEventLogData).not.toHaveBeenCalled()
+    expect(mockGetAggregationData).not.toHaveBeenCalled()
   })
 
   it('shows No Data Found and saves nothing when the download fails', async () => {

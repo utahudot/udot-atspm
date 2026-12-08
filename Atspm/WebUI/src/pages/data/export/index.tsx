@@ -2,6 +2,7 @@ import { Location } from '@/api/config'
 import {
   getAggregationDataFromLocationIdentifierAndDataType,
   getEventLogDataFromLocationIdentifierAndDataType,
+  getSignalTimingPlanDataFromLocationIdentifier,
 } from '@/api/data'
 import OptionsWrapper from '@/components/OptionsWrapper'
 import { ResponsivePageLayout } from '@/components/ResponsivePage'
@@ -13,6 +14,7 @@ import {
 import {
   downloadData,
   generateFilename,
+  RESPONSE_FORMATS,
   ResponseFormat,
 } from '@/features/data/utils'
 import SelectLocation from '@/features/locations/components/selectLocation'
@@ -49,8 +51,6 @@ const DEFAULT_DATA_TYPE: DataTypeOption = {
   type: 'raw',
 }
 
-const EXPORT_FORMATS: ResponseFormat[] = ['csv', 'json', 'parquet']
-
 const REQUIRED_CLAIM = 'Data:View'
 
 type EventLogDataType = Parameters<
@@ -70,6 +70,40 @@ const fileOptionsFor = (format: ResponseFormat) =>
   format === 'csv'
     ? ({ format, casing: 'CamelCase', timestampFormat: 'Sql' } as const)
     : ({ format } as const)
+
+type FileParams = ReturnType<typeof buildRangeParams> &
+  ReturnType<typeof fileOptionsFor>
+
+const fileResponse = { responseType: 'blob' } as const
+
+const requestFile = (
+  dataType: DataTypeOption,
+  locationId: string,
+  params: FileParams
+) => {
+  switch (dataType.type) {
+    case 'raw':
+      return getEventLogDataFromLocationIdentifierAndDataType(
+        locationId,
+        dataType.name as EventLogDataType,
+        params,
+        fileResponse
+      )
+    case 'signalTimingPlan':
+      return getSignalTimingPlanDataFromLocationIdentifier(
+        locationId,
+        params,
+        fileResponse
+      )
+    case 'aggregation':
+      return getAggregationDataFromLocationIdentifierAndDataType(
+        locationId,
+        dataType.name as AggregationDataType,
+        params,
+        fileResponse
+      )
+  }
+}
 
 const ExportData = () => {
   const theme = useTheme()
@@ -129,20 +163,7 @@ const ExportData = () => {
         ...fileOptionsFor(downloadFormat),
       }
 
-      const file =
-        selectedDataType.type === 'raw'
-          ? await getEventLogDataFromLocationIdentifierAndDataType(
-              locationId,
-              selectedDataType.name as EventLogDataType,
-              params,
-              { responseType: 'blob' }
-            )
-          : await getAggregationDataFromLocationIdentifierAndDataType(
-              locationId,
-              selectedDataType.name as AggregationDataType,
-              params,
-              { responseType: 'blob' }
-            )
+      const file = await requestFile(selectedDataType, locationId, params)
 
       const filename = generateFilename(
         location,
@@ -221,7 +242,7 @@ const ExportData = () => {
               <OptionsWrapper header="Export Options" noPadding>
                 <Box sx={{ overflow: 'auto' }}>
                   <List sx={{ mt: '-8px' }}>
-                    {EXPORT_FORMATS.map((opt) => (
+                    {RESPONSE_FORMATS.map((opt) => (
                       <ListItemButton
                         key={opt}
                         onClick={() => setDownloadFormat(opt)}

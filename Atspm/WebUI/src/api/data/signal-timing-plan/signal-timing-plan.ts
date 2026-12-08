@@ -33,6 +33,7 @@ import type {
 } from 'react-query';
 
 import type {
+  DataTypeMeta,
   GetSignalTimingPlanDataFromLocationIdentifierParams,
   GetSignalTimingPlanDaysWithDataFromLocationIdentifierParams,
   GetSignalTimingPlanStreamDataFromLocationIdentifierParams,
@@ -44,6 +45,71 @@ import { dataRequest } from '../../../lib/axios';
 
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+
+
+/**
+ * @summary Retrieves the signal timing plan data type with its description and fields,
+in the same shape as the event log and aggregation data type lists.
+ */
+export const getSignalTimingPlanDataTypes = (
+    
+ options?: SecondParameter<typeof dataRequest>,signal?: AbortSignal
+) => {
+      
+      
+      return dataRequest<DataTypeMeta[]>(
+      {url: `/api/v1/SignalTimingPlan/GetDataTypes`, method: 'GET', signal
+    },
+      options);
+    }
+  
+
+export const getGetSignalTimingPlanDataTypesQueryKey = () => {
+    return [`/api/v1/SignalTimingPlan/GetDataTypes`] as const;
+    }
+
+    
+export const getGetSignalTimingPlanDataTypesQueryOptions = <TData = Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>, TError = ProblemDetails>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>, TError, TData>, request?: SecondParameter<typeof dataRequest>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSignalTimingPlanDataTypesQueryKey();
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>> = ({ signal }) => getSignalTimingPlanDataTypes(requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSignalTimingPlanDataTypesQueryResult = NonNullable<Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>>
+export type GetSignalTimingPlanDataTypesQueryError = ProblemDetails
+
+
+/**
+ * @summary Retrieves the signal timing plan data type with its description and fields,
+in the same shape as the event log and aggregation data type lists.
+ */
+
+export function useGetSignalTimingPlanDataTypes<TData = Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>, TError = ProblemDetails>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSignalTimingPlanDataTypes>>, TError, TData>, request?: SecondParameter<typeof dataRequest>}
+  
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSignalTimingPlanDataTypesQueryOptions(options)
+
+  const query = useQuery(queryOptions ) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
 
 
 
