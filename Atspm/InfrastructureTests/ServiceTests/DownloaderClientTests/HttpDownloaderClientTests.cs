@@ -67,21 +67,29 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
             return new HttpClient(handler.Object);
         }
 
+        private static IHttpClientFactory CreateMockFactory(HttpClient httpClient = null)
+        {
+            var factory = new Mock<IHttpClientFactory>();
+            factory.Setup(f => f.CreateClient(nameof(HttpDownloaderClient)))
+                .Returns(() => httpClient ?? new HttpClient());
+            return factory.Object;
+        }
+
         private static async Task<IDownloaderClient> CreateConnectedAsync(HttpClient httpClient = null)
         {
-            var client = httpClient != null ? new HttpDownloaderClient(httpClient) : new HttpDownloaderClient();
+            var client = new HttpDownloaderClient(CreateMockFactory(httpClient));
             await client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 80), new NetworkCredential("u", "p"));
             return client;
         }
 
         /// <inheritdoc/>
-        protected override IDownloaderClient CreateDisconnectedClient() => new HttpDownloaderClient();
+        protected override IDownloaderClient CreateDisconnectedClient() => new HttpDownloaderClient(CreateMockFactory());
 
         /// <inheritdoc/>
         protected override Task<IDownloaderClient> CreateConnectedClientAsync() => CreateConnectedAsync();
 
         /// <inheritdoc/>
-        protected override IDownloaderClient CreateConnectSuccessClient() => new HttpDownloaderClient();
+        protected override IDownloaderClient CreateConnectSuccessClient() => new HttpDownloaderClient(CreateMockFactory());
 
         /// <inheritdoc/>
         protected override IDownloaderClient CreateConnectFailureClient() => null;
@@ -188,7 +196,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
                 });
             });
 
-            using var sut = new HttpDownloaderClient(httpClient);
+            using var sut = new HttpDownloaderClient(CreateMockFactory(httpClient));
             await sut.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 80), new NetworkCredential(string.Empty, string.Empty));
 
             var tempPath = Path.Combine(Path.GetTempPath(), $"http-noauth-{Guid.NewGuid():N}.xml");

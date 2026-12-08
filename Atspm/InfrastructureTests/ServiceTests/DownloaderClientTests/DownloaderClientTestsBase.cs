@@ -15,6 +15,7 @@
 // limitations under the License.
 #endregion
 
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,6 +25,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Exceptions;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients;
 using Utah.Udot.Atspm.Services;
 using Xunit;
@@ -399,7 +401,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
     }
 
     /// <summary>
-    /// Assembly-scanning contract invariant tests automatically run against every concrete <see cref="IDownloaderClient"/> implementation.
+    /// Assembly-scanning and DI-activation contract tests automatically run against every concrete <see cref="IDownloaderClient"/> implementation.
     /// </summary>
     [Trait("Category", "Unit")]
     [Trait("Feature", "DownloaderClients")]
@@ -407,29 +409,40 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
     public class DownloaderClientDiscoveryTests
     {
         /// <summary>
-        /// Discovers all concrete <see cref="IDownloaderClient"/> types with a parameterless constructor in the Infrastructure assembly.
+        /// Discovers all concrete <see cref="IDownloaderClient"/> types in the Infrastructure assembly.
         /// </summary>
         public static IEnumerable<object[]> DiscoverClients()
         {
             var assembly = typeof(DownloaderClientBase).Assembly;
             return assembly.GetTypes()
-                .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IDownloaderClient).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null)
+                .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IDownloaderClient).IsAssignableFrom(t))
                 .OrderBy(t => t.Name)
                 .Select(t => new object[] { t });
         }
 
-        [Theory]
-        [MemberData(nameof(DiscoverClients))]
-        public void AllDownloaderClients_HaveValidProtocolStartDisconnectedAndDisposeSafely(Type clientType)
+        [Fact]
+        public async Task AddDownloaderClients_ResolvesAllConcreteImplementationsFromDIWithoutAmbiguity()
         {
-            var client = (IDownloaderClient)Activator.CreateInstance(clientType);
+            var services = new ServiceCollection();
+            services.AddDownloaderClients();
+            await using var provider = services.BuildServiceProvider();
 
-            Assert.NotNull(client);
-            Assert.NotEqual(TransportProtocols.Unknown, client.Protocol);
-            Assert.False(client.IsConnected);
+            var resolved = provider.GetServices<IDownloaderClient>().ToList();
+            var expectedTypes = DiscoverClients().Select(row => (Type)row[0]).ToList();
 
-            client.Dispose();
-            Assert.False(client.IsConnected);
+            Assert.Equal(expectedTypes.Count, resolved.Count);
+            foreach (var expectedType in expectedTypes)
+            {
+                Assert.Contains(resolved, c => c.GetType() == expectedType);
+            }
+
+            foreach (var client in resolved)
+            {
+                Assert.NotEqual(TransportProtocols.Unknown, client.Protocol);
+                Assert.False(client.IsConnected);
+                client.Dispose();
+                Assert.False(client.IsConnected);
+            }
         }
     }
 }

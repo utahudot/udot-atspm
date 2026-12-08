@@ -15,6 +15,7 @@
 // limitations under the License.
 #endregion
 
+using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.ATSPM.Infrastructure.Workflows;
@@ -113,6 +114,36 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             }
 
             return new DateTime(dateTime.Ticks - (dateTime.Ticks % resolution.Ticks), dateTime.Kind);
+        }
+    }
+
+    //HACK: move to udot-netstandard-toolkit (Utah.Udot.NetStandardToolkit.Extensions.ServiceCollectionExtensions)
+    /// <summary>
+    /// Extension methods for <see cref="IServiceCollection"/> interface discovery registration.
+    /// </summary>
+    public static class ServiceCollectionToolkitExtensions
+    {
+        /// <summary>
+        /// Registers all concrete implementations of <typeparamref name="T"/> from non-dynamic loaded assemblies.
+        /// </summary>
+        /// <typeparam name="T">The service interface type to register implementations for.</typeparam>
+        /// <param name="services">The service collection.</param>
+        /// <param name="lifetime">The service lifetime (defaults to <see cref="ServiceLifetime.Transient"/>).</param>
+        /// <returns>The updated <see cref="IServiceCollection"/>.</returns>
+        public static IServiceCollection RegisterServicesByInterface<T>(this IServiceCollection services, ServiceLifetime lifetime = ServiceLifetime.Transient)
+        {
+            var serviceType = typeof(T);
+            var implementationTypes = AppDomain.CurrentDomain.GetAssemblies()
+                .Where(a => !a.IsDynamic)
+                .SelectMany(a => a.GetTypes())
+                .Where(t => !t.IsAbstract && !t.IsInterface && serviceType.IsAssignableFrom(t));
+
+            foreach (var implementationType in implementationTypes)
+            {
+                services.Add(new ServiceDescriptor(serviceType, implementationType, lifetime));
+            }
+
+            return services;
         }
     }
 }

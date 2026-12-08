@@ -23,24 +23,16 @@ using Utah.Udot.Atspm.Data.Enums;
 namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 {
     /// <summary>
-    /// Connect to services and interact with their file directories using <see cref="HttpClient"/>
+    /// Connect to services and interact with their file directories using <see cref="IHttpClientFactory"/>
     /// </summary>
     public class HttpDownloaderClient : DownloaderClientBase
     {
         private readonly IHttpClientFactory _httpClientFactory;
-        private readonly bool _ownsClient;
-        private HttpClient _client;
         private Uri _baseAddress;
         private TimeSpan _operationTimeout = TimeSpan.FromMilliseconds(2000);
         private Dictionary<string, string> _requestHeaders;
         private AuthenticationHeaderValue _authHeader;
         private CancellationTokenSource _disconnectCts;
-
-        /// <inheritdoc/>
-        public HttpDownloaderClient()
-        {
-            _ownsClient = true;
-        }
 
         /// <summary>
         /// Initializes a new instance of <see cref="HttpDownloaderClient"/> using <see cref="IHttpClientFactory"/>.
@@ -49,18 +41,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
         public HttpDownloaderClient(IHttpClientFactory httpClientFactory)
         {
             _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
-            _ownsClient = false;
-        }
-
-        /// <summary>
-        /// Initializes a new instance of <see cref="HttpDownloaderClient"/> with an external <see cref="HttpClient"/>.
-        /// </summary>
-        /// <param name="client">External client used for special settings and mocking</param>
-        public HttpDownloaderClient(HttpClient client)
-        {
-            _client = client;
-            _baseAddress = client?.BaseAddress;
-            _ownsClient = false;
         }
 
         #region IDownloaderClient
@@ -100,11 +80,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             _disconnectCts?.Dispose();
             _disconnectCts = new CancellationTokenSource();
 
-            if (_client == null && _httpClientFactory == null)
-            {
-                _client = new HttpClient();
-            }
-
             return Task.CompletedTask;
         }
 
@@ -120,18 +95,13 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             _disconnectCts?.Cancel();
             _baseAddress = null;
 
-            if (_ownsClient && _client != null)
-            {
-                _client.CancelPendingRequests();
-            }
-
             return Task.CompletedTask;
         }
 
         /// <inheritdoc/>
         protected override async Task<FileInfo> DownloadResource(FileInfo file, Uri remote, CancellationToken token = default)
         {
-            var client = _client ?? _httpClientFactory.CreateClient(nameof(HttpDownloaderClient));
+            var client = _httpClientFactory.CreateClient(nameof(HttpDownloaderClient));
 
             using var timeoutCts = new CancellationTokenSource(_operationTimeout);
             using var linkedCts = _disconnectCts != null
@@ -218,13 +188,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             }
 
             _baseAddress = null;
-
-            if (_ownsClient && _client != null)
-            {
-                _client.CancelPendingRequests();
-                _client.Dispose();
-                _client = null;
-            }
         }
     }
 }
