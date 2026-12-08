@@ -48,7 +48,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Repositories.AggregationRepositories
         }
 
         /// <inheritdoc cref="ILocationDataRepository{T}.GetDaysWithData(string, DateTime, DateTime)"/>
-        public IReadOnlyList<DateOnly> GetDaysWithData(string locationIdentifier, DateTime start, DateTime end)
+        public virtual IReadOnlyList<DateOnly> GetDaysWithData(string locationIdentifier, DateTime start, DateTime end)
         {
             return GetList()
                 .FromSpecification(CreateDateRangeSpecification(locationIdentifier, start, end))
