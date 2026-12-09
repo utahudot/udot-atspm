@@ -17,6 +17,7 @@
 
 using System.Net;
 using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 {
@@ -181,17 +182,14 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
                     path = uri.LocalPath;
                 }
 
-                if (!string.IsNullOrWhiteSpace(path) && !path.Any(char.IsControl))
+                if (!string.IsNullOrWhiteSpace(path) && !path.HasInvalidPathChars())
                 {
-                    var invalidPathChars = Path.GetInvalidPathChars();
-                    var invalidFileNameChars = Path.GetInvalidFileNameChars();
                     var fileName = Path.GetFileName(path);
 
-                    var pathCheck = !path.Any(c => invalidPathChars.Contains(c));
-                    var fileCheck = !string.IsNullOrWhiteSpace(fileName) && !fileName.Any(c => invalidFileNameChars.Contains(c));
+                    var fileCheck = !string.IsNullOrWhiteSpace(fileName) && !fileName.HasInvalidFileNameChars();
                     var extCheck = Path.HasExtension(path);
 
-                    if (pathCheck && fileCheck && extCheck)
+                    if (fileCheck && extCheck)
                     {
                         file = new FileInfo(path);
                         return true;

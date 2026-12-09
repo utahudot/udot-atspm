@@ -22,6 +22,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
 {
@@ -46,10 +47,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
 
         #region Methods
 
-        //public override void Initialize()
-        //{
-        //}
-
         /// <summary>
         /// Generates a <see cref="Uri"/> resource used for temp event log storage
         /// </summary>
@@ -60,10 +57,10 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
         {
             var lastSegment = resource.Segments.LastOrDefault();
             var fileExtension = Path.HasExtension(lastSegment) ? Path.GetExtension(lastSegment) : ".txt";
-            var safeDeviceId = SanitizePathSegment(device.DeviceIdentifier);
-            var safeLocationId = SanitizePathSegment(device.Location?.LocationIdentifier);
-            var safeIp = SanitizePathSegment(device.Ipaddress);
-            var fileName = SanitizePathSegment($"{safeDeviceId}-{DateTime.Now.Ticks}{fileExtension}");
+            var safeDeviceId = device.DeviceIdentifier.SanitizeFileName();
+            var safeLocationId = device.Location?.LocationIdentifier.SanitizeFileName() ?? string.Empty;
+            var safeIp = device.Ipaddress.SanitizeFileName();
+            var fileName = $"{safeDeviceId}-{DateTime.Now.Ticks}{fileExtension}".SanitizeFileName();
 
             var path = Path.Combine(
                 _options.BasePath,
@@ -78,28 +75,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
             }.Uri;
 
             return result;
-        }
-
-        private static string SanitizePathSegment(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return string.Empty;
-            }
-
-            var invalidChars = Path.GetInvalidFileNameChars();
-            var trimmed = value.Trim();
-            var sb = new StringBuilder(trimmed.Length);
-
-            foreach (var c in trimmed)
-            {
-                if (!char.IsControl(c) && !invalidChars.Contains(c))
-                {
-                    sb.Append(c);
-                }
-            }
-
-            return sb.ToString();
         }
 
         /// <inheritdoc/>

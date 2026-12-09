@@ -17,6 +17,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
+using System.Text;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.ATSPM.Infrastructure.Workflows;
 
@@ -144,6 +145,87 @@ namespace Utah.Udot.Atspm.Infrastructure.Extensions
             }
 
             return services;
+        }
+    }
+
+    /// <summary>
+    /// Extension methods for sanitizing and validating file names and paths.
+    /// </summary>
+    public static class PathStringExtensions
+    {
+        private static readonly HashSet<char> InvalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
+        private static readonly HashSet<char> InvalidPathChars = [.. Path.GetInvalidPathChars()];
+
+        /// <summary>
+        /// Trims <paramref name="value"/> and removes control characters and invalid file name characters.
+        /// </summary>
+        /// <param name="value">The raw path segment or file name to sanitize.</param>
+        /// <returns>The sanitized string, or <see cref="string.Empty"/> when <paramref name="value"/> is null or whitespace.</returns>
+        public static string SanitizeFileName(this string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            var trimmed = value.Trim();
+            var sb = new StringBuilder(trimmed.Length);
+
+            foreach (var c in trimmed)
+            {
+                if (!char.IsControl(c) && !InvalidFileNameChars.Contains(c))
+                {
+                    sb.Append(c);
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Determines whether <paramref name="value"/> contains any control or invalid file name characters.
+        /// </summary>
+        /// <param name="value">The file name to inspect.</param>
+        /// <returns><see langword="true"/> if an invalid character is present; otherwise <see langword="false"/>.</returns>
+        public static bool HasInvalidFileNameChars(this string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            foreach (var c in value)
+            {
+                if (char.IsControl(c) || InvalidFileNameChars.Contains(c))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Determines whether <paramref name="value"/> contains any control or invalid path characters.
+        /// </summary>
+        /// <param name="value">The path to inspect.</param>
+        /// <returns><see langword="true"/> if an invalid character is present; otherwise <see langword="false"/>.</returns>
+        public static bool HasInvalidPathChars(this string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            foreach (var c in value)
+            {
+                if (char.IsControl(c) || InvalidPathChars.Contains(c))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
