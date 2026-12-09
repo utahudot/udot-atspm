@@ -14,43 +14,54 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import {
-  BaseChartData,
+import type {
+  PerdueCoordinationPlanViewModel,
+  PurdueCoordinationDiagramOptions,
+  PurdueCoordinationDiagramResult,
+} from '@/api/reports/report-api.schemas'
+import type {
   BaseChartOptions,
   BasePlan,
   ChartType,
   DataPoint,
 } from '@/features/charts/common/types'
+import type { Default } from '@/features/charts/types'
 
-export interface PurdueCoordinationDiagramChartOptions
-  extends BaseChartOptions {
-  binSize: number
-  showPlanStatistics: boolean
-  getVolume: boolean
+export type PurdueCoordinationDiagramChartOptions = BaseChartOptions &
+  Required<
+    Pick<
+      PurdueCoordinationDiagramOptions,
+      'binSize' | 'showPlanStatistics' | 'getVolume'
+    >
+  >
+
+type OptionDefault<Value extends Default['value']> = Omit<Default, 'value'> & {
+  value: Value
 }
 
 export interface PurdueCoordinationDiagramChartOptionsDefaults {
-  binSize: { id: number; value: string; option: string }
-  yAxisDefault: { id: number; value: string; option: string }
-  showPlanStatistics: { id: number; value: boolean; option: string }
-  getVolume: { id: number; value: boolean; option: string }
+  binSize: OptionDefault<string>
+  yAxisDefault: OptionDefault<string>
+  showPlanStatistics: OptionDefault<boolean>
+  getVolume: OptionDefault<boolean>
 }
 
-export interface purdueCoordinationDiagramPlan extends BasePlan {
-  percentGreenTime: number
-  percentArrivalOnGreen: number
-  platoonRatio: number
+type PurdueCoordinationDiagramPlan = BasePlan &
+  Required<
+    Pick<
+      PerdueCoordinationPlanViewModel,
+      'percentGreenTime' | 'percentArrivalOnGreen'
+    >
+  > &
+  Pick<PerdueCoordinationPlanViewModel, 'platoonRatio'>
+
+type RequiredChartFields<T> = {
+  [Field in keyof T]-?: NonNullable<T[Field]>
 }
 
-export interface RawPurdueCoordinationDiagramData extends BaseChartData {
-  approachId: number
-  approachDescription: string
-  phaseNumber: number
-  phaseDescription: string
-  totalOnGreenEvents: number
-  totalDetectorHits: number
-  percentArrivalOnGreen: number
-  plans: purdueCoordinationDiagramPlan[]
+export interface RawPurdueCoordinationDiagramData
+  extends RequiredChartFields<PurdueCoordinationDiagramResult> {
+  plans: PurdueCoordinationDiagramPlan[]
   volumePerHour: DataPoint[]
   redSeries: DataPoint[]
   yellowSeries: DataPoint[]
