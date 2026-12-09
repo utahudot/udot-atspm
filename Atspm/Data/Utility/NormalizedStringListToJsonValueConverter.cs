@@ -35,14 +35,14 @@ namespace Utah.Udot.Atspm.Data.Utility
             v => Deserialize(v))
         { }
 
-        private static string Serialize(List<string>? values)
-        {
-            if (values == null || values.Count == 0)
-            {
-                return "[]";
-            }
+        private static string Serialize(List<string>? values) => JsonConvert.SerializeObject(Normalize(values));
 
-            var normalized = values
+        /// <summary>
+        /// Applies the persisted identifier rules to a list in memory.
+        /// </summary>
+        public static List<string> Normalize(IEnumerable<string>? values)
+        {
+            return (values ?? [])
                 .Where(v => !string.IsNullOrWhiteSpace(v))
                 .Select(v => v.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -51,8 +51,6 @@ namespace Utah.Udot.Atspm.Data.Utility
                 .ThenBy(v => v, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(v => v, StringComparer.Ordinal)
                 .ToList();
-
-            return JsonConvert.SerializeObject(normalized);
         }
 
         private static List<string> Deserialize(string? json)

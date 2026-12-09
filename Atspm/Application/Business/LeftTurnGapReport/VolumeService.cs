@@ -39,7 +39,7 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
         {
             var opposingPhase = leftTurnReportService.GetOpposingPhase(approach);
             var leftTurnDetectors = leftTurnReportService.GetLeftTurnDetectors(approach);
-            var opposingDetectors = leftTurnReportService.GetOpposingDetectors(opposingPhase, location, new List<MovementTypes> { MovementTypes.T, MovementTypes.TR, MovementTypes.TL });
+            var opposingDetectors = leftTurnReportService.GetOpposingThroughDetectors(opposingPhase, location);
             var leftTurnDetectorAggregations = new List<DetectorEventCountAggregation>();
             var opposingDetectorAggregations = new List<DetectorEventCountAggregation>();
             foreach (var detector in leftTurnDetectors)
@@ -65,7 +65,7 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
 
             //Need a test that looks at the volume and the opposing volume
             VolumeResult leftTurnVolumeValue = new VolumeResult();
-            leftTurnVolumeValue.OpposingLanes = opposingDetectors.Count;
+            leftTurnVolumeValue.OpposingLanes = LeftTurnReportService.CountOpposingLanes(opposingDetectors);
             double leftTurnVolume = leftTurnDetectorAggregations.Sum(l => l.EventCount);
             double opposingVolume = opposingDetectorAggregations.Sum(o => o.EventCount);
             double crossVolumeProduct = GetCrossProduct(leftTurnVolume, opposingVolume);

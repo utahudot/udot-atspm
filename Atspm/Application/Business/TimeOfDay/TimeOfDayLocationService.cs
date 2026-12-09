@@ -18,6 +18,7 @@
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.MeasureOptions;
+using Utah.Udot.Atspm.Data.Utility;
 
 namespace Utah.Udot.Atspm.Business.TimeOfDay
 {
@@ -317,11 +318,10 @@ namespace Utah.Udot.Atspm.Business.TimeOfDay
 
                 foreach (var approach in direction)
                 {
-                    var detectedLanes = (approach.Detectors ?? new List<Detector>())
-                        .Where(detector => detector.LaneType == LaneTypes.V && detector.LaneNumber.HasValue)
-                        .Select(detector => detector.LaneNumber.Value)
-                        .Distinct()
-                        .Count();
+                    var vehicleLaneIdentifiers = (approach.Detectors ?? [])
+                        .Where(detector => detector.LaneType == LaneTypes.V)
+                        .SelectMany(detector => detector.LaneIdentifiers ?? []);
+                    var detectedLanes = NormalizedStringListToJsonValueConverter.Normalize(vehicleLaneIdentifiers).Count;
                     laneCount += detectedLanes > 0 ? detectedLanes : options.ApproachVolumeAssumedLanes;
                 }
             }

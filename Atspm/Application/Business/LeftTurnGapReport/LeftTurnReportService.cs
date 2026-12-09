@@ -36,6 +36,19 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
                             .ToList();
         }
 
+        internal List<Detector> GetOpposingThroughDetectors(int opposingPhase, Location location) =>
+            GetOpposingDetectors(opposingPhase, location, [MovementTypes.T, MovementTypes.TR, MovementTypes.TL]);
+
+        internal static int CountOpposingLanes(IEnumerable<Detector> detectors) =>
+            detectors.GroupBy(detector => detector.ApproachId).Sum(approach =>
+            {
+                var assignments = approach.Select(detector =>
+                    Data.Utility.NormalizedStringListToJsonValueConverter.Normalize(detector.LaneIdentifiers)).ToList();
+                return assignments.Any(identifiers => identifiers.Count == 0)
+                    ? assignments.Count
+                    : assignments.SelectMany(identifiers => identifiers).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            });
+
         public Dictionary<TimeSpan, double> GetAMPMPeakGapOut(
             Dictionary<TimeSpan, int> peaks,
             Approach approach,

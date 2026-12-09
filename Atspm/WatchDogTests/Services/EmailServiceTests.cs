@@ -103,7 +103,7 @@ namespace Utah.Udot.Atspm.WatchDogTests.Services
             mockDetector1.Object.DectectorIdentifier = "638722";
             mockDetector1.Object.DistanceFromStopBar = null;
             mockDetector1.Object.Id = 11;
-            mockDetector1.Object.LaneNumber = 1;
+            mockDetector1.Object.LaneIdentifiers = ["1"];
             //mockDetector1.Object.LaneTypeId = LaneTypes.V;
             mockDetector1.Object.LatencyCorrection = 0;
             mockDetector1.Object.MinSpeedFilter = null;

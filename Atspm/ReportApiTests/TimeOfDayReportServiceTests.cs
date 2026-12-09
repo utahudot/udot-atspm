@@ -244,15 +244,15 @@ namespace ReportApiTests
             var firstStart = firstDate.ToDateTime(TimeOnly.MinValue);
             var secondStart = secondDate.ToDateTime(TimeOnly.MinValue);
             var firstLocation = LocationWithDetector();
-            firstLocation.Approaches.Single().Detectors.Single().LaneNumber = 1;
+            firstLocation.Approaches.Single().Detectors.Single().LaneIdentifiers = ["1"];
             var secondLocation = LocationWithDetector();
             var secondApproach = secondLocation.Approaches.Single();
             secondApproach.DirectionTypeId = DirectionTypes.NB;
             var secondDetector = secondApproach.Detectors.Single();
             secondDetector.Id = 8;
             secondDetector.DetectorChannel = 8;
-            secondDetector.LaneNumber = 1;
-            secondApproach.Detectors.Add(new Detector { LaneType = LaneTypes.V, LaneNumber = 2 });
+            secondDetector.LaneIdentifiers = ["1", "2"];
+            secondApproach.Detectors.Add(new Detector { LaneType = LaneTypes.V, LaneIdentifiers = ["2"] });
             var locations = new Mock<ILocationRepository>();
             locations.Setup(repository => repository.GetLatestVersionOfLocation("1001", firstStart)).Returns(firstLocation);
             locations.Setup(repository => repository.GetLatestVersionOfLocation("1001", secondStart)).Returns(secondLocation);
@@ -331,8 +331,8 @@ namespace ReportApiTests
                 approach.DirectionTypeId = direction;
                 if (detectedLanes)
                 {
-                    approach.Detectors.Single().LaneNumber = 1;
-                    approach.Detectors.Add(new Detector { LaneType = LaneTypes.V, LaneNumber = 2 });
+                    approach.Detectors.Single().LaneIdentifiers = ["1"];
+                    approach.Detectors.Add(new Detector { LaneType = LaneTypes.V, LaneIdentifiers = ["2"] });
                 }
                 location.Approaches.Add(approach);
             }

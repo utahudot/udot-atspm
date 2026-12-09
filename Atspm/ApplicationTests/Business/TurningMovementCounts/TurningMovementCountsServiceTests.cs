@@ -33,9 +33,9 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
     {
         private static readonly DateTime Start = new DateTime(2026, 9, 8, 8, 0, 0);
 
-        private static Detector Detector(int channel, int? lane, LaneTypes laneType = LaneTypes.V)
+        private static Detector Detector(int channel, string lane, LaneTypes laneType = LaneTypes.V)
         {
-            return new Detector { Id = channel, DetectorChannel = channel, LaneNumber = lane, LaneType = laneType, MovementType = MovementTypes.T };
+            return new Detector { Id = channel, DetectorChannel = channel, LaneIdentifiers = lane == null ? [] : [lane], LaneType = laneType, MovementType = MovementTypes.T };
         }
 
         private static IndianaEvent Event(int channel, DateTime timestamp, short code = 82)
@@ -57,7 +57,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
         [InlineData(60)]
         public async Task LaneCountsAreIndependentOfBinSizeAndActivations(int binSize)
         {
-            var detectors = new List<Detector> { Detector(1, null), Detector(2, 1), Detector(3, null), Detector(4, 2) };
+            var detectors = new List<Detector> { Detector(1, "1"), Detector(2, "1"), Detector(3, "1"), Detector(4, "2") };
             var events = new List<IndianaEvent>
             {
                 Event(1, Start.AddMinutes(1)), Event(1, Start.AddMinutes(2)),
@@ -68,14 +68,14 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
             Assert.Equal(4, result.DetectorCount);
             Assert.Equal(4, result.TotalVolume);
             Assert.Equal(2, result.Lanes.Count);
-            var laneOne = result.Lanes.Single(l => l.LaneNumber == 1);
-            var laneTwo = result.Lanes.Single(l => l.LaneNumber == 2);
+            var laneOne = result.Lanes.Single(l => l.LaneIdentifiers.SequenceEqual(["1"]));
+            var laneTwo = result.Lanes.Single(l => l.LaneIdentifiers.SequenceEqual(["2"]));
             Assert.Equal(3, laneOne.DetectorCount);
             Assert.Equal(1, laneTwo.DetectorCount);
             Assert.Equal(3 * (60 / binSize), laneOne.Volume.Sum(v => v.Value));
             Assert.Equal(60 / binSize, laneTwo.Volume.Sum(v => v.Value));
             Assert.Equal(60 / binSize, result.TotalVolumes.Count);
-            Assert.Equal(1.0 / 3, result.LaneUtilizationFactor);
+            Assert.Equal(2.0 / 3, result.LaneUtilizationFactor);
             for (var i = 0; i < result.TotalVolumes.Count; i++)
                 Assert.Equal(result.TotalVolumes[i].Value * (60 / binSize), result.Lanes.Sum(l => l.Volume[i].Value));
         }
@@ -89,7 +89,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
                 Event(1, Start.AddMinutes(15)), Event(2, Start.AddMinutes(30)), Event(1, Start.AddHours(1).AddTicks(-1)),
                 Event(2, Start.AddHours(1)), Event(99, Start.AddMinutes(1)), Event(1, Start.AddMinutes(1), 81)
             };
-            var result = await Calculate(new List<Detector> { Detector(1, null), Detector(2, 1) }, events);
+            var result = await Calculate(new List<Detector> { Detector(1, "1"), Detector(2, "1") }, events);
 
             Assert.Equal(2, result.DetectorCount);
             Assert.Equal(5, result.TotalVolume);
@@ -99,17 +99,20 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
         }
 
         [Theory]
-        [InlineData(0)]
-        [InlineData(2)]
-        [InlineData(7)]
-        public async Task ExplicitLaneNumbersArePreservedAndOnlyNullDefaultsToOne(int explicitLane)
+        [InlineData("0")]
+        [InlineData("7")]
+        [InlineData("Bus")]
+        public async Task ExplicitLaneIdentifiersArePreservedAlongsideUnassignedChannels(string explicitLane)
         {
             var detectors = new List<Detector> { Detector(1, null), Detector(2, explicitLane) };
             var result = await Calculate(detectors, new List<IndianaEvent> { Event(1, Start), Event(2, Start) });
-            Assert.Equal(new[] { 1, explicitLane }.OrderBy(n => n), result.Lanes.Select(l => l.LaneNumber.Value).OrderBy(n => n));
-            Assert.All(result.Lanes, l => Assert.Equal(1, l.DetectorCount));
-            Assert.Null(detectors[0].LaneNumber);
-            Assert.Equal(explicitLane, detectors[1].LaneNumber);
+            Assert.Equal(2, result.Lanes.Count);
+            Assert.Contains(result.Lanes, lane => lane.LaneIdentifiers.Count == 0);
+            Assert.Contains(result.Lanes, lane => lane.LaneIdentifiers.SequenceEqual([explicitLane]));
+            Assert.All(result.Lanes, lane => Assert.Equal(1, lane.DetectorCount));
+            Assert.Empty(detectors[0].LaneIdentifiers);
+            Assert.Equal(new[] { explicitLane }, detectors[1].LaneIdentifiers);
+            Assert.Null(result.LaneUtilizationFactor);
         }
 
         [Fact]
@@ -119,7 +122,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
                 new List<IndianaEvent> { Event(99, Start) });
             Assert.Equal(2, result.DetectorCount);
             Assert.Equal(2, Assert.Single(result.Lanes).DetectorCount);
-            Assert.Equal(1, result.Lanes[0].LaneNumber);
+            Assert.Empty(result.Lanes[0].LaneIdentifiers);
             Assert.Equal(0, result.TotalVolume);
             Assert.All(result.TotalVolumes, v => Assert.Equal(0, v.Value));
             Assert.Null(result.LaneUtilizationFactor);
@@ -127,9 +130,13 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
         }
 
         [Fact]
-        public async Task EmptyEventListPreservesExistingNoResultBehavior()
+        public async Task EmptyEventListKeepsConfiguredDetectorMetadata()
         {
-            Assert.Null(await Calculate(new List<Detector> { Detector(1, null) }, new List<IndianaEvent>()));
+            var result = await Calculate([Detector(1, "Bus")], []);
+            Assert.Equal(1, result.DetectorCount);
+            Assert.Equal(new[] { "Bus" }, Assert.Single(result.Lanes).LaneIdentifiers);
+            Assert.Equal(0, result.TotalVolume);
+            Assert.Null(result.LaneUtilizationFactor);
         }
 
         [Fact]
@@ -139,47 +146,34 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.TurningMovementCounts
             Assert.Null(await Calculate(new List<Detector>(), new List<IndianaEvent> { Event(1, Start) }));
         }
 
-        [Theory]
-        [InlineData(null)]
-        [InlineData(1)]
-        [InlineData(2)]
-        public async Task MissingLaneNumbersDefaultToOneAndCountDetectorsWithinEachLaneGroup(int? secondLane)
+        [Fact]
+        public async Task SharedAndOverlappingAssignmentsKeepEachChannelVolumeOnce()
         {
-            var start = new DateTime(2026, 9, 8, 8, 0, 0);
-            var detectors = new List<Detector>
-            {
-                new Detector { Id = 1, DetectorChannel = 1, LaneNumber = null, LaneType = LaneTypes.V, MovementType = MovementTypes.T },
-                new Detector { Id = 2, DetectorChannel = 2, LaneNumber = secondLane, LaneType = LaneTypes.V, MovementType = MovementTypes.TR },
-                new Detector { Id = 3, DetectorChannel = 3, LaneNumber = 1, LaneType = LaneTypes.V, MovementType = MovementTypes.T },
-                new Detector { Id = 4, DetectorChannel = 4, LaneNumber = null, LaneType = LaneTypes.Bike, MovementType = MovementTypes.T }
-            };
-            var events = new List<IndianaEvent>
-            {
-                new IndianaEvent { Timestamp = start.AddMinutes(1), EventCode = 82, EventParam = 1 },
-                new IndianaEvent { Timestamp = start.AddMinutes(2), EventCode = 82, EventParam = 2 },
-                new IndianaEvent { Timestamp = start.AddMinutes(3), EventCode = 82, EventParam = 3 },
-                new IndianaEvent { Timestamp = start.AddMinutes(4), EventCode = 82, EventParam = 4 }
-            };
+            var first = Detector(1, null);
+            first.LaneIdentifiers = ["2", " A ", "a"];
+            var duplicateChannel = Detector(1, null);
+            duplicateChannel.LaneIdentifiers = ["a", "2"];
+            var second = Detector(2, null);
+            second.LaneIdentifiers = ["a", "2"];
+            var overlap = Detector(3, null);
+            overlap.LaneIdentifiers = ["2", "3"];
+            var unassigned = Detector(4, null);
+            var conflicting = Detector(4, "2");
+            var events = Enumerable.Range(1, 4).Select(channel => Event(channel, Start.AddMinutes(channel))).ToList();
 
-            var result = await new TurningMovementCountsService().GetChartData(
-                detectors, LaneTypes.V, "Thru + Thru-Right", DirectionTypes.NB,
-                new TurningMovementCountsOptions { Start = start, End = start.AddHours(1), BinSize = 15, CombineThruRight = true },
-                events, new List<Plan>(), "1", "Test location");
+            var result = await Calculate([first, duplicateChannel, second, overlap, unassigned, conflicting], events);
+            var baseline = await Calculate([Detector(1, "1"), Detector(2, "2"), Detector(3, "3"), Detector(4, "4")], events);
 
-            Assert.NotNull(result);
-            Assert.Equal(3, result.DetectorCount);
-            Assert.Equal(3, result.TotalVolume);
-            Assert.Equal(secondLane == 2 ? 2 : 1, result.Lanes.Count);
-            Assert.Contains(result.Lanes, lane => lane.LaneNumber == 1);
-            Assert.All(result.Lanes, lane => Assert.NotNull(lane.LaneNumber));
-            Assert.All(result.Lanes, lane => Assert.Equal(4 * lane.DetectorCount, lane.Volume.Sum(point => point.Value)));
-            Assert.Equal(secondLane == 2 ? 0.5 : 1.0 / 3, result.LaneUtilizationFactor);
-            Assert.Equal(secondLane == 2 ? 2 : 3, result.Lanes.Single(lane => lane.LaneNumber == 1).DetectorCount);
-            Assert.Null(detectors[0].LaneNumber);
-            if (secondLane == 2)
-                Assert.Equal(1, result.Lanes.Single(lane => lane.LaneNumber == 2).DetectorCount);
-            else
-                Assert.All(result.Lanes, lane => Assert.Equal(1, lane.LaneNumber));
+            Assert.Equal(4, result.DetectorCount);
+            Assert.Equal(3, result.Lanes.Count);
+            Assert.Equal(2, result.Lanes.Single(lane => lane.LaneIdentifiers.SequenceEqual(["2", "A"])).DetectorCount);
+            Assert.Equal(1, result.Lanes.Single(lane => lane.LaneIdentifiers.SequenceEqual(["2", "3"])).DetectorCount);
+            Assert.Equal(1, result.Lanes.Single(lane => lane.LaneIdentifiers.Count == 0).DetectorCount);
+            Assert.Equal(baseline.TotalVolume, result.TotalVolume);
+            Assert.Equal(baseline.PeakHourVolume, result.PeakHourVolume);
+            Assert.Equal(baseline.PeakHourFactor, result.PeakHourFactor);
+            Assert.Equal(baseline.TotalVolumes.Select(point => point.Value), result.TotalVolumes.Select(point => point.Value));
+            Assert.Null(result.LaneUtilizationFactor);
         }
     }
 }

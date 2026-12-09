@@ -19,6 +19,7 @@ using System.ComponentModel.DataAnnotations;
 using Utah.Udot.Atspm.Business.Common;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Data.Utility;
 using Utah.Udot.NetStandardToolkit.Extensions;
 
 namespace Utah.Udot.Atspm.Business.TurningMovementCounts
@@ -35,6 +36,12 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
     public class TurningMovementCountsService
     {
         private const string CombinedThruRightMovementType = "Thru + Thru-Right";
+        private static readonly StringComparer LaneIdentifierComparer = StringComparer.OrdinalIgnoreCase;
+        private static readonly IEqualityComparer<IReadOnlyList<string>> LaneAssignmentComparer =
+            EqualityComparer<IReadOnlyList<string>>.Create(
+                (left, right) => ReferenceEquals(left, right) ||
+                    (left != null && right != null && left.SequenceEqual(right, LaneIdentifierComparer)),
+                identifiers => LaneIdentifierComparer.GetHashCode(string.Join(",", identifiers)));
 
         public Task<TurningMovementCountsLanesResult> GetChartData(
             List<Detector> detectorsByMovementType,
@@ -59,23 +66,27 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
             var eventsByChannel = detectorEvents.Where(e => e.EventCode == 82).ToLookup(e => (int)e.EventParam);
             var channelVolumes = tmcDetectors.GroupBy(d => d.DetectorChannel).Select(group =>
             {
-                // A channel is one count source. Conflicting assignments cannot identify a physical lane.
-                var laneNumbers = group.Select(d => d.LaneNumber).Distinct().ToList();
+                // Each channel contributes one volume. Conflicting assignments go to the unassigned series.
+                var assignments = group.Select(detector => NormalizedStringListToJsonValueConverter.Normalize(detector.LaneIdentifiers))
+                    .Distinct(LaneAssignmentComparer)
+                    .ToList();
                 return new
                 {
-                    LaneNumber = laneNumbers.Count == 1 ? laneNumbers[0] : null,
+                    LaneIdentifiers = assignments.Count == 1 ? assignments[0] : [],
                     Volume = new VolumeCollection(options.Start, options.End, eventsByChannel[group.Key].ToList(), options.BinSize)
                 };
             }).ToList();
             var allLanesMovementVolumes = new VolumeCollection(channelVolumes.Select(c => c.Volume).ToList(), options.BinSize);
-            var laneVolumes = channelVolumes.GroupBy(c => c.LaneNumber).Select(group => new
+            var laneVolumes = channelVolumes.GroupBy(c => c.LaneIdentifiers, LaneAssignmentComparer).Select(group => new
             {
-                LaneNumber = group.Key,
+                LaneIdentifiers = group.Key,
+                DetectorCount = group.Count(),
                 Volume = new VolumeCollection(group.Select(c => c.Volume).ToList(), options.BinSize)
             }).ToList();
             var lanes = laneVolumes.Select(lane => new Lane
             {
-                LaneNumber = lane.LaneNumber,
+                LaneIdentifiers = lane.LaneIdentifiers,
+                DetectorCount = lane.DetectorCount,
                 MovementType = resolvedMovementTypeLabel,
                 LaneType = laneType,
                 Volume = lane.Volume.Items.Select(i => new DataPointForInt(i.StartTime, i.HourlyVolume)).ToList()
@@ -83,7 +94,7 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
 
             var totalDetectorCounts = allLanesMovementVolumes.TotalDetectorCounts;
             var highestLaneCount = laneVolumes.Max(l => l.Volume.TotalDetectorCounts);
-            double? laneUtilizationFactor = laneVolumes.All(l => l.LaneNumber.HasValue) && highestLaneCount > 0
+            double? laneUtilizationFactor = laneVolumes.All(l => l.LaneIdentifiers.Count == 1) && highestLaneCount > 0
                 ? totalDetectorCounts / (laneVolumes.Count * (double)highestLaneCount)
                 : null;
 
@@ -120,6 +131,7 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
                 statistics.PeakHourFactor,
                 laneUtilizationFactor)
             {
+                DetectorCount = channelVolumes.Count,
                 MinuteVolumes = minuteVolumes
             };
             return Task.FromResult(result);

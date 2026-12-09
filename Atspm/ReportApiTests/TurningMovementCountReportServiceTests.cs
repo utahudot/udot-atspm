@@ -85,7 +85,7 @@ public class TurningMovementCountReportServiceTests
     }
 
     [Fact]
-    public async Task MissingLaneNumber_PreservesCountsAndOtherMovements()
+    public async Task MissingLaneIdentifiers_PreservesCountsAndOtherMovements()
     {
         var unassigned = Detector(2, null, MovementTypes.R);
         var result = await Run(new[] { Detector(1), unassigned },
@@ -95,8 +95,38 @@ public class TurningMovementCountReportServiceTests
         Assert.Equal(44, result.PeakHour!.Value.Value);
         var chart = Assert.Single(result.Charts.Where(c => c.MovementType == "Right"));
         Assert.Equal(4, chart.TotalVolume);
-        Assert.Null(Assert.Single(chart.Lanes).LaneNumber);
+        Assert.Empty(Assert.Single(chart.Lanes).LaneIdentifiers);
         Assert.Null(chart.LaneUtilizationFactor);
+    }
+
+    [Fact]
+    public async Task MultiLaneChannel_ReturnsOneSeriesWithAllIdentifiers()
+    {
+        var detector = Detector(1);
+        detector.LaneIdentifiers = ["2", "1"];
+        var result = await Run([detector], Events(1, 10, 10, 10, 10));
+        var chart = Assert.Single(result.Charts);
+        var lane = Assert.Single(chart.Lanes);
+        Assert.Equal(new[] { "1", "2" }, lane.LaneIdentifiers);
+        Assert.Equal(1, lane.DetectorCount);
+        Assert.Equal(40, chart.TotalVolume);
+        Assert.Null(chart.LaneUtilizationFactor);
+
+        var response = JsonSerializer.SerializeToElement(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var lanePayload = response.GetProperty("charts")[0].GetProperty("lanes")[0];
+        Assert.Equal(new[] { "1", "2" }, lanePayload.GetProperty("laneIdentifiers").EnumerateArray().Select(value => value.GetString()));
+        Assert.False(lanePayload.TryGetProperty("laneNumber", out _));
+    }
+
+    [Fact]
+    public async Task SingleNumericLane_SerializesAsAStringIdentifier()
+    {
+        var result = await Run([Detector(1, 12)], Events(1, 10, 10, 10, 10));
+
+        var response = JsonSerializer.SerializeToElement(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var lanePayload = response.GetProperty("charts")[0].GetProperty("lanes")[0];
+        Assert.False(lanePayload.TryGetProperty("laneNumber", out _));
+        Assert.Equal("12", lanePayload.GetProperty("laneIdentifiers")[0].GetString());
     }
 
     [Fact]
@@ -120,7 +150,7 @@ public class TurningMovementCountReportServiceTests
         var chart = Assert.Single(result.Charts);
         Assert.Equal(40, chart.TotalVolume);
         Assert.Equal(40, result.PeakHour!.Value.Value);
-        Assert.Null(Assert.Single(chart.Lanes).LaneNumber);
+        Assert.Empty(Assert.Single(chart.Lanes).LaneIdentifiers);
         Assert.Equal(combine ? "Thru + Thru-Right" : "Thru", chart.MovementType);
     }
 
@@ -286,7 +316,7 @@ public class TurningMovementCountReportServiceTests
     {
         Id = channel,
         DetectorChannel = channel,
-        LaneNumber = lane,
+        LaneIdentifiers = lane.HasValue ? [lane.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)] : [],
         MovementType = movement,
         LaneType = LaneTypes.V,
         DetectionTypes = new List<DetectionType>

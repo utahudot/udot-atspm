@@ -60,7 +60,7 @@
         "MinSpeedFilter": 5,
         "DateAdded": "2020-08-07T14:58:47-06:00",
         "DateDisabled": null,
-        "LaneNumber": 1,
+        "LaneIdentifiers": ["1"],
         "MovementType": 1,
         "LaneType": 1,
         "DetectionHardware": 2,

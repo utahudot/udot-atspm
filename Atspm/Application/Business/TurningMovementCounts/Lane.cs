@@ -22,8 +22,8 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
 {
     public class Lane
     {
-        public int? LaneNumber { get; set; }
-        /// <summary>Number of detectors contributing to this lane number within the movement.</summary>
+        public IReadOnlyList<string> LaneIdentifiers { get; set; } = [];
+        /// <summary>Number of detector channels contributing to this lane assignment within the movement.</summary>
         public int DetectorCount { get; set; }
         public string MovementType { get; set; }
         public List<DataPointForInt> Volume { get; set; }

@@ -15,17 +15,12 @@
 // limitations under the License.
 #endregion
 
-using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Extensions;
 
 namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
 {
-    public class GapDurationService
+    public class GapDurationService(LeftTurnReportService leftTurnReportService)
     {
-
-        public GapDurationService()
-        {
-        }
 
         public GapDurationResult GetPercentOfGapDuration(
             Approach approach,
@@ -123,18 +118,8 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
 
 
 
-        public int GetNumberOfOpposingLanes(Location Location, int opposingPhase)
-        {
-            List<MovementTypes> thruMovements = new List<MovementTypes>() { MovementTypes.T, MovementTypes.TR, MovementTypes.TL };
-            var detectors = Location
-                .Approaches
-                .SelectMany(a => a.Detectors)
-                .Where(d => d.DetectionTypes.Select(dt => dt.Id).Contains(DetectionTypes.LLC) && thruMovements.Contains(d.MovementType)).ToList();
-            if (detectors.Count == 0)
-                return 0;
-            return detectors
-                .Count(d => d.Approach.ProtectedPhaseNumber == opposingPhase);
-        }
+        public int GetNumberOfOpposingLanes(Location location, int opposingPhase) =>
+            LeftTurnReportService.CountOpposingLanes(leftTurnReportService.GetOpposingThroughDetectors(opposingPhase, location));
 
         public string GetOpposingPhaseDirection(Location Location, int opposingPhase)
         {
