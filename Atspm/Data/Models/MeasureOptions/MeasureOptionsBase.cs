@@ -85,8 +85,9 @@ namespace Utah.Udot.Atspm.Data.Models.MeasureOptions
         //public string LocationIdentifier { get; set; }
     }
 
-    public class ApproachVolumeOptions : MeasureOptionsBase, IBinSize
+    public class ApproachVolumeOptions : MeasureOptionsBase, IBinSize, IValidatableObject
     {
+        [Range(1, 60)]
         public int BinSize { get; set; }
         public bool ShowDirectionalSplits { get; set; }
         public bool GetVolume { get; set; } = true;
@@ -95,6 +96,13 @@ namespace Utah.Udot.Atspm.Data.Models.MeasureOptions
         public bool ShowTMCDetection { get; set; }
         public bool ShowAdvanceDetection { get; set; }
         public int MetricTypeId { get; internal set; } = 7;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (BinSize > 0 && BinSize <= 60 && 60 % BinSize != 0)
+                yield return new ValidationResult("Bin size must divide evenly into 60 minutes.", new[] { nameof(BinSize) });
+        }
+
         //public string LocationIdentifier { get; set; }
     }
 
