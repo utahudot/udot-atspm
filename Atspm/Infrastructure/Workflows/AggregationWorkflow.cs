@@ -102,7 +102,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         public override async Task Initialize()
         {
-            Input = new(null, blockOptions);
+            Input = new(blockOptions);
             Output = new(blockOptions);
 
             InstantiateSteps();

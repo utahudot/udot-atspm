@@ -71,9 +71,26 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         protected override void InstantiateSteps()
         {
-            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions() { EnsureOrdered = false, CancellationToken = _cancellationToken });
-            GenerateSignalPlansStep = new(new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            SaveSignalTimingPlans = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
+            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                BoundedCapacity = Math.Max(_batchSize * 2, 2),
+                CancellationToken = _cancellationToken
+            });
+            GenerateSignalPlansStep = new(new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
+                CancellationToken = _cancellationToken
+            });
+            SaveSignalTimingPlans = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
+                CancellationToken = _cancellationToken
+            });
         }
 
         /// <inheritdoc/>

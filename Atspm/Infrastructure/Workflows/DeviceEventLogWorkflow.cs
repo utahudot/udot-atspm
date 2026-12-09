@@ -49,7 +49,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         public override async Task Initialize()
         {
-            Input = new(null, blockOptions);
+            Input = new(blockOptions);
             Output = new(blockOptions);
 
             InstantiateSteps();
@@ -138,7 +138,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
     {
         protected readonly DataflowBlockOptions blockOptions;
 
-        public BroadcastBlock<TIn> Input { get; protected set; }
+        public BufferBlock<TIn> Input { get; protected set; }
         public BufferBlock<TOut> Output { get; protected set; }
         public List<IDataflowBlock> Steps { get; } = new();
 
@@ -152,7 +152,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// </summary>
         public virtual async Task Initialize()
         {
-            Input = new(null, blockOptions);
+            Input = new(blockOptions);
             Output = new(blockOptions);
 
             InstantiateSteps();
