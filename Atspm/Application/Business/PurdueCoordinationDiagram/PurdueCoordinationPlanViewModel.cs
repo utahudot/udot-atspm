@@ -29,7 +29,7 @@ namespace Utah.Udot.Atspm.Business.PurdueCoordinationDiagram
             DateTime endTime,
             double percentGreenTime,
             double percentArrivalOnGreen,
-            double platoonRatio) : base(planNumber, startTime, endTime)
+            double? platoonRatio) : base(planNumber, startTime, endTime)
         {
             //PlanNumber = planNumber;
             //Start = startTime;
@@ -43,6 +43,6 @@ namespace Utah.Udot.Atspm.Business.PurdueCoordinationDiagram
         //public DateTime End { get; set; }
         public double PercentGreenTime { get; set; }
         public double PercentArrivalOnGreen { get; set; }
-        public double PlatoonRatio { get; set; }
+        public double? PlatoonRatio { get; set; }
     }
 }

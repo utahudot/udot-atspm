@@ -55,9 +55,9 @@ namespace Utah.Udot.Atspm.Analysis.Common
         double PercentRed { get; }
 
         /// <summary>
-        /// The proportion of arrivals on green vs green time
+        /// The proportion of arrivals on green vs green time, or null when undefined
         /// </summary>
-        double PlatoonRatio { get; }
+        double? PlatoonRatio { get; }
 
 
         /// <summary>
