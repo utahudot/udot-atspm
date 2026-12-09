@@ -1,4 +1,4 @@
-﻿#region license
+#region license
 // Copyright 2026 Utah Departement of Transportation
 // for Application - Utah.Udot.Atspm.Business.Common/PlanService.cs
 // 
@@ -73,7 +73,33 @@ namespace Utah.Udot.Atspm.Business.Common
                 return GetFallbackPlans(start, end, locationIdentifier, fallbackPlanEvents);
 
             if (plans.Any())
-                return GetPlans(locationIdentifier, start, end, plans);
+            {
+                var tablePlans = GetPlans(locationIdentifier, start, end, plans);
+                if (tablePlans.All(p => p.PlanNumber != UnknownPlanNumber))
+                    return tablePlans;
+
+                // A partially populated timing-plan table must not hide known controller patterns.
+                // Keep its known windows and use controller events only to fill unknown windows.
+                var eventPlans = GetFallbackPlans(start, end, locationIdentifier, fallbackPlanEvents);
+                var combinedPlans = new List<Plan>();
+                foreach (var tablePlan in tablePlans)
+                {
+                    if (tablePlan.PlanNumber != UnknownPlanNumber)
+                    {
+                        AddPlanWindow(combinedPlans, tablePlan.PlanNumber, tablePlan.Start, tablePlan.End);
+                        continue;
+                    }
+
+                    foreach (var eventPlan in eventPlans.Where(p => p.Start < tablePlan.End && p.End > tablePlan.Start))
+                    {
+                        var planStart = eventPlan.Start > tablePlan.Start ? eventPlan.Start : tablePlan.Start;
+                        var planEnd = eventPlan.End < tablePlan.End ? eventPlan.End : tablePlan.End;
+                        AddPlanWindow(combinedPlans, eventPlan.PlanNumber, planStart, planEnd);
+                    }
+                }
+
+                return combinedPlans;
+            }
 
             return GetFallbackPlans(start, end, locationIdentifier, fallbackPlanEvents);
         }
