@@ -48,7 +48,7 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
                 await locationLock.WaitAsync(cancelToken);
                 try
                 {
-                    using var scope = _services.CreateAsyncScope();
+                    await using var scope = _services.CreateAsyncScope();
                     var repo = scope.ServiceProvider.GetRequiredService<ISignalTimingPlanRepository>();
                     var options = scope.ServiceProvider.GetService<IOptions<DeviceEventLoggingConfiguration>>();
                     var planOffset = options?.Value.SignalTimingPlanOffsetHours ?? 12;
@@ -56,19 +56,35 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
                     var minStart = group.Min(p => p.Start).AddHours(-planOffset);
                     var maxStart = group.Max(p => p.Start).AddHours(planOffset);
 
-                    var existingAll = new List<SignalTimingPlan>();
-                    var queryable = repo.GetList();
+                    var existingFromRepo = await repo.GetPlansInWindowAsync(group.Key, minStart, maxStart, cancelToken);
+                    List<SignalTimingPlan> existingAll;
 
-                    if (queryable != null)
+                    if (existingFromRepo != null)
                     {
-                        var locationPlans = queryable.Where(w => w.LocationIdentifier == group.Key);
-
-                        existingAll = locationPlans
-                            .Where(w => w.Start >= minStart && w.Start < maxStart)
-                            .Concat(locationPlans.Where(w => w.Start < minStart).OrderByDescending(w => w.Start).Take(1))
-                            .Concat(locationPlans.Where(w => w.Start >= maxStart).OrderBy(w => w.Start).Take(1))
-                            .ToList();
+                        existingAll = existingFromRepo.ToList();
                     }
+                    else
+                    {
+                        var queryable = repo.GetList();
+                        if (queryable != null)
+                        {
+                            var locationPlans = queryable.Where(w => w.LocationIdentifier == group.Key);
+
+                            existingAll = locationPlans
+                                .Where(w => w.Start >= minStart && w.Start < maxStart)
+                                .Concat(locationPlans.Where(w => w.Start < minStart).OrderByDescending(w => w.Start).Take(1))
+                                .Concat(locationPlans.Where(w => w.Start >= maxStart).OrderBy(w => w.Start).Take(1))
+                                .ToList();
+                        }
+                        else
+                        {
+                            existingAll = [];
+                        }
+                    }
+
+                    var existingLookup = existingAll
+                        .GroupBy(p => (p.LocationIdentifier, p.PlanNumber, p.Start))
+                        .ToDictionary(g => g.Key, g => g.First());
 
                     var combined = existingAll
                         .Concat(group)
@@ -94,9 +110,11 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 
                     foreach (var plan in savedPlans)
                     {
-                        var existing = await repo.LookupAsync(plan);
+                        cancelToken.ThrowIfCancellationRequested();
 
-                        if (existing != null)
+                        var key = (plan.LocationIdentifier, plan.PlanNumber, plan.Start);
+
+                        if (existingLookup.TryGetValue(key, out var existing))
                         {
                             if (existing.End != plan.End)
                             {
@@ -106,7 +124,20 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
                         }
                         else
                         {
-                            await repo.AddAsync(plan);
+                            var lookedUp = await repo.LookupAsync(plan);
+
+                            if (lookedUp != null)
+                            {
+                                if (lookedUp.End != plan.End)
+                                {
+                                    lookedUp.End = plan.End;
+                                    await repo.UpdateAsync(lookedUp);
+                                }
+                            }
+                            else
+                            {
+                                await repo.AddAsync(plan);
+                            }
                         }
                     }
                 }

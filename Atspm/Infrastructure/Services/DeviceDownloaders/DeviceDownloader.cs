@@ -22,6 +22,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
 {
@@ -46,10 +47,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
 
         #region Methods
 
-        //public override void Initialize()
-        //{
-        //}
-
         /// <summary>
         /// Generates a <see cref="Uri"/> resource used for temp event log storage
         /// </summary>
@@ -58,14 +55,18 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
         /// <returns></returns>
         public virtual Uri GenerateLocalFilePath(Device device, Uri resource)
         {
-            var fileExtension = Path.HasExtension(resource.Segments.LastOrDefault()) ? Path.GetExtension(resource.Segments.LastOrDefault()) : ".txt";
-            var fileName = $"{device.DeviceIdentifier}-{DateTime.Now.Ticks}{fileExtension}";
+            var lastSegment = resource.Segments.LastOrDefault();
+            var fileExtension = Path.HasExtension(lastSegment) ? Path.GetExtension(lastSegment) : ".txt";
+            var safeDeviceId = device.DeviceIdentifier.SanitizeFileName();
+            var safeLocationId = device.Location?.LocationIdentifier.SanitizeFileName() ?? string.Empty;
+            var safeIp = device.Ipaddress.SanitizeFileName();
+            var fileName = $"{safeDeviceId}-{DateTime.Now.Ticks}{fileExtension}".SanitizeFileName();
 
-            var path = Path.Combine
-                (_options.BasePath,
-                $"{device.Location?.LocationIdentifier}",
+            var path = Path.Combine(
+                _options.BasePath,
+                safeLocationId,
                 device.DeviceType.ToString(),
-                 $"{device.DeviceIdentifier}-{device.Ipaddress}");
+                $"{safeDeviceId}-{safeIp}");
 
             var result = new UriBuilder()
             {
@@ -76,10 +77,12 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
             return result;
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public override bool CanExecute(Device value)
         {
-            return value.LoggingEnabled && value?.DeviceConfiguration?.Protocol != TransportProtocols.Unknown;
+            return value?.DeviceConfiguration != null
+                && value.LoggingEnabled
+                && value.DeviceConfiguration.Protocol != TransportProtocols.Unknown;
         }
 
         /// <exception cref="ArgumentNullException"></exception>
@@ -92,167 +95,190 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
             if (parameter == null)
                 throw new ArgumentNullException(nameof(parameter), $"Parameter can not be null");
 
+            if (!CanExecute(parameter))
+                throw new ExecuteException();
+
             var client = _clients.FirstOrDefault(w => parameter.DeviceConfiguration.Protocol == w.Protocol);
 
-            if (CanExecute(parameter))
+            if (client == null)
+                yield break;
+
+            var logMessages = new DeviceDownloaderLogMessages(_log, this.GetType().Name, parameter);
+
+            if (!IPAddress.TryParse(parameter.Ipaddress?.Trim(), out IPAddress ipaddress) || ipaddress == null || !ipaddress.IsValidIpAddress())
             {
-                var logMessages = new DeviceDownloaderLogMessages(_log, this.GetType().Name, parameter);
+                logMessages.InvalidDeviceIpAddressException(ipaddress, new InvalidDeviceIpAddressException(parameter));
+                yield break;
+            }
 
-                if (!IPAddress.TryParse(parameter?.Ipaddress, out IPAddress ipaddress) || ipaddress == null || !ipaddress.IsValidIpAddress())
+            if (_options.Ping && !await ipaddress.PingIpAddressAsync())
+            {
+                logMessages.InvalidDeviceIpAddressException(ipaddress, new InvalidDeviceIpAddressException(parameter));
+                yield break;
+            }
+
+            var deviceIdentifier = parameter.DeviceIdentifier?.Trim();
+            var user = parameter.DeviceConfiguration.UserName;
+            var password = parameter.DeviceConfiguration.Password;
+            var path = new ObjectPropertyParser(parameter, parameter.DeviceConfiguration.Path).ToString();
+            var query = parameter.DeviceConfiguration.Query?.Select(s => new ObjectPropertyParser(parameter, s).ToString()).ToArray() ?? [];
+            var connectionTimeout = parameter.DeviceConfiguration.ConnectionTimeout;
+            var operationTimeout = parameter.DeviceConfiguration.OperationTimeout;
+            var props = parameter.DeviceConfiguration.ConnectionProperties?.ToDictionary(k => k.Key, k => k.Value.ToString());
+
+            using (client)
+            {
+                try
                 {
-                    logMessages.InvalidDeviceIpAddressException(ipaddress, new InvalidDeviceIpAddressException(parameter));
+                    var connection = new IPEndPoint(ipaddress, parameter.DeviceConfiguration.Port);
+                    var credentials = new NetworkCredential(user, password, ipaddress.ToString());
 
-                    //throw new InvalidDeviceIpAddressException(parameter);
+                    logMessages.ConnectingToHostMessage(deviceIdentifier, ipaddress);
+
+                    await client.ConnectAsync(connection, credentials, connectionTimeout, operationTimeout, props, cancelToken);
                 }
-                else if (_options.Ping && !await ipaddress.PingIpAddressAsync())
+                catch (DownloaderClientConnectionException e)
                 {
-                    logMessages.InvalidDeviceIpAddressException(ipaddress, new InvalidDeviceIpAddressException(parameter));
-
-                    //throw new InvalidDeviceIpAddressException(parameter);
+                    logMessages.ConnectingToHostException(deviceIdentifier, ipaddress, e);
+                }
+                catch (OperationCanceledException e)
+                {
+                    logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
+                    throw;
                 }
 
-                var deviceIdentifier = parameter?.DeviceIdentifier;
-                var user = parameter?.DeviceConfiguration?.UserName;
-                var password = parameter?.DeviceConfiguration?.Password;
-                var path = new ObjectPropertyParser(parameter, parameter?.DeviceConfiguration?.Path).ToString();
-                var query = parameter?.DeviceConfiguration?.Query.Select(s => new ObjectPropertyParser(parameter, s).ToString()).ToArray();
-                var connectionTimeout = parameter?.DeviceConfiguration?.ConnectionTimeout ?? 2000;
-                var operationTimeout = parameter?.DeviceConfiguration?.OperationTimeout ?? 2000;
-                var props = parameter?.DeviceConfiguration?.ConnectionProperties?.ToDictionary(k => k.Key, k => k.Value.ToString());
-
-                using (client)
+                if (!client.IsConnected)
                 {
+                    yield break;
+                }
+
+                logMessages.ConnectedToHostMessage(deviceIdentifier, ipaddress);
+
+                IEnumerable<Uri> resources = new List<Uri>();
+
+                try
+                {
+                    logMessages.GettingsResourcesListMessage(deviceIdentifier, ipaddress, path);
+
+                    resources = await client.ListResourcesAsync(path, cancelToken, query);
+                }
+                catch (DownloaderClientListResourcesException e)
+                {
+                    logMessages.ResourceListingException(deviceIdentifier, ipaddress, path, e);
+                }
+                catch (DownloaderClientConnectionException e)
+                {
+                    logMessages.NotConnectedToHostException(deviceIdentifier, ipaddress, e);
+                }
+                catch (OperationCanceledException e)
+                {
+                    logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
+                    throw;
+                }
+
+                if (resources == null) yield break;
+
+                var resourceList = resources.ToList();
+                int total = resourceList.Count;
+                int current = 0;
+
+                logMessages.ResourceListingMessage(total, deviceIdentifier, ipaddress);
+
+                foreach (var resource in resourceList)
+                {
+                    cancelToken.ThrowIfCancellationRequested();
+
+                    if (!client.IsConnected)
+                    {
+                        break;
+                    }
+
+                    var localPath = GenerateLocalFilePath(parameter, resource);
+                    FileInfo downloadedFile = null;
+
                     try
                     {
-                        var connection = new IPEndPoint(ipaddress, parameter.DeviceConfiguration.Port);
-                        var credentials = new NetworkCredential(user, password, ipaddress.ToString());
+                        logMessages.DownloadingResourceMessage(resource, deviceIdentifier, ipaddress);
 
-                        logMessages.ConnectingToHostMessage(deviceIdentifier, ipaddress);
+                        downloadedFile = await client.DownloadResourceAsync(localPath, resource, cancelToken);
+                    }
+                    catch (DownloaderClientDownloadResourceException e)
+                    {
+                        logMessages.DownloadResourceException(resource, deviceIdentifier, ipaddress, e);
 
-                        await client.ConnectAsync(connection, credentials, connectionTimeout, operationTimeout, props, cancelToken);
+                        if (!client.IsConnected)
+                        {
+                            break;
+                        }
                     }
                     catch (DownloaderClientConnectionException e)
                     {
-                        logMessages.ConnectingToHostException(deviceIdentifier, ipaddress, e);
+                        logMessages.NotConnectedToHostException(deviceIdentifier, ipaddress, e);
+                        break;
                     }
                     catch (OperationCanceledException e)
                     {
                         logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
+                        throw;
                     }
 
-                    if (client.IsConnected)
+                    if (downloadedFile == null) continue;
+
+                    current++;
+
+                    logMessages.DownloadedResourceMessage(resource, deviceIdentifier, ipaddress);
+
+                    progress?.Report(new ControllerDownloadProgress(downloadedFile, current, total));
+
+                    downloadedFile.Refresh();
+                    var canDeleteRemote = downloadedFile.Exists && downloadedFile.Length > 0;
+
+                    yield return Tuple.Create(parameter, downloadedFile);
+
+                    if (_options.DeleteRemoteFile && canDeleteRemote)
                     {
-                        logMessages.ConnectedToHostMessage(deviceIdentifier, ipaddress);
-
-                        IEnumerable<Uri> resources = new List<Uri>();
-
                         try
                         {
-                            logMessages.GettingsResourcesListMessage(deviceIdentifier, ipaddress, path);
+                            logMessages.DeletingResourceMessage(resource, deviceIdentifier, ipaddress);
 
-                            resources = await client.ListResourcesAsync(path, cancelToken, query);
+                            await client.DeleteResourceAsync(resource, cancelToken);
+
+                            logMessages.DeletedResourceMessage(resource, deviceIdentifier, ipaddress);
                         }
-                        catch (DownloaderClientListResourcesException e)
+                        catch (DownloaderClientDeleteResourceException e)
                         {
-                            logMessages.ResourceListingException(deviceIdentifier, ipaddress, path, e);
+                            logMessages.DeleteResourceException(resource, deviceIdentifier, ipaddress, e);
                         }
                         catch (DownloaderClientConnectionException e)
                         {
                             logMessages.NotConnectedToHostException(deviceIdentifier, ipaddress, e);
-                        }
-
-                        if (resources == null) yield break;
-
-                        int total = resources.Count();
-                        int current = 0;
-
-                        logMessages.ResourceListingMessage(total, deviceIdentifier, ipaddress);
-
-                        foreach (var resource in resources)
-                        {
-                            var locatlPath = GenerateLocalFilePath(parameter, resource);
-                            FileInfo downloadedFile = null;
-
-                            try
-                            {
-                                logMessages.DownloadingResourceMessage(resource, deviceIdentifier, ipaddress);
-
-                                downloadedFile = await client.DownloadResourceAsync(locatlPath, resource, cancelToken);
-                            }
-                            catch (DownloaderClientDownloadResourceException e)
-                            {
-                                logMessages.DownloadResourceException(resource, deviceIdentifier, ipaddress, e);
-                            }
-                            catch (DownloaderClientConnectionException e)
-                            {
-                                logMessages.NotConnectedToHostException(deviceIdentifier, ipaddress, e);
-                            }
-                            catch (OperationCanceledException e)
-                            {
-                                logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
-                            }
-
-                            if (downloadedFile == null) continue;
-
-                            current++;
-
-                            logMessages.DownloadedResourceMessage(resource, deviceIdentifier, ipaddress);
-
-                            progress?.Report(new ControllerDownloadProgress(downloadedFile, current, total));
-
-                            yield return Tuple.Create(parameter, downloadedFile);
-
-                            if (_options.DeleteRemoteFile)
-                            {
-                                try
-                                {
-                                    logMessages.DeletingResourceMessage(resource, deviceIdentifier, ipaddress);
-
-                                    await client.DeleteResourceAsync(resource, cancelToken);
-                                }
-                                catch (DownloaderClientDeleteResourceException e)
-                                {
-                                    logMessages.DeleteResourceException(resource, deviceIdentifier, ipaddress, e);
-                                }
-                                catch (DownloaderClientConnectionException e)
-                                {
-                                    logMessages.NotConnectedToHostException(deviceIdentifier, ipaddress, e);
-                                }
-                                catch (OperationCanceledException e)
-                                {
-                                    logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
-                                }
-
-                                logMessages.DeletedResourceMessage(resource, deviceIdentifier, ipaddress);
-                            }
-                        }
-
-                        logMessages.DownloadedResourcesMessage(current, total, deviceIdentifier, ipaddress);
-
-                        try
-                        {
-                            logMessages.DisconnectingFromHostMessage(deviceIdentifier, ipaddress);
-
-                            await client.DisconnectAsync(cancelToken);
-                        }
-                        catch (DownloaderClientConnectionException e)
-                        {
-                            logMessages.DisconnectingFromHostException(deviceIdentifier, ipaddress, e);
+                            break;
                         }
                         catch (OperationCanceledException e)
                         {
                             logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
+                            throw;
                         }
                     }
-                    else
-                    {
-                        yield break;
-                    }
                 }
-            }
-            else
-            {
-                throw new ExecuteException();
+
+                logMessages.DownloadedResourcesMessage(current, total, deviceIdentifier, ipaddress);
+
+                try
+                {
+                    logMessages.DisconnectingFromHostMessage(deviceIdentifier, ipaddress);
+
+                    await client.DisconnectAsync(cancelToken);
+                }
+                catch (DownloaderClientConnectionException e)
+                {
+                    logMessages.DisconnectingFromHostException(deviceIdentifier, ipaddress, e);
+                }
+                catch (OperationCanceledException e)
+                {
+                    logMessages.OperationCancelledException(deviceIdentifier, ipaddress, e);
+                    throw;
+                }
             }
         }
 

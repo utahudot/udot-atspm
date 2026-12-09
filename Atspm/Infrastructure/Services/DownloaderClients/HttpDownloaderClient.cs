@@ -16,111 +16,135 @@
 #endregion
 
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 {
-
     /// <summary>
-    /// Connect to services and interact with their file directories using <see cref="HttpClient"/>
+    /// Connect to services and interact with their file directories using <see cref="IHttpClientFactory"/>
     /// </summary>
     public class HttpDownloaderClient : DownloaderClientBase
     {
-        private HttpClient _client;
-
-        ///<inheritdoc/>
-        public HttpDownloaderClient() { }
+        private readonly IHttpClientFactory _httpClientFactory;
+        private Uri _baseAddress;
+        private TimeSpan _operationTimeout = TimeSpan.FromMilliseconds(2000);
+        private Dictionary<string, string> _requestHeaders;
+        private AuthenticationHeaderValue _authHeader;
+        private CancellationTokenSource _disconnectCts;
 
         /// <summary>
-        /// <inheritdoc/>
+        /// Initializes a new instance of <see cref="HttpDownloaderClient"/> using <see cref="IHttpClientFactory"/>.
         /// </summary>
-        /// <param name="client">External client used for special settings and mocking</param>
-        public HttpDownloaderClient(HttpClient client)
+        /// <param name="httpClientFactory">Factory used to create managed <see cref="HttpClient"/> instances.</param>
+        public HttpDownloaderClient(IHttpClientFactory httpClientFactory)
         {
-            _client = client;
+            _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
         }
 
         #region IDownloaderClient
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public override TransportProtocols Protocol => TransportProtocols.Http;
 
-        ///<inheritdoc/>
-        public override bool IsConnected => _client != null && _client.BaseAddress.Host.IsValidIpAddress();
+        /// <inheritdoc/>
+        public override bool IsConnected => _baseAddress != null && _baseAddress.Host.IsValidIpAddress();
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override Task Connect(IPEndPoint connection, NetworkCredential credentials, int connectionTimeout = 2000, int operationTimeout = 2000, Dictionary<string, string> connectionProperties = null, CancellationToken token = default)
         {
-            _client ??= new HttpClient();
-            _client.Timeout = TimeSpan.FromMilliseconds(operationTimeout);
+            var uriBuilder = new UriBuilder(Uri.UriSchemeHttp, connection.Address.ToString(), connection.Port);
 
-            var uriBuilder = new UriBuilder(Uri.UriSchemeHttp, connection.Address.ToString(), connection.Port)
-            {
-                UserName = credentials.UserName,
-                Password = credentials.Password,
-            };
-
-            if (Uri.TryCreate(uriBuilder.Uri.ToString(), UriKind.Absolute, out Uri baseAddress) && Uri.IsWellFormedUriString(baseAddress.ToString(), UriKind.Absolute))
-            {
-                _client.BaseAddress = baseAddress;
-            }
-            else
+            if (!Uri.TryCreate(uriBuilder.Uri.ToString(), UriKind.Absolute, out Uri baseAddress) || !Uri.IsWellFormedUriString(baseAddress.ToString(), UriKind.Absolute))
             {
                 throw new UriFormatException($"Invalid Uri: {uriBuilder.Uri}");
             }
 
-            if (connectionProperties != null && connectionProperties.Count > 0)
-            {
-                _client.DefaultRequestHeaders.Accept.Clear();
+            _baseAddress = baseAddress;
+            _operationTimeout = TimeSpan.FromMilliseconds(operationTimeout);
+            _requestHeaders = connectionProperties != null && connectionProperties.Count > 0
+                ? new Dictionary<string, string>(connectionProperties)
+                : null;
 
-                foreach (var prop in connectionProperties)
-                {
-                    _client.DefaultRequestHeaders.Add(prop.Key, prop.Value);
-                }
+            if (!string.IsNullOrEmpty(credentials.UserName) || !string.IsNullOrEmpty(credentials.Password))
+            {
+                var tokenBytes = Encoding.UTF8.GetBytes($"{credentials.UserName}:{credentials.Password}");
+                _authHeader = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(tokenBytes));
             }
+            else
+            {
+                _authHeader = null;
+            }
+
+            _disconnectCts?.Dispose();
+            _disconnectCts = new CancellationTokenSource();
 
             return Task.CompletedTask;
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override Task DeleteResource(Uri resource, CancellationToken token = default)
         {
             return Task.CompletedTask;
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override Task Disconnect(CancellationToken token = default)
         {
-            _client.CancelPendingRequests();
+            _disconnectCts?.Cancel();
+            _baseAddress = null;
 
             return Task.CompletedTask;
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override async Task<FileInfo> DownloadResource(FileInfo file, Uri remote, CancellationToken token = default)
         {
-            var response = await _client.GetAsync(remote, token);
+            var client = _httpClientFactory.CreateClient(nameof(HttpDownloaderClient));
 
-            if (response.IsSuccessStatusCode && response?.Content != null)
+            using var timeoutCts = new CancellationTokenSource(_operationTimeout);
+            using var linkedCts = _disconnectCts != null
+                ? CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token, _disconnectCts.Token)
+                : CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, remote);
+
+            if (_authHeader != null)
             {
-                var data = await response.Content.ReadAsStringAsync(token);
+                request.Headers.Authorization = _authHeader;
+            }
 
-                await File.WriteAllTextAsync(file.FullName, data, token).ConfigureAwait(false);
+            if (_requestHeaders != null)
+            {
+                foreach (var prop in _requestHeaders)
+                {
+                    request.Headers.TryAddWithoutValidation(prop.Key, prop.Value);
+                }
+            }
+
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedCts.Token).ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode && response.Content != null)
+            {
+                await using var contentStream = await response.Content.ReadAsStreamAsync(linkedCts.Token).ConfigureAwait(false);
+                await using var fileStream = new FileStream(file.FullName, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await contentStream.CopyToAsync(fileStream, linkedCts.Token).ConfigureAwait(false);
 
                 return file;
             }
-            else
-                throw new HttpRequestException(response.StatusCode.ToString());
+
+            throw new HttpRequestException(response.StatusCode.ToString());
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override Task<IEnumerable<Uri>> ListResources(string path, CancellationToken token = default, params string[] query)
         {
             List<Uri> results = [];
 
-            if (Uri.TryCreate(_client.BaseAddress, path, out Uri baseAddress) && Uri.IsWellFormedUriString(baseAddress.ToString(), UriKind.Absolute))
+            if (Uri.TryCreate(_baseAddress, path, out Uri baseAddress) && Uri.IsWellFormedUriString(baseAddress.ToString(), UriKind.Absolute))
             {
-                if (query.Length <= 0)
+                if (query == null || query.Length <= 0)
                 {
                     results.Add(baseAddress);
                 }
@@ -128,7 +152,11 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
                 {
                     foreach (var f in query)
                     {
-                        if (Uri.IsWellFormedUriString(Uri.EscapeDataString(f), UriKind.Relative) && Uri.TryCreate(baseAddress + f, UriKind.Absolute, out Uri result))
+                        var escapedTerm = f?.Replace(" ", "%20");
+
+                        if (!string.IsNullOrEmpty(escapedTerm)
+                            && Uri.IsWellFormedUriString(Uri.EscapeDataString(f), UriKind.Relative)
+                            && Uri.TryCreate(baseAddress.AbsoluteUri + escapedTerm, UriKind.Absolute, out Uri result))
                         {
                             results.Add(result);
                         }
@@ -149,15 +177,17 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 
         #endregion
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         protected override void DisposeManagedCode()
         {
-            if (_client != null)
+            if (_disconnectCts != null)
             {
-                _client.CancelPendingRequests();
-                _client.Dispose();
-                _client = null;
+                _disconnectCts.Cancel();
+                _disconnectCts.Dispose();
+                _disconnectCts = null;
             }
+
+            _baseAddress = null;
         }
     }
 }

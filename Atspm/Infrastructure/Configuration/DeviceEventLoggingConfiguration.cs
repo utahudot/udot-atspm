@@ -48,7 +48,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
         /// Potato Analogy: This is the number of **people peeling potatoes** at a single table. 
         /// More people peel the table's pile faster, but too many may bump elbows (CPU contention).
         /// </remarks>
-        [Range(1, 100, ErrorMessage = "It is not recommended to set Parallel Processes than 100")]
+        [Range(1, 100, ErrorMessage = "It is not recommended to set Parallel Processes greater than 100")]
         public int ParallelProcesses { get; set; } = 5;
 
         /// <summary>
@@ -62,8 +62,8 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
         public int WorkflowBatchSize { get; set; } = 20;
 
         /// <summary>
-        /// The number of devices assigned to a single workflow instance. 
-        /// If null or 0, the system automatically balances the total device count across the available <see cref="WorkflowBatchSize"/>.
+        /// The number of devices assigned to a single workflow instance.
+        /// If null or less than or equal to 0, defaults to 15 devices per workflow instance.
         /// </summary>
         /// <remarks>
         /// Potato Analogy: This is the size of the **pile of potatoes** delivered to each table.

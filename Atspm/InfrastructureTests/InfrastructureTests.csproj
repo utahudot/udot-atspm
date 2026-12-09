@@ -17,7 +17,6 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<Compile Remove="Attributes\ValidSignalControllerAttribute.cs" />
 		<Compile Remove="RepositoryTests\IControllerEventLogRepositoryTests.cs" />
 		<Compile Remove="RepositoryTests\IRepositoryAsyncTests.cs" />
 		<Compile Remove="RepositoryTests\IRepositoryTests.cs" />
@@ -28,7 +27,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<None Include="Attributes\ValidSignalControllerAttribute.cs" />
 		<None Include="RepositoryTests\IControllerEventLogRepositoryTests.cs" />
 		<None Include="RepositoryTests\IRepositoryAsyncTests.cs" />
 		<None Include="RepositoryTests\IRepositoryTests.cs" />
@@ -61,7 +59,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Folder Include="EventLogDecoderTests\TestData\" />
+		<Folder Include="ServiceTests\EventLogDecoderTests\TestData\" />
 	</ItemGroup>
 
 </Project>

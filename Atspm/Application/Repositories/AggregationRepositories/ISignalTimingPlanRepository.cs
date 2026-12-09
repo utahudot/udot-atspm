@@ -22,6 +22,18 @@ namespace Utah.Udot.Atspm.Repositories.AggregationRepositories
     /// <summary>
     /// Signal timing plan repository
     /// </summary>
-    public interface ISignalTimingPlanRepository : IAsyncRepository<SignalTimingPlan> { }
+    public interface ISignalTimingPlanRepository : IAsyncRepository<SignalTimingPlan>
+    {
+        /// <summary>
+        /// Retrieves all signal timing plans for a location within the specified start-time window,
+        /// including the immediately preceding and immediately following boundary plans.
+        /// </summary>
+        /// <param name="locationIdentifier">The location identifier to query.</param>
+        /// <param name="minStart">The inclusive lower bound of the start-time window.</param>
+        /// <param name="maxStart">The exclusive upper bound of the start-time window.</param>
+        /// <param name="cancellationToken">Token to cancel the asynchronous operation.</param>
+        /// <returns>The matching signal timing plans including surrounding boundary plans.</returns>
+        Task<IReadOnlyList<SignalTimingPlan>> GetPlansInWindowAsync(string locationIdentifier, DateTime minStart, DateTime maxStart, CancellationToken cancellationToken = default);
+    }
 
 }

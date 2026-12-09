@@ -15,6 +15,7 @@
 // limitations under the License.
 #endregion
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Utah.Udot.Atspm.Data;
 
@@ -27,6 +28,19 @@ namespace Utah.Udot.Atspm.Infrastructure.Repositories.AggregationRepositories
         public SignalTimingPlanEFRepository(AggregationContext db, ILogger<SignalTimingPlanEFRepository> log) : base(db, log) { }
 
         #region ISignalTimingPlanRepository
+
+        /// <inheritdoc/>
+        public async Task<IReadOnlyList<SignalTimingPlan>> GetPlansInWindowAsync(string locationIdentifier, DateTime minStart, DateTime maxStart, CancellationToken cancellationToken = default)
+        {
+            var locationPlans = GetList().Where(w => w.LocationIdentifier == locationIdentifier);
+
+            return await locationPlans
+                .Where(w => w.Start >= minStart && w.Start < maxStart)
+                .Concat(locationPlans.Where(w => w.Start < minStart).OrderByDescending(w => w.Start).Take(1))
+                .Concat(locationPlans.Where(w => w.Start >= maxStart).OrderBy(w => w.Start).Take(1))
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         #endregion
     }
