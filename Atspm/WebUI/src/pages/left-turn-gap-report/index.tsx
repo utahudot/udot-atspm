@@ -115,9 +115,9 @@ const LeftTurnGapReport = () => {
     getAMPMPeakHour: params.getAMPMPeakHour,
     get24HourPeriod: params.get24HourPeriod,
     getGapReport: params.finalGapAnalysisReport,
-    acceptableGapPercentage: params.vehiclesPercentageAcceptableGaps / 100,
+    acceptableGapPercentage: params.vehiclesPercentageAcceptableGaps,
     getSplitFail: params.splitFailAnalysis,
-    acceptableSplitFailPercentage: params.acceptableSplitFailPercentage / 100,
+    acceptableSplitFailPercentage: params.acceptableSplitFailPercentage,
     getPedestrianCall: params.conflictingVolumesAnalysis,
     getConflictingVolume: params.conflictingVolumesAnalysis,
   }
