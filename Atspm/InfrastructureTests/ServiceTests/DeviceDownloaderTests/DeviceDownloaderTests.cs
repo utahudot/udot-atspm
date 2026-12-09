@@ -388,6 +388,39 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DeviceDownloaderTests
         }
 
         [Fact]
+        public async Task Execute_ConsumerDeletesLocalFileDuringEnumeration_StillDeletesRemoteFile()
+        {
+            var tempFile = Path.Combine(Path.GetTempPath(), $"atspm-race-{Guid.NewGuid():N}.dat");
+            await File.WriteAllTextAsync(tempFile, "non-empty-payload");
+
+            try
+            {
+                var remoteUri = new Uri("ftp://10.0.0.1/Set1/race.dat");
+                var client = new Mock<IDownloaderClient>();
+                client.SetupGet(c => c.Protocol).Returns(TransportProtocols.Ftp);
+                client.SetupGet(c => c.IsConnected).Returns(true);
+                client.Setup(c => c.ListResourcesAsync("/Set1", It.IsAny<CancellationToken>(), It.IsAny<string[]>()))
+                    .ReturnsAsync([remoteUri]);
+                client.Setup(c => c.DownloadResourceAsync(It.IsAny<Uri>(), remoteUri, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new FileInfo(tempFile));
+
+                using var sut = CreateSut(client.Object);
+
+                await foreach (var item in sut.Execute(CreateValidDevice()))
+                {
+                    item.Item2.Delete();
+                }
+
+                Assert.False(File.Exists(tempFile));
+                client.Verify(c => c.DeleteResourceAsync(remoteUri, It.IsAny<CancellationToken>()), Times.Once);
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
         public void ObjectPropertyParser_ParsesDateTimeLogStartTimeDevicePropertyAndLiterals()
         {
             var device = CreateValidDevice(deviceId: "4242", ip: "10.1.2.3");

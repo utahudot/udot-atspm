@@ -255,11 +255,12 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DeviceDownloaders
 
                     progress?.Report(new ControllerDownloadProgress(downloadedFile, current, total));
 
+                    downloadedFile.Refresh();
+                    var canDeleteRemote = downloadedFile.Exists && downloadedFile.Length > 0;
+
                     yield return Tuple.Create(parameter, downloadedFile);
 
-                    downloadedFile.Refresh();
-
-                    if (_options.DeleteRemoteFile && downloadedFile.Exists && downloadedFile.Length > 0)
+                    if (_options.DeleteRemoteFile && canDeleteRemote)
                     {
                         try
                         {
