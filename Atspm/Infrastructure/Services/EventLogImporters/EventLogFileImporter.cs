@@ -48,10 +48,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
 
         #region Methods
 
-        //public override void Initialize()
-        //{
-        //}
-
         private bool IsAcceptableDateRange(EventLogModelBase log)
         {
             return log.Timestamp <= DateTime.Now && log.Timestamp > _options.EarliestAcceptableDate;
@@ -98,6 +94,9 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
 
             var logMessages = new EventLogDecoderLogMessages(_log, this.GetType().Name, device, file);
             var matchingDecoders = _decoders.Where(w => decoders.Contains(w.GetType().Name)).ToList();
+            byte[] rawBytes = matchingDecoders.Count > 0
+                ? await File.ReadAllBytesAsync(file.FullName, cancelToken)
+                : [];
 
             foreach (IEventLogDecoder decoder in matchingDecoders)
             {
@@ -105,7 +104,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
 
                 List<EventLogModelBase> decodedLogs = new();
 
-                using var rawStream = file.ToMemoryStream();
+                using var rawStream = new MemoryStream(rawBytes, writable: false);
                 Stream decompressedStream = null;
 
                 try
@@ -155,8 +154,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
             {
                 file.Delete();
             }
-
-            await Task.CompletedTask;
         }
 
         #endregion

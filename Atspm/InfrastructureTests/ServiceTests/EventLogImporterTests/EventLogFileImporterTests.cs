@@ -77,6 +77,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
             public bool ThrowCancel { get; set; }
             public bool ThrowDecoderException { get; set; }
             public bool IsCompressedResult { get; set; }
+            public bool DisposeStreamOnDecode { get; set; }
 
             public bool IsCompressed(Stream stream) => IsCompressedResult;
             public bool IsEncoded(Stream stream) => false;
@@ -86,6 +87,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
             {
                 if (ThrowCancel) throw new OperationCanceledException(cancelToken);
                 if (ThrowDecoderException) throw new EventLogDecoderException(new InvalidDataException("corrupt"));
+                if (DisposeStreamOnDecode) stream.Dispose();
                 return EventsToReturn;
             }
         }
@@ -93,6 +95,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
         private sealed class FakeDecoderB : IEventLogDecoder
         {
             public List<EventLogModelBase> EventsToReturn { get; set; } = [];
+            public string LastReadPayload { get; private set; }
 
             public bool IsCompressed(Stream stream) => false;
             public bool IsEncoded(Stream stream) => false;
@@ -100,6 +103,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
 
             public IEnumerable<EventLogModelBase> Decode(Device device, Stream stream, CancellationToken cancelToken = default)
             {
+                using var reader = new StreamReader(stream, leaveOpen: true);
+                LastReadPayload = reader.ReadToEnd();
                 return EventsToReturn;
             }
         }
@@ -298,6 +303,31 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.EventLogImporterTests
 
             var single = Assert.Single(results);
             Assert.Equal(7, ((IndianaEvent)single.Item2).EventParam);
+        }
+
+        [Fact]
+        public async Task Execute_FirstDecoderDisposesStream_SecondDecoderStillReadsFullPayload()
+        {
+            var decoderA = new FakeDecoderA
+            {
+                DisposeStreamOnDecode = true,
+                EventsToReturn = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 2, Timestamp = DateTime.Now.AddMinutes(-1) }]
+            };
+            var decoderB = new FakeDecoderB
+            {
+                EventsToReturn = [new IndianaEvent { LocationIdentifier = "7115", EventCode = 131, EventParam = 9, Timestamp = DateTime.Now.AddMinutes(-1) }]
+            };
+
+            using var sut = CreateSut([decoderA, decoderB], deleteSource: false);
+            var results = new List<Tuple<Device, EventLogModelBase>>();
+
+            await foreach (var item in sut.Execute(Tuple.Create(CreateDevice(nameof(FakeDecoderA), nameof(FakeDecoderB)), new FileInfo(_validTempFile))))
+            {
+                results.Add(item);
+            }
+
+            Assert.Equal(2, results.Count);
+            Assert.Equal("payload", decoderB.LastReadPayload);
         }
     }
 }
