@@ -70,7 +70,7 @@ namespace Utah.Udot.Atspm.Business.Common
                                                    c.StartTime && r.Timestamp <= c.EndTime
                                              select r).ToList();
 
-                    if ((c.EndTime - c.StartTime).Seconds > PedEventsForCycle.Count)
+                    if ((c.EndTime - c.StartTime).TotalSeconds > PedEventsForCycle.Count)
                     {
                         SetPedTimesForCycle(PedEventsForCycle, c);
                     }
@@ -123,8 +123,8 @@ namespace Utah.Udot.Atspm.Business.Common
                             continue;
                         }
 
-                        //if we are at the penultimate event, and the last event is 'on' then set duration to 0.
-                        if (i + 2 == eventsInOrder.Count() && next.EventCode == 21)
+                        // Use a zero-duration marker for an unmatched final walk when no completed service was recorded.
+                        if (i + 2 == eventsInOrder.Count() && next.EventCode == 21 && Cycle.PedDuration == 0)
                         {
                             Cycle.SetPedStart(Cycle.StartTime);
                             //cycle.SetPedEnd(cycle.YellowEvent);
