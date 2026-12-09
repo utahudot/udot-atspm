@@ -18,36 +18,42 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
-    /// Persists <see cref="CompressedAggregationBase"/> entries
+    /// Persists <see cref="CompressedAggregationBase"/> entries into <see cref="IAggregationRepository"/>.
     /// </summary>
     public class SaveArchivedAggregationsProcess : TransformManyProcessStepBaseAsync<CompressedAggregationBase, CompressedAggregationBase>
     {
         private readonly IServiceScopeFactory _services;
 
         /// <summary>
-        /// Persists <see cref="CompressedAggregationBase"/> entries
+        /// Initializes a new instance of the <see cref="SaveArchivedAggregationsProcess"/> class.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="dataflowBlockOptions"></param>
-        public SaveArchivedAggregationsProcess(IServiceScopeFactory services, ExecutionDataflowBlockOptions dataflowBlockOptions = default) : base(dataflowBlockOptions)
+        /// <param name="services">The service scope factory used to resolve <see cref="IAggregationRepository"/>.</param>
+        /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+        public SaveArchivedAggregationsProcess(
+            IServiceScopeFactory services,
+            ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+            bool enablePerItemTracing = false)
+            : base(dataflowBlockOptions, enablePerItemTracing)
         {
             _services = services;
         }
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<CompressedAggregationBase> Process(CompressedAggregationBase input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<CompressedAggregationBase> ProcessAsync(
+            CompressedAggregationBase input,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            using (var scope = _services.CreateAsyncScope())
-            {
-                var repo = scope.ServiceProvider.GetService<IAggregationRepository>();
+            await using var scope = _services.CreateAsyncScope();
+            var repo = scope.ServiceProvider.GetRequiredService<IAggregationRepository>();
 
-                yield return await repo.Upsert(input);
-            }
+            yield return await repo.Upsert(input);
         }
     }
 }

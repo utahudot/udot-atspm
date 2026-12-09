@@ -18,14 +18,20 @@
 //trick git
 
 using Google.Cloud.Diagnostics.Common;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using System.CommandLine.Builder;
 using System.CommandLine.Hosting;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
 using Utah.Udot.Atspm.EventLogUtility.Commands;
 using Utah.Udot.Atspm.Infrastructure.Extensions;
+using Utah.Udot.Atspm.Toolkit.Common;
 
 //gitactions: IIII
 
@@ -67,6 +73,17 @@ cmdBuilder.UseHost(a =>
         s.AddDeviceDownloaders(h);
         s.AddEventLogDecoders();
         s.AddEventLogImporters(h);
+
+        s.AddOpenTelemetry()
+            .ConfigureResource(r => r.AddService("Atspm.EventLogUtility"))
+            .WithTracing(t => t
+                .AddSource(TelemetryConstants.WildcardFilter)
+                .AddOtlpExporter())
+            .WithMetrics(m => m
+                .AddMeter(TelemetryConstants.WildcardFilter)
+                .AddOtlpExporter())
+            .WithLogging(l => l
+                .AddOtlpExporter());
     });
 },
 h =>

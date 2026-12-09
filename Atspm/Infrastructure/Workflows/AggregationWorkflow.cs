@@ -23,15 +23,13 @@ using Utah.Udot.Atspm.Infrastructure.WorkflowSteps;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
-    /// Workflow for aggregating event logs into various traffic metrics and analysis results.
+    /// Workflow for aggregating event logs into traffic metrics and analysis results,
+    /// coordinating parallel child aggregation workflows and persisting compressed outputs.
     /// </summary>
-    /// <remarks>
-    /// This workflow coordinates multiple sub-workflows and processing steps to run in parallel,
-    /// including detector event counts, pedestrian phases, phase cycles, split monitoring,
-    /// preemption, and priority metrics, and saves the archived results.
-    /// </remarks>
-    public class AggregationWorkflow : WorkflowBase<Tuple<Location, IEnumerable<CompressedEventLogBase>>, CompressedAggregationBase>
+    public class AggregationWorkflow : Utah.Udot.Atspm.Toolkit.Workflows.WorkflowBase<Tuple<Location, IEnumerable<CompressedEventLogBase>>, CompressedAggregationBase>
     {
         private readonly IServiceScopeFactory _services;
         private readonly Timeline<StartEndRange> _timeline;
@@ -45,7 +43,18 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="timeline">The timeline specifying the start and end ranges for aggregation.</param>
         /// <param name="parallelProcesses">The maximum degree of parallel processes to run.</param>
         /// <param name="cancellationToken">The cancellation token to observe.</param>
-        public AggregationWorkflow(IServiceScopeFactory services, Timeline<StartEndRange> timeline, int parallelProcesses = 1, CancellationToken cancellationToken = default)
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans on Infrastructure steps.</param>
+        public AggregationWorkflow(
+            IServiceScopeFactory services,
+            Timeline<StartEndRange> timeline,
+            int parallelProcesses = 1,
+            CancellationToken cancellationToken = default,
+            bool enablePerItemTracing = false)
+            : base(new WorkflowOptions
+            {
+                BlockOptions = new DataflowBlockOptions { CancellationToken = cancellationToken },
+                EnablePerItemTracing = enablePerItemTracing
+            }, nameof(AggregationWorkflow))
         {
             _services = services;
             _timeline = timeline;
@@ -53,59 +62,106 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
             _cancellationToken = cancellationToken;
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the step that restores and filters archived event logs for a location.
+        /// </summary>
         public RestorArchivedEventsProcess RestorArchivedEventsProcess { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the broadcast block that fans out restored events to all child aggregation workflows.
+        /// </summary>
         public BroadcastBlock<Tuple<Location, IEnumerable<EventLogModelBase>>> BroadcastEvents { get; private set; }
 
-
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the detector event count aggregation child workflow.
+        /// </summary>
         public AggregateDetectorEventCountWorkflow AggregateDetectorEventCountWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the pedestrian phases aggregation child workflow.
+        /// </summary>
         public AggregatePedestrianPhasesWorkflow AggregatePedestrianPhasesWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the phase cycles aggregation child workflow.
+        /// </summary>
         public AggregatePhaseCyclesWorkflow AggregatePhaseCyclesWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the phase split monitor aggregation child workflow.
+        /// </summary>
         public AggregatePhaseSplitMonitorWorkflow AggregatePhaseSplitMonitorWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the preemption aggregation child workflow.
+        /// </summary>
         public AggregatePreemptionWorkflow AggregatePreemptionWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the priority aggregation child workflow.
+        /// </summary>
         public AggregatePriorityWorkflow AggregatePriorityWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the phase terminations aggregation child workflow.
+        /// </summary>
         public AggregatePhaseTerminationsWorkflow AggregatePhaseTerminationsWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the signal event count aggregation child workflow.
+        /// </summary>
         public AggregateSignalEventCountWorkflow AggregateSignalEventCountWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the approach split fail aggregation child workflow.
+        /// </summary>
         public AggregateApproachSplitFailWorkflow AggregateApproachSplitFailWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the signal timing plans aggregation child workflow.
+        /// </summary>
         public AggregateSignalTimingPlansWorkflow AggregateSignalTimingPlansWorkflow { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the step that groups and compresses aggregation results.
+        /// </summary>
         public ArchiveAggregationsProcess ArchiveAggregationsProcess { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the step that persists compressed aggregations to the repository.
+        /// </summary>
         public SaveArchivedAggregationsProcess SaveArchivedAggregationsProcess { get; private set; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the step that reconciles and persists signal timing plans.
+        /// </summary>
         public SaveSignalTimingPlansStep SaveSignalTimingPlansStep { get; private set; }
 
         /// <inheritdoc/>
-        public override async Task Initialize()
+        protected override async Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
-            Input = new(blockOptions);
-            Output = new(blockOptions);
+            var aggregationOptions = new AggregationWorkflowOptions()
+            {
+                Timeline = _timeline,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                CancellationToken = _cancellationToken
+            };
 
-            InstantiateSteps();
+            RestorArchivedEventsProcess = new(
+                new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken },
+                EnablePerItemTracing);
+            BroadcastEvents = new(null, new DataflowBlockOptions() { CancellationToken = _cancellationToken });
+
+            AggregateDetectorEventCountWorkflow = new(aggregationOptions);
+            AggregatePedestrianPhasesWorkflow = new(aggregationOptions);
+            AggregatePhaseCyclesWorkflow = new(aggregationOptions);
+            AggregatePhaseSplitMonitorWorkflow = new(aggregationOptions);
+            AggregatePreemptionWorkflow = new(aggregationOptions);
+            AggregatePriorityWorkflow = new(aggregationOptions);
+            AggregatePhaseTerminationsWorkflow = new(aggregationOptions);
+            AggregateSignalEventCountWorkflow = new(aggregationOptions);
+            AggregateApproachSplitFailWorkflow = new(aggregationOptions);
+            AggregateSignalTimingPlansWorkflow = new(aggregationOptions);
 
             await Task.WhenAll(
                 AggregateDetectorEventCountWorkflow.WhenInitialized(),
@@ -118,14 +174,18 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 AggregateSignalEventCountWorkflow.WhenInitialized(),
                 AggregateApproachSplitFailWorkflow.WhenInitialized(),
                 AggregateSignalTimingPlansWorkflow.WhenInitialized()
-            );
+            ).WaitAsync(cancellationToken);
 
-
-            Steps.Add(Input);
-            AddStepsToTracker();
-            LinkSteps();
-
-            _ = TrackWorkflowCompletionAsync();
+            ArchiveAggregationsProcess = new ArchiveAggregationsProcess(
+                new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken },
+                EnablePerItemTracing);
+            SaveArchivedAggregationsProcess = new(
+                _services,
+                new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken },
+                EnablePerItemTracing);
+            SaveSignalTimingPlansStep = new(
+                _services,
+                new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
         }
 
         /// <inheritdoc/>
@@ -148,35 +208,6 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
             Steps.Add(ArchiveAggregationsProcess);
             Steps.Add(SaveArchivedAggregationsProcess);
             Steps.Add(SaveSignalTimingPlansStep);
-        }
-
-        /// <inheritdoc/>
-        protected override void InstantiateSteps()
-        {
-            var aggregationOptions = new AggregationWorkflowOptions()
-            {
-                Timeline = _timeline,
-                MaxDegreeOfParallelism = _parallelProcesses,
-                CancellationToken = _cancellationToken
-            };
-
-            RestorArchivedEventsProcess = new(new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            BroadcastEvents = new(null, new DataflowBlockOptions() { CancellationToken = _cancellationToken });
-
-            AggregateDetectorEventCountWorkflow = new(aggregationOptions);
-            AggregatePedestrianPhasesWorkflow = new(aggregationOptions);
-            AggregatePhaseCyclesWorkflow = new(aggregationOptions);
-            AggregatePhaseSplitMonitorWorkflow = new(aggregationOptions);
-            AggregatePreemptionWorkflow = new(aggregationOptions);
-            AggregatePriorityWorkflow = new(aggregationOptions);
-            AggregatePhaseTerminationsWorkflow = new(aggregationOptions);
-            AggregateSignalEventCountWorkflow = new(aggregationOptions);
-            AggregateApproachSplitFailWorkflow = new(aggregationOptions);
-            AggregateSignalTimingPlansWorkflow = new(aggregationOptions);
-
-            ArchiveAggregationsProcess = new ArchiveAggregationsProcess(new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            SaveArchivedAggregationsProcess = new(_services, new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            SaveSignalTimingPlansStep = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
         }
 
         /// <inheritdoc/>
@@ -226,6 +257,12 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 
             ArchiveAggregationsProcess.LinkTo(SaveArchivedAggregationsProcess, new DataflowLinkOptions() { PropagateCompletion = true });
             SaveArchivedAggregationsProcess.LinkTo(Output, new DataflowLinkOptions() { PropagateCompletion = false });
+        }
+
+        /// <inheritdoc/>
+        protected override void OnStepsLinked()
+        {
+            _ = TrackWorkflowCompletionAsync();
         }
 
         private async Task TrackWorkflowCompletionAsync()

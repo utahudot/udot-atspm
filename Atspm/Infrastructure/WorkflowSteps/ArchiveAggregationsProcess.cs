@@ -16,14 +16,25 @@
 #endregion
 
 using System.Collections;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 {
-    public class ArchiveAggregationsProcess(ExecutionDataflowBlockOptions dataflowBlockOptions = default) : TransformManyProcessStepBaseAsync<IEnumerable<AggregationModelBase>, CompressedAggregationBase>(dataflowBlockOptions)
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
+    /// <summary>
+    /// Groups and compresses <see cref="AggregationModelBase"/> records by location, day, and concrete aggregation type.
+    /// </summary>
+    /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+    /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+    public class ArchiveAggregationsProcess(ExecutionDataflowBlockOptions dataflowBlockOptions = default, bool enablePerItemTracing = false)
+        : TransformManyProcessStepBaseAsync<IEnumerable<AggregationModelBase>, CompressedAggregationBase>(dataflowBlockOptions, enablePerItemTracing)
     {
-        protected override async IAsyncEnumerable<CompressedAggregationBase> Process(IEnumerable<AggregationModelBase> input, CancellationToken cancelToken = default)
+        /// <inheritdoc/>
+        protected override async IAsyncEnumerable<CompressedAggregationBase> ProcessAsync(
+            IEnumerable<AggregationModelBase> input,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var grouped = input.GroupBy(g => new GroupKey(
                 g.LocationIdentifier,
@@ -35,6 +46,8 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 
             foreach (var group in grouped)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 dynamic list = CreateTypedList(group, group.Key.DataType);
                 var tl = new Timeline<StartEndRange>(group.Min(m => m.Start), group.Max(m => m.Start), TimeSpan.FromDays(1));
 
@@ -47,6 +60,8 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 
                 yield return compressed;
             }
+
+            await Task.CompletedTask;
         }
 
         private static IList CreateTypedList(IEnumerable<AggregationModelBase> source, Type type)
@@ -55,7 +70,9 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
             var list = (IList)Activator.CreateInstance(listType)!;
 
             foreach (var item in source)
+            {
                 list.Add(item);
+            }
 
             return list;
         }
