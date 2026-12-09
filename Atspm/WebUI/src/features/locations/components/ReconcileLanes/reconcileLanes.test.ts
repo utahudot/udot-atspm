@@ -91,7 +91,21 @@ it('excludes controller channels including 64 and does not call their zones unus
     warnings: [],
     unusedZones: [],
     manualActions: [],
+    monitoringZones: [],
   })
+})
+
+it('keeps explicitly configured monitoring zones outside lane findings, regardless of their names', () => {
+  const view = reconcileLanes(approach(), [
+    { ...inventory[0], names: ['Arbitrary zone', 'Unassigned monitor'], monitoringNames: ['Arbitrary zone', 'Unassigned monitor'] },
+  ], evidence)
+  expect(view.monitoringZones).toEqual([
+    { name: 'Arbitrary zone', deviceId: 7 },
+    { name: 'Unassigned monitor', deviceId: 7 },
+  ])
+  expect(view.recommendations).toEqual([])
+  expect(view.warnings).toEqual([])
+  expect(view.unusedZones).toEqual([])
 })
 
 it('offers removal for zero counts but only removes explicitly selected entries', () => {

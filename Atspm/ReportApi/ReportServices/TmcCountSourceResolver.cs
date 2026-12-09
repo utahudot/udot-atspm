@@ -2,6 +2,7 @@ using Utah.Udot.Atspm.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
+using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.ReportServices;
 
@@ -11,9 +12,8 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
     public (ITurningMovementCountSource Source, TmcCountSourceRequest Request) Resolve(Location location, TurningMovementCountsOptions options)
     {
         var key = options.Source ?? "atspm";
-        // Independent, default-off gate: lane review must not be enabled just by enabling TMC sources.
-        if (options.ReconcileLanes && (!configuration.GetValue<bool>("Features:LaneReconciliation") || key != "devices"))
-            throw new ReportException(400, "Lane reconciliation is disabled or no device source was selected.");
+        if (options.ReconcileLanes && key != "devices")
+            throw new ReportException(400, "Lane reconciliation requires a device source.");
         var request = new TmcCountSourceRequest(location, options);
         if (key == "devices")
         {
@@ -23,12 +23,8 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
             var selected = devices.GetList().Where(d => ids.Contains(d.Id)).OrderBy(d => d.Id).ToList();
             if (selected.Count != ids.Length || selected.Any(d => d.LocationId != location.Id))
                 throw new ReportException(400, "Every requested device must belong to the requested location version.");
-            // A device may expose several report decoders using the existing string property.
             // Infer only an unambiguous common decoder so old single-decoder requests still work.
-            var configured = selected.Select(d =>
-                (d.DeviceProperties != null && d.DeviceProperties.TryGetValue("TmcDecoder", out var value)
-                    ? value?.ToString() : null)?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .Distinct(StringComparer.Ordinal).ToArray() ?? Array.Empty<string>()).ToArray();
+            var configured = selected.Select(GetConfiguredDecoders).ToArray();
             var common = configured.Skip(1).Aggregate(configured[0].AsEnumerable(),
                 (names, next) => names.Intersect(next, StringComparer.Ordinal)).ToArray();
             key = options.Decoder?.Trim();
@@ -48,4 +44,44 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
             throw new ReportException(400, "Device sources require source=devices and configured device IDs.");
         return (source, request);
     }
+
+    public IReadOnlyList<LaneDeviceCapability> GetLaneCapabilities(int locationId, IEnumerable<IDeviceZoneProvider> zoneProviders)
+    {
+        var active = devices.GetList()
+            .Where(device => device.LocationId == locationId && device.DeviceStatus == DeviceStatus.Active)
+            .OrderBy(device => device.Id).ToList();
+
+        return active.Select(device =>
+        {
+            var decoders = GetConfiguredDecoders(device).Where(name =>
+                services.GetKeyedService<ITurningMovementCountDecoder>(name) is { SupportsLaneReconciliation: true } decoder
+                && decoder.CanDecode(device)).ToArray();
+            var canReadZones = decoders.Length > 0 && zoneProviders.Count(provider => provider.CanRead(device)) == 1;
+            return new LaneDeviceCapability(device.Id, device.DeviceIdentifier, decoders, canReadZones,
+                GetDeviceNames(device, "LaneMonitoringZones"));
+        }).ToArray();
+    }
+
+    public record LaneDeviceCapability(int Id, string DeviceIdentifier, string[] LaneDecoders, bool CanReadZones,
+        string[] MonitoringZoneNames);
+
+    private string[] GetConfiguredDecoders(Device device)
+    {
+        var configured = (device.DeviceConfiguration?.Decoders ?? Array.Empty<string>())
+            .Select(name => name?.Trim() ?? string.Empty)
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Where(name => services.GetKeyedService<ITurningMovementCountDecoder>(name) != null)
+            .ToArray();
+        if (configured.Length > 0)
+            return configured;
+
+        return GetDeviceNames(device, "TmcDecoder");
+    }
+
+    private static string[] GetDeviceNames(Device device, string property)
+        => device.DeviceProperties != null && device.DeviceProperties.TryGetValue(property, out var value)
+            ? value?.ToString()?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Distinct(StringComparer.Ordinal).ToArray() ?? Array.Empty<string>()
+            : Array.Empty<string>();
 }

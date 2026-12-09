@@ -13,6 +13,7 @@ using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Infrastructure.Configuration;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogDecoders;
+using Utah.Udot.Atspm.Infrastructure.Services.TurningMovementCounts.Decoders.EconoliteVision;
 using Utah.Udot.Atspm.Services;
 using Utah.Udot.ATSPM.Infrastructure.Services.EventLogDecoders;
 using Xunit;
@@ -191,7 +192,7 @@ public class CameraImportTimestampTests
         var options = new Mock<IOptionsSnapshot<EventLogImporterConfiguration>>();
         options.Setup(o => o.Get(It.IsAny<string>())).Returns(new EventLogImporterConfiguration {
             EarliestAcceptableDate = new DateTime(2026, 1, 1) });
-        device.DeviceConfiguration.Decoders = new[] { decoder.GetType().Name };
+        device.DeviceConfiguration.Decoders = new[] { decoder.GetType().Name, nameof(VisionCameraAPI), nameof(VisionBinStatisticsStored) };
         var file = Path.GetTempFileName();
         try
         {

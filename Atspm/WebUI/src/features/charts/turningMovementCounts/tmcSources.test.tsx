@@ -23,11 +23,15 @@ const camera = (id: number, identifier = String(id)) => ({
   deviceStatus: 'Active',
   ipaddress: '10.10.10.26',
   deviceIdentifier: identifier,
-  deviceConfiguration: { port: 8080 },
+  deviceConfiguration: { port: 8080, decoders: [] as string[] },
   TmcDecoder: 'VisionCameraAPI',
 })
 const request = reportsRequest as jest.Mock
 const devices = getDeviceActiveDevicesByLocationFromLocationId as jest.Mock
+const catalog = [
+  { name: 'VisionCameraAPI', supportsLaneReconciliation: true },
+  { name: 'VisionBinStatisticsStored', supportsLaneReconciliation: false },
+]
 function show(location: any, onChange = jest.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
@@ -41,7 +45,7 @@ function show(location: any, onChange = jest.fn()) {
 }
 beforeEach(() => {
   jest.clearAllMocks()
-  request.mockResolvedValue(true)
+  request.mockImplementation(async ({ url }) => url.endsWith('/decoders') ? catalog : true)
 })
 test('one physical camera has one choice even with two logging streams; multiple cameras are grouped', () => {
   const groups = groupTmcSources([
@@ -66,7 +70,10 @@ test('page data defaults to ATSPM and selecting cameras sends all device IDs', a
 test('saved statistics are separate from live data and select all stored cameras only', async () => {
   const saved = (id: number, identifier: string) => ({
     ...camera(id, identifier),
-    deviceProperties: { TmcDecoder: 'VisionBinStatisticsStored' },
+    deviceConfiguration: {
+      port: 8080,
+      decoders: ['JsonToVisionCameraStatisticEventDecoder', 'VisionBinStatisticsStored'],
+    },
   })
   const change = jest.fn()
   show({ id: 1, devices: [camera(1), saved(2, '1-bins'), camera(3), saved(4, '3-bins')] }, change)

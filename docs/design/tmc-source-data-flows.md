@@ -22,22 +22,26 @@ The selected ATSPM location remains the grouping mechanism for cameras. Camera/d
 
 **Timezone handling:** Both statistics decoders interpret selected dates in the location's timezone, convert the query range to UTC, and convert returned UTC timestamps back to local report time. Legacy stored timestamps without a kind are treated as local. The Vision Indiana decoder converts timezone-aware detections using the device location's coordinates and leaves unspecified timestamps unchanged. Valid coordinates are required for conversion; no logger-timezone fallback is used. The statistics availability offset delays collection and is not a timezone adjustment.
 
-The `TmcDecoder` device property accepts a single class name or a comma-separated list, for example `VisionCameraAPI,VisionBinStatisticsStored`. Spaces, empty entries, and duplicate names are ignored. The source radio buttons group the selected location's active devices by each configured decoder. Each choice sends `source=devices`, `deviceIds`, and the selected `decoder`; the API verifies that decoder is configured on every selected device. Older requests without `decoder` still work when there is exactly one common decoder. Multiple choices use the same device ID without mixing their counts. Logging paths and logging decoders remain separate configuration; this does not combine the detections and statistics download endpoints. Labels add spaces to that name and show the distinct camera count. The WebUI shows the report's source label (beside the table heading, on each chart's info line and as the CSV `Source` column) only while device sources are enabled. There is no Live/Stored mode setting. Indiana is registered as the default `atspm` count source. All sources use the same report builder and peak calculations.
+The **Decoders** list on each device configuration can contain both logging and TMC decoder class names. The Report API uses the registered TMC decoders from this list. If it finds none, it can still read the legacy comma-separated `TmcDecoder` device property. The TMC report groups the location's active devices by decoder. It sends `source=devices`, `deviceIds`, and `decoder`, and the API checks that every requested device offers the selected decoder. Older requests can omit `decoder` when the devices have exactly one decoder in common. The label shows the decoder name and distinct camera count. Indiana (`atspm`) remains the default count source, and all sources share the report builder and peak calculations.
 
 ## Enablement and configuration
 
 Device TMC reports require Report API `Features:TmcDeviceSources=true` (environment: `Features__TmcDeviceSources=true`). Missing configuration defaults to false. The WebUI checks the Report API flag before offering device choices. Indiana Events remains the default source without a device decoder setting. Camera-only TMC availability and discovery use existing Config API device data; no TMC flag on Config API is required.
 
-For a camera offering both report sources, set the existing device property:
+For cameras offering both report sources, select both TMC decoders in **Device Configurations → Decoders**. Keep the logging decoders that correspond to the configured download queries. For example, a configuration that imports Indiana events and bin statistics could contain this list.
 
 ```json
 {
-  "TmcDecoder": "VisionCameraAPI,VisionBinStatisticsStored",
-  "TmcLayer": "StopBar"
+  "decoders": [
+    "VisionCameraJsonToIndianaEventDecoder",
+    "JsonToVisionCameraStatisticEventDecoder",
+    "VisionCameraAPI",
+    "VisionBinStatisticsStored"
+  ]
 }
 ```
 
-The stored source additionally requires logging and the statistics logging decoder described below. Report decoders do not schedule downloads. Device identity, logging endpoints, polling interval, and availability offset still use normal device configuration. Do not use the superseded `TmcSourceMode`, `TmcApproach`, or manual `TmcZoneMap` settings to select a report source or direction.
+The stored source requires scheduled logging with the statistics decoder described below. `TmcLayer` remains a per-device property.
 
 [Approach and lane reconciliation](reconcile-lanes.md) documents the separate lane feature flags, zone-evidence request, and shared editors. Lane evidence is a diagnostic path through the report API; it bypasses chart-specific layer and direction filtering and does not save downloaded events.
 
@@ -59,7 +63,7 @@ flowchart LR
 
 `ITurningMovementCountSource` reads normalized counts and returns its label, warnings, optional plans and optional bin origin. The report service resolves one source and calls the shared builder. Source-specific parsing and deduplication stay outside the builder. Indiana supplies the selected start as its bin origin to preserve existing event bin boundaries; camera output starts at the next aligned boundary.
 
-For a new device family, implement `ITurningMovementCountDecoder` in an assembly available to the existing service-discovery mechanism. `AddTmcCountSources()` uses the same `RegisterServicesByInterface` helper as logging decoders, then registers a named source adapter for each discovered implementation. No decoder-list entry is needed; register any additional constructor dependencies through normal dependency injection. The generic device adapter handles selection, identity deduplication and aggregation; the decoder owns device validation, payload interpretation and any source-specific merge rules. Set the existing device property `TmcDecoder` to that class name; the current UI discovers it through the existing Config API.
+For a new device family, implement `ITurningMovementCountDecoder` in an assembly available to service discovery. `AddTmcCountSources()` discovers implementations and registers a named source adapter for each one. Register any additional constructor dependencies through dependency injection. The device adapter handles selection, identity deduplication and aggregation. The decoder handles device validation, payload interpretation and source-specific merge rules. The WebUI reads the available TMC names and lane evidence capabilities from the Report API's `/api/v1/TurningMovementCounts/decoders` endpoint.
 
 For a non-device source, implement `ITurningMovementCountSource` and register `AddTmcCountSource<YourSource>("source-key")`. API requests can select that registered key without modifying the report service or peak calculations. A new non-device radio choice still needs UI exposure; non-device registrations are not automatically discovered by the current device-based UI. Sources must return counts in local report time and provide stable lane/contributor identities where needed. Registration does not automatically supply collection, timezone conversion or completeness guarantees.
 

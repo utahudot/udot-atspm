@@ -1,4 +1,3 @@
-import { useFlags } from '@/feature-flags/FeatureFlagContext'
 import SyncIcon from '@mui/icons-material/Sync'
 import { LoadingButton } from '@mui/lab'
 import {
@@ -13,18 +12,22 @@ import {
 } from '@mui/material'
 import { ReactNode, useState } from 'react'
 import { LaneDialog } from './LaneDialog'
+import { LaneDeviceCapability } from './laneDecoders'
 
 export default function ReconcileConfigurationButton({
   onReconcileApproaches,
   approachesBusy,
   approachReport,
+  devices,
+  capabilitiesLoading = false,
 }: {
   onReconcileApproaches: () => Promise<void>
   approachesBusy: boolean
   approachReport: ReactNode
+  devices: LaneDeviceCapability[]
+  capabilitiesLoading?: boolean
 }) {
-  const flags = useFlags()
-  const lanesEnabled = flags.laneReconciliation === true
+  const lanesEnabled = devices.some((device) => device.laneDecoders.length > 0)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('approaches')
   const [lanesVisited, setLanesVisited] = useState(false)
@@ -37,7 +40,7 @@ export default function ReconcileConfigurationButton({
     <>
       <LoadingButton
         startIcon={<SyncIcon />}
-        loading={approachesBusy}
+        loading={approachesBusy || capabilitiesLoading}
         loadingPosition="start"
         variant="outlined"
         onClick={() => {
@@ -51,7 +54,6 @@ export default function ReconcileConfigurationButton({
       >
         Reconcile Approaches
       </LoadingButton>
-      {/* Disabled installations retain the original workflow and make no lane requests. */}
       {open && lanesEnabled && (
         <Dialog
           open
@@ -111,7 +113,7 @@ export default function ReconcileConfigurationButton({
               id="reconcile-lanes-panel"
               aria-labelledby="reconcile-lanes-tab"
             >
-              <LaneDialog onClose={close} onBusyChange={setLanesBusy} />
+              <LaneDialog devices={devices} onClose={close} onBusyChange={setLanesBusy} />
             </Box>
           )}
         </Dialog>

@@ -85,7 +85,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             }
 
             // A null pedestrian assignment inherits the regular protected phase in
-            // one-to-one mode. Use the same effective value for retention and warnings.
+            // one-to-one mode. Pedestrian evidence can still retain the approach.
             int? PedestrianPhase(Approach approach)
             {
                 if (approach.PedestrianPhaseNumber.HasValue)
@@ -123,14 +123,10 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             var missingAssignments = new List<MissingPhaseAssignmentDto>();
             foreach (var approach in sourceLocation.Approaches)
             {
-                // One-to-one pedestrian settings must be checked against regular vehicle
-                // phases, never inferred from an overlap with the same numeric identifier.
-                if (sourceLocation.PedsAre1to1 && approach.ProtectedPhaseNumber > 0 && !approach.IsProtectedPhaseOverlap &&
-                    ((approach.PedestrianPhaseNumber ?? approach.ProtectedPhaseNumber) != approach.ProtectedPhaseNumber || approach.IsPedestrianPhaseOverlap))
-                    warnings.Add($"Approach {approach.Id} ({approach.Description}): pedestrian configuration does not match the one-to-one setting. Verify pedestrian phase {approach.ProtectedPhaseNumber} and its detector mapping.");
                 CheckAssignment(approach.Id, "protected", approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap, missingAssignments);
                 CheckAssignment(approach.Id, "permissive", approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap, missingAssignments);
-                CheckAssignment(approach.Id, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, missingAssignments, pedestrian: true);
+                if (!sourceLocation.PedsAre1to1)
+                    CheckAssignment(approach.Id, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, missingAssignments, pedestrian: true);
             }
 
             var newVersion = (Location)sourceLocation.Clone();
@@ -181,15 +177,19 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     a.IsPermissivePhaseOverlap ? a.PermissivePhaseNumber : null
                 }).Where(p => p.HasValue).Select(p => (short)p.Value).ToHashSet();
             var unattachedOverlapPhases = overlapPhasesInUse.Except(usedOverlapPhases).OrderBy(p => p).ToList();
-            var usedPedestrianPhases = newVersion.Approaches.Where(a => !a.IsPedestrianPhaseOverlap)
-                .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
-            var unattachedPedestrianPhases = pedestrianPhasesInUse.Except(usedPedestrianPhases).OrderBy(p => p).ToList();
-            foreach (var phase in unattachedPedestrianPhases)
-                warnings.Add($"Pedestrian phase {phase} was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase.");
-            var usedPedestrianOverlaps = newVersion.Approaches.Where(a => a.IsPedestrianPhaseOverlap)
-                .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
-            foreach (var overlap in pedestrianOverlapsInUse.Except(usedPedestrianOverlaps).OrderBy(p => p))
-                warnings.Add($"Pedestrian overlap {overlap} was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase.");
+            var unattachedPedestrianPhases = new List<short>();
+            if (!sourceLocation.PedsAre1to1)
+            {
+                var usedPedestrianPhases = newVersion.Approaches.Where(a => !a.IsPedestrianPhaseOverlap)
+                    .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
+                unattachedPedestrianPhases = pedestrianPhasesInUse.Except(usedPedestrianPhases).OrderBy(p => p).ToList();
+                foreach (var phase in unattachedPedestrianPhases)
+                    warnings.Add($"Pedestrian phase {phase} was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase.");
+                var usedPedestrianOverlaps = newVersion.Approaches.Where(a => a.IsPedestrianPhaseOverlap)
+                    .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
+                foreach (var overlap in pedestrianOverlapsInUse.Except(usedPedestrianOverlaps).OrderBy(p => p))
+                    warnings.Add($"Pedestrian overlap {overlap} was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase.");
+            }
 
             return new TemplateLocationModifiedDto
             {

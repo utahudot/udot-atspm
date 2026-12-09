@@ -113,13 +113,23 @@ public class SignalTemplateServiceTests
         Assert.IsFalse(result.MissingPhaseAssignments.Any(a => a.Role == "pedestrian"));
         Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "protected"));
     }
-    [TestMethod]
-    public void OneToOnePedestrianMismatchIsFlaggedWithoutChangingConfiguration()
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void OneToOneModeControlsPedestrianFindingsAndRetainsVehicleFindings(bool oneToOne)
     {
-        var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, PedestrianPhaseNumber = 4 });
-        site.PedsAre1to1 = true;
-        var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(1, 2), E(21, 4) });
-        Assert.IsTrue(result.ReconciliationWarnings.Any(w => w.Contains("one-to-one")));
+        var site = Site(
+            new Approach { Id = 1, ProtectedPhaseNumber = 2, PermissivePhaseNumber = 3, PedestrianPhaseNumber = 4 },
+            new Approach { Id = 2, ProtectedPhaseNumber = 6, PedestrianPhaseNumber = 5, IsPedestrianPhaseOverlap = true });
+        site.PedsAre1to1 = oneToOne;
+        var result = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 2), E(1, 6), E(21, 7), E(67, 8) });
+
+        Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "permissive" && a.PhaseNumber == 3));
+        Assert.AreEqual(oneToOne ? 0 : 2, result.MissingPhaseAssignments.Count(a => a.Role == "pedestrian"));
+        Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian phase 7")));
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian overlap 8")));
         Assert.AreEqual(4, site.Approaches.First().PedestrianPhaseNumber);
     }
 
@@ -156,15 +166,15 @@ public class SignalTemplateServiceTests
     [DataRow(true, false)]
     [DataRow(false, false)]
     [DataRow(true, true)]
-    public void NullPedestrianAssignmentOnlyConsumesInheritedRegularPhase(bool oneToOne, bool protectedOverlap)
+    public void OneToOneRegularPhaseInheritanceStillRetainsAnApproach(bool oneToOne, bool protectedOverlap)
     {
         var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, IsProtectedPhaseOverlap = protectedOverlap });
         site.PedsAre1to1 = oneToOne;
         // Pedestrian-only evidence must also retain the approach when inherited.
         var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(21, 2) });
         var inherited = oneToOne && !protectedOverlap;
-        Assert.AreEqual(inherited ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
-        Assert.AreEqual(!inherited, result.ReconciliationWarnings.Any(w => w.Contains("without a configured pedestrian")));
+        Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.Contains("without a configured pedestrian")));
         Assert.AreEqual(inherited ? 0 : 1, result.RemovedApproachIds.Count);
     }
 }

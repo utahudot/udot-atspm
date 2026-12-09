@@ -1,6 +1,3 @@
-import { getDeviceActiveDevicesByLocationFromLocationId } from '@/api/config/device/device'
-import { useFlags } from '@/feature-flags/FeatureFlagContext'
-import { useGetDeviceConfigurations } from '@/features/devices/api'
 import { configRequest, reportsRequest } from '@/lib/axios'
 import '@testing-library/jest-dom'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -11,17 +8,19 @@ import {
   useLocationStore,
 } from '../editLocation/locationStore'
 import ReconcileConfigurationButton from './ReconcileConfigurationButton'
+import type { LaneDeviceCapability } from './laneDecoders'
 
-jest.mock('@/feature-flags/FeatureFlagContext', () => ({ useFlags: jest.fn() }))
-jest.mock('@/features/devices/api', () => ({
-  useGetDeviceConfigurations: jest.fn(),
-}))
-jest.mock('@/api/config/device/device', () => ({
-  getDeviceActiveDevicesByLocationFromLocationId: jest.fn(),
-}))
 jest.mock('@/lib/axios', () => ({
   configRequest: jest.fn(),
   reportsRequest: jest.fn(),
+}))
+jest.mock('@/features/locations/api', () => ({
+  useLatestVersionOfAllLocations: () => ({
+    data: { value: [
+      { id: 1, locationIdentifier: 'Site', primaryName: 'Current location' },
+      { id: 2, locationIdentifier: 'Standard', primaryName: 'Standard Intersection', secondaryName: 'Template' },
+    ] },
+  }),
 }))
 
 beforeAll(() => {
@@ -33,13 +32,10 @@ async function openReview(
   aliases = false,
   unnamed = false,
   leftCount = 20,
-  rightCount = 0
+  rightCount = 0,
+  additionalDevices: LaneDeviceCapability[] = []
 ) {
   jest.clearAllMocks()
-  ;(useFlags as jest.Mock).mockReturnValue({ laneReconciliation: true })
-  ;(useGetDeviceConfigurations as jest.Mock).mockReturnValue({
-    data: { value: [] },
-  })
   const approaches = [
     {
       id: 10,
@@ -62,30 +58,25 @@ async function openReview(
     approaches,
     savedApproaches: structuredClone(approaches),
   })
-  ;(
-    getDeviceActiveDevicesByLocationFromLocationId as jest.Mock
-  ).mockResolvedValue([
+  const devices = [
     {
       id: 7,
-      deviceStatus: 'Active',
       deviceIdentifier: '123',
-      ipaddress: '127.0.0.1',
-      deviceConfiguration: { port: 8080 },
-      deviceProperties: { TmcDecoder: 'VisionCameraAPI' },
+      laneDecoders: ['VisionCameraAPI'],
+      canReadZones: true,
     },
     ...(aliases
       ? [
           {
             id: 8,
-            deviceStatus: 'Active',
             deviceIdentifier: '1',
-            ipaddress: '127.0.0.1',
-            deviceConfiguration: { port: 8080 },
-            deviceProperties: { TmcDecoder: 'VisionCameraAPI' },
+            laneDecoders: ['VisionCameraAPI'],
+            canReadZones: true,
           },
         ]
       : []),
-  ])
+    ...additionalDevices,
+  ]
   ;(configRequest as jest.Mock).mockResolvedValue(['Lane Alpha', 'Unused'])
   ;(reportsRequest as jest.Mock).mockResolvedValue({
     warnings,
@@ -118,6 +109,7 @@ async function openReview(
   render(
     <QueryClientProvider client={client}>
       <ReconcileConfigurationButton
+        devices={devices}
         onReconcileApproaches={() => Promise.resolve()}
         approachesBusy={false}
         approachReport={<div>Mock approach results</div>}
@@ -130,17 +122,12 @@ async function openReview(
     })
   )
   expect(screen.getByText('Mock approach results')).toBeVisible()
-  expect(getDeviceActiveDevicesByLocationFromLocationId).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('tab', { name: 'Lanes' }))
-  await waitFor(() =>
-    expect(getDeviceActiveDevicesByLocationFromLocationId).toHaveBeenCalled()
-  )
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Compare lanes' })).toBeEnabled()
   )
-  expect(
-    screen.queryByLabelText('Reference template location')
-  ).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Reference template location')).toHaveValue('')
+  expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
   expect(screen.getByLabelText('Decoder')).toHaveTextContent(
     'Vision Camera API'
   )
@@ -149,6 +136,40 @@ async function openReview(
   await screen.findByRole('table', { name: 'Observed zone counts' })
   return client
 }
+
+it.each([
+  { zone: 'Lane Alpha', movement: 5, sameLane: true, recommended: true, context: /supports these movements on the same lane/i },
+  { zone: 'Lane Alpha', movement: 3, sameLane: true, recommended: false, context: /Standard Intersection shows.*channel 301.*Left/i },
+  { zone: 'Lane Alpha', movement: 5, sameLane: false, recommended: false, context: /Standard Intersection shows.*lane 2.*Through\/Left/i },
+  { zone: 'Standard 301', movement: 5, sameLane: true, recommended: false, context: /uses Standard 301 at the same channel/i },
+])('uses template evidence only when it agrees with the same zone, lane and movements ($zone, $movement, $sameLane)', async ({ zone, movement, sameLane, recommended, context }) => {
+  const client = await openReview()
+  expect(screen.getByText('Recommended lane changes (0)')).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Review movements' })).toBeVisible()
+  ;(configRequest as jest.Mock).mockResolvedValueOnce({ id: 2, approaches: [
+    { description: 'Northbound Through', directionTypeId: 1, protectedPhaseNumber: 1, detectors: [
+      { detectorChannel: 301, dectectorIdentifier: zone, movementType: movement, laneType: 1, laneNumber: sameLane ? 1 : 2 },
+      { detectorChannel: 319, dectectorIdentifier: 'Unused', movementType: 3, laneType: 1, laneNumber: 2 },
+      { detectorChannel: 38, dectectorIdentifier: 'Lane Alpha', movementType: 3, laneType: 1, laneNumber: 1 },
+    ] },
+  ] })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Reference template location' }), {
+    target: { value: 'Standard' },
+  })
+  fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
+  expect(await screen.findByText(context)).toBeVisible()
+  expect(screen.getByText(`Recommended lane changes (${recommended ? 1 : 0})`)).toBeVisible()
+  expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
+  expect(screen.getByText(/channel 319.*lane 2.*Left/i)).toBeVisible()
+  expect(configRequest).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/Location/2', method: 'GET',
+    params: { expand: 'approaches($expand=Detectors)' },
+  }))
+  expect(reportsRequest).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: /Add Channel .*Lane Alpha Through/ })).toBeVisible()
+  expect(useLocationStore.getState().approaches[0].detectors).toHaveLength(1)
+  client.clear()
+})
 
 it('shows the Config API provider limitation instead of a generic zone failure', async () => {
   await openReview()
@@ -177,6 +198,7 @@ it('reads independent zones and report evidence, separates warnings, and stages 
     })
   )
   expect(screen.getByText(/Unused zone Unused/)).toBeInTheDocument()
+  expect(screen.getByText(/reported 80 Through counts.*minimum of 25/)).toBeVisible()
   fireEvent.click(
     screen.getByRole('button', {
       name: /Add Channel .* zone Lane Alpha Through/,
@@ -375,14 +397,17 @@ it('runs the real lane panel inside combined reconciliation and stages mock addi
   client.clear()
 })
 
-it.each([undefined, false, 'true'])(
-  'keeps approaches available and lanes unmounted when flag is %s',
-  (flag) => {
+it.each([
+  { devices: [] },
+  { devices: [{ id: 8, laneDecoders: [], canReadZones: false }] },
+])(
+  'keeps approaches available when there is no compatible lane decoder',
+  ({ devices }) => {
     jest.clearAllMocks()
-    ;(useFlags as jest.Mock).mockReturnValue({ laneReconciliation: flag })
     const reconcile = jest.fn().mockResolvedValue(undefined)
     render(
       <ReconcileConfigurationButton
+        devices={devices}
         onReconcileApproaches={reconcile}
         approachesBusy={false}
         approachReport={null}
@@ -394,9 +419,6 @@ it.each([undefined, false, 'true'])(
     expect(reconcile).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('tab', { name: 'Lanes' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(
-      getDeviceActiveDevicesByLocationFromLocationId
-    ).not.toHaveBeenCalled()
     expect(reportsRequest).not.toHaveBeenCalled()
   }
 )
@@ -462,10 +484,10 @@ it('blocks Escape, backdrop and Close while lane comparison is pending', async (
   client.clear()
 })
 
-it.each(['VisionBinStatisticsStored', undefined, ''])(
-  'does not repair a detector outside the selected source (TmcDecoder: %s)',
-  async (otherDecoder) => {
-    const client = await openReview()
+it('does not repair a detector outside the selected source', async () => {
+    const client = await openReview([], false, false, 20, 0, [
+      { id: 8, deviceIdentifier: '456', laneDecoders: [], canReadZones: false },
+    ])
     act(() => {
       const original = useLocationStore.getState().approaches[0]
       useLocationStore.setState({
@@ -485,29 +507,7 @@ it.each(['VisionBinStatisticsStored', undefined, ''])(
           },
         ],
       })
-      client.setQueryData(
-        ['lane-review-devices', 1],
-        [
-          {
-            id: 7,
-            deviceStatus: 'Active',
-            deviceIdentifier: '123',
-            deviceProperties: { TmcDecoder: 'VisionCameraAPI' },
-          },
-          {
-            id: 8,
-            deviceStatus: 'Active',
-            deviceIdentifier: '456',
-            deviceProperties:
-              otherDecoder === undefined ? {} : { TmcDecoder: otherDecoder },
-          },
-        ]
-      )
     })
-    if (otherDecoder) {
-      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Decoder' }))
-      fireEvent.click(screen.getByRole('option', { name: /Vision Camera API/ }))
-    }
     ;(reportsRequest as jest.Mock).mockResolvedValue({
       warnings: [],
       sourceDeviceIds: [7],
@@ -528,5 +528,4 @@ it.each(['VisionBinStatisticsStored', undefined, ''])(
       screen.queryByRole('button', { name: /Change Channel 302/ })
     ).not.toBeInTheDocument()
     client.clear()
-  }
-)
+})

@@ -15,6 +15,7 @@ export type ZoneEvidence = {
 export type ZoneInventory = {
   deviceId: number
   names: string[]
+  monitoringNames?: string[]
   error?: string
 }
 export type Recommendation = {
@@ -22,6 +23,7 @@ export type Recommendation = {
   detectorId: number
   description: string
   movements?: string[]
+  movementEvidence?: { counts: Record<string, number>; minimum: number }
   remove?: boolean
   zoneChange?: { from: string; to: string }
   independentAddition?: boolean
@@ -33,6 +35,7 @@ export type LaneReview = {
   warnings: string[]
   manualActions: { warning: string; zone: string; detectorIds: number[]; add?: boolean; remove?: boolean }[]
   unusedZones: { name: string; deviceIds: number[]; warning: string }[]
+  monitoringZones: { name: string; deviceId: number }[]
 }
 const movements: Record<string, string[]> = {
   T: ['T'],
@@ -42,10 +45,11 @@ const movements: Record<string, string[]> = {
   TR: ['T', 'R'],
   LTR: ['L', 'T', 'R'],
 }
-const movementName = (value: unknown) =>
+export const movementName = (value: unknown) =>
   typeof value === 'number'
     ? ['NA', 'T', 'R', 'L', 'TR', 'TL', 'NW', 'LTR'][value]
     : String(value)
+export const configuredMovements = (value: unknown) => movements[movementName(value)] ?? []
 export const movementLabels: Record<string, string> = {
   T: 'Through',
   L: 'Left',
@@ -76,7 +80,16 @@ export function reconcileLanes(
   const warnings: string[] = []
   const unusedZones: LaneReview['unusedZones'] = []
   const manualActions: LaneReview['manualActions'] = []
-  const configured = flatten(approaches).filter(({ d }) => eligible(d))
+  const monitoringZones = inventory.flatMap(({ deviceId, names, monitoringNames }) =>
+    (monitoringNames ?? [])
+      .filter((name) => names.includes(name) || evidence.some((row) => row.deviceId === deviceId && row.zoneName === name))
+      .map((name) => ({ name, deviceId }))
+  )
+  // Detector identifiers are shared across cameras. Keep a known monitoring name out of editable findings.
+  const monitoringNames = new Set(monitoringZones.map(({ name }) => name))
+  const configured = flatten(approaches).filter(({ d }) =>
+    eligible(d) && !monitoringNames.has(d.dectectorIdentifier ?? '')
+  )
   // Build indexes once rather than rescanning every detector and bin row per lane.
   const groups = new Map<string, typeof configured>()
   for (const entry of configured) {
@@ -123,7 +136,8 @@ export function reconcileLanes(
       )
     else
       for (const name of new Set(camera.names))
-        owners.set(name, [...(owners.get(name) ?? []), camera.deviceId])
+        if (!monitoringNames.has(name))
+          owners.set(name, [...(owners.get(name) ?? []), camera.deviceId])
   }
   const completeInventory =
     inventory.length > 0 && inventory.every((i) => !i.error)
@@ -254,15 +268,25 @@ export function reconcileLanes(
         declared.length === 1
           ? enough.map((movement) => [declared[0], movement])
           : [next]
-      proposals.forEach((proposal, index) =>
+      proposals.forEach((proposal, index) => {
+        const newMovements = proposal.filter((movement) => enough.includes(movement))
+        const observed = newMovements.map((movement) => `${counts[movement]} ${movementLabels[movement]}`)
+        const reasons = []
+        if (declared.length > 1) {
+          reasons.push(`Channel ${d.detectorChannel} combines ${declared.map((movement) => movementLabels[movement]).join(' and ')}. This suggestion gives each movement its own entry on the same lane.`)
+        }
+        if (observed.length) {
+          reasons.push(`The camera reported ${observed.join(', ')} counts for movements unassigned to this zone. Each meets the minimum of ${minimum} for the selected period.`)
+        }
         recommendations.push({
           id: `movements-${d.id}${index ? `-${proposal[1]}` : ''}`,
           detectorId: d.id,
           independentAddition: declared.length === 1,
           movements: proposal,
-          description: `${label}: use separate ${proposal.join(' + ')} entries sharing this zone and physical lane (T ${counts.T}, L ${counts.L}, R ${counts.R}). Verify camera classification and allowed turns before applying.`,
+          movementEvidence: { counts, minimum },
+          description: reasons.join(' '),
         })
-      )
+      })
     } else if (enough.length) {
       warnings.push(
         `${label}: unassigned ${enough.join('/')} observed; configured lane number needs verification before recommending a split.`
@@ -343,12 +367,13 @@ export function reconcileLanes(
   for (const row of evidence)
     if (
       row.zoneName?.trim() &&
+      !monitoringNames.has(row.zoneName) &&
       !owners.get(row.zoneName)?.includes(row.deviceId)
     )
       warnings.push(
         `Bin zone ${row.zoneName} on device ${row.deviceId} is absent from the current inventory; configuration may have changed.`
       )
-  return { recommendations, warnings: [...new Set(warnings)], unusedZones, manualActions }
+  return { recommendations, warnings: [...new Set(warnings)], unusedZones, manualActions, monitoringZones }
 }
 
 /** Stages changes only. Existing IDs/settings remain intact; new entries require explicit unique channels. */

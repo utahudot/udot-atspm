@@ -14,6 +14,7 @@ public static class TmcServiceExtensions
     private static IServiceCollection AddTmcDecoder(this IServiceCollection services, Type decoderType)
     {
         services.TryAddScoped(decoderType);
+        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ITurningMovementCountDecoder), decoderType));
         services.AddKeyedScoped<ITurningMovementCountDecoder>(decoderType.Name,
             (provider, _) => (ITurningMovementCountDecoder)provider.GetRequiredService(decoderType));
         services.AddKeyedScoped(typeof(ITurningMovementCountSource), decoderType.Name,
@@ -32,7 +33,7 @@ public static class TmcServiceExtensions
         services.AddHttpClient("TmcCamera").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
         services.TryAddSingleton<TmcCameraConcurrency>();
         services.AddScoped<TmcResultBuilder>();
-        // Use the same implementation discovery as AddEventLogDecoders. Device properties
+        // Use the same implementation discovery as AddEventLogDecoders. Device configurations
         // choose the decoder at runtime; a new implementation does not need a startup list entry.
         services.RegisterServicesByInterface<ITurningMovementCountDecoder>();
         var decoderTypes = services.Where(d => d.ServiceType == typeof(ITurningMovementCountDecoder) && !d.IsKeyedService)

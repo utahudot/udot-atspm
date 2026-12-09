@@ -1,8 +1,4 @@
-import { getDeviceActiveDevicesByLocationFromLocationId } from '@/api/config/device/device'
-import {
-  groupTmcSources,
-  normalizeTmcDevices,
-} from '@/features/charts/turningMovementCounts/useTmcSources'
+import { formatDecoderLabel } from '@/features/charts/turningMovementCounts/useTmcSources'
 import { reportsRequest } from '@/lib/axios'
 import {
   Alert,
@@ -17,13 +13,15 @@ import {
 } from '@mui/material'
 import { format, startOfDay, subDays } from 'date-fns'
 import { useMemo, useState } from 'react'
-import { useQuery } from 'react-query'
 import DiscrepancyButton from '../ApproachesReconcilationReport/DiscrepancyButton'
 import { useLocationStore } from '../editLocation/locationStore'
 import { DetectorReviewEditor } from './DetectorReviewEditor'
-import { readDeviceZones } from './laneDecoders'
+import LaneTemplateComparison, { useLaneTemplateReference } from './LaneTemplateComparison'
+import { laneTemplateFindings } from './laneTemplateFindings'
+import { LaneDeviceCapability, readDeviceZones } from './laneDecoders'
 import {
   applyLaneRecommendations,
+  configuredMovements,
   laneChangesConflict,
   LaneReview,
   movementLabels,
@@ -37,9 +35,11 @@ import {
 } from './reconcileLanes'
 
 export function LaneDialog({
+  devices,
   onClose,
   onBusyChange,
 }: {
+  devices: LaneDeviceCapability[]
   onClose: () => void
   onBusyChange?: (busy: boolean) => void
 }) {
@@ -61,21 +61,18 @@ export function LaneDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [applied, setApplied] = useState(false)
-  const devicesQuery = useQuery(['lane-review-devices', location.id], () =>
-    getDeviceActiveDevicesByLocationFromLocationId(location.id)
-  )
-  const devices = useMemo(
-    () => normalizeTmcDevices(devicesQuery.data),
-    [devicesQuery.data]
-  )
-  const sources = groupTmcSources(devices).filter(
-    (s) => s.decoder
-  )
-  // Use the same configured decoder groups as TMC. A single supported source needs no choice.
+  const templatePicker = useLaneTemplateReference(location.id)
+  const templateReview = useMemo(() => laneTemplateFindings(
+    approaches, templatePicker.reference.data, review?.recommendations ?? [], templatePicker.template?.primaryName
+  ), [approaches, review, templatePicker.reference.data, templatePicker.template?.primaryName])
+  const standalone = review?.recommendations.filter((r) => !r.warning) ?? []
+  const recommended = standalone.filter((r) => templateReview.findings.get(r.id)?.supported)
+  const needsReview = standalone.filter((r) => !templateReview.findings.get(r.id)?.supported)
+  const sources = [...new Set(devices.flatMap((device) => device.laneDecoders))]
   const decoder =
     sources.length === 1
-      ? sources[0].decoder!
-      : sources.some((s) => s.decoder === selectedDecoder)
+      ? sources[0]
+      : sources.includes(selectedDecoder)
         ? selectedDecoder
         : ''
   const inputs = useMemo(
@@ -113,12 +110,9 @@ export function LaneDialog({
         throw new Error(
           'Choose a decoder, valid date range and positive minimum count.'
         )
-      const source = sources.find((s) => s.decoder === decoder)
-      if (!source)
-        throw new Error('No configured device supports this decoder.')
       const chosen = devices
-        .filter((d) => source.deviceIds.includes(d.id!))
-        .sort((a, b) => a.id! - b.id!)
+        .filter((device) => device.laneDecoders.includes(decoder))
+        .sort((a, b) => a.id - b.id)
       const result = await reportsRequest<{
         zoneEvidence: ZoneEvidence[]
         sourceDeviceIds: number[]
@@ -150,14 +144,17 @@ export function LaneDialog({
       // including cameras with no returned bins; evidence alone is not an inventory.
       const inventory: ZoneInventory[] = await Promise.all(
         chosen
-          .filter((d) => result.sourceDeviceIds.includes(d.id!))
+          .filter((d) => result.sourceDeviceIds.includes(d.id))
           .map(async (d) => {
+            const source = { deviceId: d.id, monitoringNames: d.monitoringZoneNames }
+            if (!d.canReadZones)
+              return { ...source, names: [], error: 'No compatible zone provider is configured for this device.' }
             try {
-              return { deviceId: d.id!, names: await readDeviceZones(d.id!) }
+              return { ...source, names: await readDeviceZones(d.id) }
             } catch (error) {
               const data = (error as { response?: { data?: string | { error?: { message?: string } } } }).response?.data
               const detail = typeof data === 'string' ? data : data?.error?.message
-              return { deviceId: d.id!, names: [], error: detail ? `Get Zones failed: ${detail}` : 'Get Zones failed; verify the device connection and compatible zone provider.' }
+              return { ...source, names: [], error: detail ? `Get Zones failed: ${detail}` : 'Get Zones failed; verify the device connection and compatible zone provider.' }
             }
           })
       )
@@ -169,11 +166,8 @@ export function LaneDialog({
         minimum,
         // Detectors have no device owner. An absent zone in this source is not
         // evidence that a detector from another configured source is misassigned.
-        // Include devices without TmcDecoder: grouping sources omits them, but
-        // they may still own configured zones. Unknown ownership needs review.
-        devices.every(
-          (device) => device.id != null && source.deviceIds.includes(device.id)
-        )
+        // Devices without a compatible decoder may still own configured zones.
+        devices.every((device) => device.laneDecoders.includes(decoder))
       )
       // Partial responses are useful for diagnosis but cannot safely justify automatic edits.
       if (result.warnings?.length) {
@@ -235,11 +229,13 @@ export function LaneDialog({
     }
   }
   function renderRecommendation(r: Recommendation) {
-    const zone = approaches
-      .flatMap((a) => a.detectors)
-      .find((d) => d.id === r.detectorId)?.dectectorIdentifier
+    const approach = approaches.find((a) => a.detectors.some((d) => d.id === r.detectorId))
+    const detector = approach?.detectors.find((d) => d.id === r.detectorId)
+    const zone = detector?.dectectorIdentifier
     const preview = originalLaneChange(approaches, r)
     const enteredChannels = channels[r.id] ?? []
+    const addsChannels = !r.warning && !!r.movements
+    const finding = templateReview.findings.get(r.id)
     const label =
       !r.warning && r.movements
         ? r.movements
@@ -263,6 +259,26 @@ export function LaneDialog({
           gap: 1,
         }}
       >
+        {approach && !r.warning && (
+          <Box sx={{ gridColumn: '1 / -1' }}>
+            <Typography variant="subtitle2">
+              {[approach.description, detector && `Channel ${detector.detectorChannel}`, detector?.laneNumber && `Lane ${detector.laneNumber}`, zone].filter(Boolean).join(' · ')}
+            </Typography>
+            <Typography variant="body2">
+              Configured movement: {configuredMovements(detector?.movementType).map((movement) => movementLabels[movement]).join('/') || 'Unspecified'}
+            </Typography>
+          </Box>
+        )}
+        {addsChannels && (
+          <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
+            {r.description}
+          </Typography>
+        )}
+        {finding && (
+          <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
+            {finding.context}
+          </Typography>
+        )}
         <DiscrepancyButton
           item={{ id: r.id, label }}
           width="auto"
@@ -320,11 +336,10 @@ export function LaneDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">
-            Compare the existing location configuration with independent device
-            zones. Any template was already applied when the location was
-            created. Channels 1–64 are excluded. Counts use the same location
-            timezone as TMC reports. A count indicates an observed movement, not
-            whether that turn is legally allowed.
+            Compare the device’s turning-movement counts by zone with the
+            movements configured for each lane. The comparison uses the selected
+            date range in local time and reviews channels 65 and higher. Verify
+            the lane’s permitted movements before applying changes.
           </Alert>
           <TextField
             select
@@ -333,20 +348,15 @@ export function LaneDialog({
             onChange={(e) => setDecoder(e.target.value)}
             disabled={busy || sources.length === 1}
           >
-            {sources.map((s) => (
-              <MenuItem key={s.key} value={s.decoder}>
-                {s.name}
+            {sources.map((source) => (
+              <MenuItem key={source} value={source}>
+                {formatDecoderLabel(source)}
               </MenuItem>
             ))}
           </TextField>
-          {!devicesQuery.isLoading && sources.length === 0 && (
+          {sources.length === 0 && (
             <Alert severity="warning">
               No configured decoder with lane reconciliation support was found.
-            </Alert>
-          )}
-          {devicesQuery.isError && (
-            <Alert severity="error">
-              Configuration could not be loaded. Close and reopen to retry.
             </Alert>
           )}
           <Box sx={{ display: 'flex', gap: 2 }}>
@@ -385,6 +395,13 @@ export function LaneDialog({
           <Button variant="contained" disabled={busy || !decoder} onClick={run}>
             {busy ? 'Reading zones and statistics…' : 'Compare lanes'}
           </Button>
+          <LaneTemplateComparison
+            picker={templatePicker}
+            onChange={(value) => {
+              templatePicker.setTemplate(value)
+              setSelected([])
+            }}
+          />
           {review && (
             <>
               {stale && (
@@ -394,22 +411,15 @@ export function LaneDialog({
                 </Alert>
               )}
               <Typography variant="h6">
-                Recommended lane changes (
-                {review.recommendations.filter((r) => !r.warning).length})
+                Recommended lane changes ({recommended.length})
               </Typography>
               <Typography>
-                Choose additions or removals after verifying lane use. Nothing
-                is selected automatically. Removal affects the configured lane
-                entry, not the camera zone. Apply stages your choices; save the
-                approach to persist them.
+                Recommendations use a matching template assignment for the same
+                zone, lane, and movements. Added entries use available channels
+                starting at 65. You can edit the proposed number before staging
+                the change in the editor.
               </Typography>
-              {review.recommendations.every((r) => r.warning) && (
-                <Typography>
-                  No lane additions are recommended. Review warnings below for
-                  optional removals.
-                </Typography>
-              )}
-              {review.recommendations.some((r) => !r.warning) && (
+              {recommended.length > 0 && (
                 <Box>
                   <Typography
                     variant="body2"
@@ -418,20 +428,36 @@ export function LaneDialog({
                     Channel
                   </Typography>
                   <Stack spacing={1}>
-                    {review.recommendations
-                      .filter((r) => !r.warning)
-                      .map(renderRecommendation)}
+                    {recommended.map(renderRecommendation)}
+                  </Stack>
+                </Box>
+              )}
+              {needsReview.length > 0 && (
+                <Box component="section" aria-label="Review movements">
+                  <Typography variant="h6">Review movements ({needsReview.length})</Typography>
+                  <Typography>
+                    Use the camera evidence and the saved lane configuration to
+                    decide whether to stage a change. You can leave any finding as-is.
+                  </Typography>
+                  <Stack spacing={2} sx={{ mt: 1 }}>
+                    {needsReview.map(renderRecommendation)}
                   </Stack>
                 </Box>
               )}
               <Typography variant="h6">
                 Warnings — verify manually ({review.warnings.length})
               </Typography>
+              <Typography>
+                Review uncertain matches, low counts, and camera or configuration
+                issues before editing a detector. Optional removals affect the
+                saved detector entry only.
+              </Typography>
               {review.warnings.map((warning, i) => (
                 <Alert key={i} severity="warning">
                   {warning}
                   {review.manualActions.filter((action) => action.warning === warning).map((action, index) => (
                     <Box key={index}>
+                      {templateReview.describeZone(action.zone) && <Typography variant="body2">{templateReview.describeZone(action.zone)}</Typography>}
                       {action.detectorIds.map((id) => <DetectorReviewEditor key={id} zone={action.zone} detectorId={id} allowRemove={action.remove} disabled={busy || stale}
                         onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />)}
                       {action.add && <DetectorReviewEditor zone={action.zone} disabled={busy || stale}
@@ -439,15 +465,39 @@ export function LaneDialog({
                     </Box>
                   ))}
                   {review.unusedZones.filter((zone) => zone.warning === warning).map((zone) => (
-                    <DetectorReviewEditor key={zone.name} zone={zone.name} disabled={busy || stale}
-                      onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />
+                    <Box key={zone.name}>
+                      {templateReview.describeZone(zone.name) && <Typography variant="body2">{templateReview.describeZone(zone.name)}</Typography>}
+                      <DetectorReviewEditor zone={zone.name} disabled={busy || stale}
+                        onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />
+                    </Box>
                   ))}
                   {review.recommendations
                     .filter((r) => r.warning === warning)
                     .map(renderRecommendation)}
                 </Alert>
               ))}
+              {review.monitoringZones.length > 0 && (
+                <Box component="section" aria-label="Monitoring zones">
+                  <Typography variant="h6">Monitoring zones</Typography>
+                  <Typography>
+                    These zones are configured for monitoring. Their counts
+                    appear below for reference.
+                  </Typography>
+                  {review.monitoringZones.map(({ name, deviceId }) => {
+                    const counts = evidence.filter((row) => row.deviceId === deviceId && row.zoneName === name)
+                    return <Typography key={`${deviceId}-${name}`} variant="body2">
+                      {name} · Device {deviceId} · {counts.length
+                        ? `Through ${counts.reduce((sum, row) => sum + row.through, 0)}, Left ${counts.reduce((sum, row) => sum + row.left, 0)}, Right ${counts.reduce((sum, row) => sum + row.right, 0)}`
+                        : 'No bins returned'}
+                    </Typography>
+                  })}
+                </Box>
+              )}
               <Typography variant="h6">Observed zone counts</Typography>
+              <Typography>
+                These are the device’s movement totals by zone for the selected
+                date range. The comparison uses these counts as evidence.
+              </Typography>
               <Box
                 sx={{
                   overflowX: 'auto',

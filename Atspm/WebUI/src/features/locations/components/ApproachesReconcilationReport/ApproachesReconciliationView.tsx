@@ -144,6 +144,11 @@ export function ApproachesReconciliationView({
 
       <Collapse in={open}>
         <Divider sx={{ my: 2 }} />
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+          Compare recorded phase, overlap, and detector-channel events with the
+          saved approach configuration. The detector details show the current
+          configuration. Camera movement counts are reviewed on the Lanes tab.
+        </Typography>
         {categories.warnings?.map((warning) => (
           <Alert severity="warning" key={warning} sx={{ mb: 2 }}>
             {warning}
@@ -155,7 +160,7 @@ export function ApproachesReconciliationView({
             Found
           </Typography>
           <Typography variant="body2" color="textSecondary">
-            Data was found for the following unconfigured items
+            The event log contains activity for items without a matching assignment.
           </Typography>
         </Box>
 

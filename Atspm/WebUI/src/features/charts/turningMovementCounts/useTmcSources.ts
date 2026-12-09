@@ -31,17 +31,41 @@ export function formatDecoderLabel(name: string): string {
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
 }
 
-export function groupTmcSources(devices: TmcDevice[]): TmcSource[] {
+interface TmcDecoderInfo {
+  name: string
+  supportsLaneReconciliation: boolean
+}
+
+export function useTmcDecoderCatalog(enabled = true) {
+  return useQuery(
+    ['tmc-decoder-catalog'],
+    () =>
+      reportsRequest<TmcDecoderInfo[]>({
+        url: '/api/v1/TurningMovementCounts/decoders',
+        method: 'GET',
+      }),
+    { enabled, staleTime: 60000, retry: false }
+  )
+}
+
+export function groupTmcSources(
+  devices: TmcDevice[],
+  catalog: TmcDecoderInfo[] = []
+): TmcSource[] {
   const groups = new Map<string, TmcDevice[]>()
+  const registered = new Set(catalog.map(({ name }) => name))
   for (const device of devices) {
-    const decoder = device.deviceProperties?.TmcDecoder ?? device.TmcDecoder
-    if (
-      (device.deviceStatus !== 'Active' && device.deviceStatus !== 3) ||
-      typeof decoder !== 'string' ||
-      !decoder
-    )
-      continue
-    for (const name of new Set(decoder.split(',').map((name) => name.trim()).filter(Boolean))) {
+    if (device.deviceStatus !== 'Active' && device.deviceStatus !== 3) continue
+
+    const configured = (device.deviceConfiguration?.decoders ?? [])
+      .map((name) => name?.trim())
+      .filter((name) => registered.has(name))
+    const legacy = device.deviceProperties?.TmcDecoder ?? device.TmcDecoder
+    const legacyNames = typeof legacy === 'string'
+      ? legacy.split(',').map((name) => name.trim()).filter(Boolean)
+      : []
+    const names = configured.length > 0 ? configured : legacyNames
+    for (const name of new Set(names)) {
       groups.set(name, [...(groups.get(name) ?? []), device])
     }
   }
@@ -80,12 +104,13 @@ export function useTmcSources(location?: Location | null, enabled = true) {
     getTmcDeviceSourcesEnabled,
     { enabled, staleTime: TMC_DEVICE_SOURCES_FLAG_STALE_TIME }
   )
+  const catalog = useTmcDecoderCatalog(enabled && flag.data === true)
   const loaded =
     Array.isArray(location?.devices) &&
     location.devices.every(
       (d) =>
-        (d as TmcDevice).deviceProperties !== undefined ||
-        (d as TmcDevice).TmcDecoder !== undefined
+        d.deviceConfiguration?.decoders !== undefined ||
+        d.deviceConfiguration === null
     )
   const devices = useQuery(
     ['tmc-devices', location?.id],
@@ -95,16 +120,18 @@ export function useTmcSources(location?: Location | null, enabled = true) {
       staleTime: 30000,
     }
   )
+  const loadingDevices = !loaded && !!location?.id && flag.data === true && devices.isLoading
   const sources =
-    enabled && flag.data === true
+    enabled && flag.data === true && !catalog.isLoading && !loadingDevices
       ? groupTmcSources(
-          normalizeTmcDevices(loaded ? location?.devices : devices.data)
+          normalizeTmcDevices(
+            loaded ? location?.devices : devices.data ?? location?.devices
+          ),
+          catalog.data
         )
       : [ATSPM_SOURCE]
   return {
     sources,
-    loading:
-      flag.isLoading ||
-      (!loaded && !!location?.id && flag.data === true && devices.isLoading),
+    loading: flag.isLoading || catalog.isLoading || loadingDevices,
   }
 }

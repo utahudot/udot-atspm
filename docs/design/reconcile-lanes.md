@@ -1,25 +1,18 @@
 # Approach and lane reconciliation
 
-Updated October 28, 2026. This document describes the implemented location-editor workflow. For count collection, report timezone handling, and source limitations, see [TMC source data flows](tmc-source-data-flows.md).
+Updated December 8, 2026. This document describes the location-editor workflow. For count collection, report timezone handling, and source limitations, see [TMC source data flows](tmc-source-data-flows.md).
 
-## Scope and feature flags
+## Device capabilities
 
-The location toolbar has one **Reconcile Approaches** action. Controller-event approach reconciliation and the shared approach/detector editors are available independently of the lane feature flag. This includes phase/overlap matching, FYA warnings, pedestrian checks, assignment removal, and whole-approach deletion.
+The location toolbar has one **Reconcile Approaches** action. Controller-event approach reconciliation and the shared approach and detector editors remain available at locations without a compatible camera.
 
-Camera lane reconciliation requires two independent, default-off settings:
-
-| Setting | Purpose |
-|---|---|
-| WebUI `ENABLE_LANE_RECONCILIATION=true` | `/api/feature-flags` exposes `laneReconciliation`; opens the combined Approaches/Lanes dialog. Only the exact environment value `true` enables it. |
-| Report API `Features:LaneReconciliation=true` | Authorizes device zone-evidence requests. Environment form: `Features__LaneReconciliation=true`. |
-
-These settings are separate from `Features:TmcDeviceSources` and `Features:DeviceTestDownload`. Lane evidence can be enabled independently of camera TMC charts. With the WebUI lane flag absent or false, the approach workflow remains available and the lane component is not mounted.
+The Report API evaluates the active devices at the location using their saved decoder selections. The **Lanes** tab is available when a configured decoder can supply lane evidence for a device. **Get Zones** is available when at least one of those devices also has a unique compatible zone provider. Capability discovery uses saved configuration and does not contact the device. Camera TMC reporting and manual test downloads retain their own feature settings.
 
 The combined dialog starts approach comparison on opening. Lane comparison starts only after selecting **Lanes** and clicking **Compare lanes**. Tabs retain their review results, selections, and edited channels. Closing the dialog discards its lane review; changes already applied to the editor remain. Closing through Escape, the backdrop, or Close is blocked while either comparison is busy. Changed configuration or lane inputs invalidate the previous lane review before it can be applied.
 
 ## Approach reconciliation
 
-Config API zone retrieval requires location-configuration edit permission, device discovery requires device-edit permission, and Sync Location requires location-configuration edit permission. Editors can still retrieve zones using unsaved connection settings. Saved-device zone inventory uses the provider interface; the built-in provider supports Econolite Vision FIR/AI cameras with numeric identifiers. Other products need a compatible provider, and provider/connection failures are shown in the lane review.
+Config API zone retrieval and Sync Location require location-configuration edit permission. Saved-device zone inventory uses the provider interface. The built-in provider supports Econolite Vision FIR and AI cameras with numeric identifiers. Provider and connection failures are shown in the lane review.
 
 `SignalTemplateService` reads Indiana events from yesterday's local midnight through the current server time. It compares the current location configuration; the comparison itself does not save changes. These event sets establish observed assignments:
 
@@ -36,7 +29,7 @@ Off/Dark events 65, 66, and 70 do not establish an active overlap. Event 90 does
 
 Each configured protected, permissive, and pedestrian assignment is checked independently. Another observed assignment or detector may retain an approach while one of its assignments is missing. Missing observations are evidence for review, not proof that a configured movement is absent in the field.
 
-When `PedsAre1to1` is enabled, a null pedestrian phase inherits the protected phase for observation matching and unassigned-pedestrian warnings, provided neither the protected nor pedestrian assignment is flagged as an overlap. An explicitly different pedestrian phase or pedestrian-overlap setting is flagged for manual review against the one-to-one setting on a regular protected phase. The fallback does not write a pedestrian phase into configuration. Unconfigured pedestrian phases/overlaps produce crosswalk-review warnings rather than vehicle-phase additions.
+When `PedsAre1to1` is enabled, reconciliation skips pedestrian phase and pedestrian overlap findings. Pedestrian events can still establish that an approach is in use. For that check, a null pedestrian phase inherits the protected phase when both assignments are regular phases. With one-to-one mode off, unconfigured pedestrian phases and overlaps produce crosswalk-review warnings.
 
 ### Review and editing
 
@@ -48,7 +41,11 @@ When `PedsAre1to1` is enabled, a null pedestrian phase inherits the protected ph
 
 ## Lane reconciliation
 
-The current location already includes any template applied at creation. No separate template is selected, and no town-specific zone-name convention is used for matching. Decoder choices come from active devices' comma-separated `TmcDecoder` properties, using the chart's existing source grouping. Configured decoder groups are offered; the report backend requires lane-evidence capability. Config API independently selects a zone provider using the saved device hardware. `VisionCameraAPI` supplies evidence, and `VisionDeviceZoneProvider` supplies configuration. `VisionBinStatisticsStored` is a chart source, not a lane-evidence source.
+The current location includes any template applied at creation. Compare Lanes uses the same device configuration decoder list as the TMC report and offers decoders that support lane evidence. Config API independently selects a zone provider using the saved device hardware. `VisionCameraAPI` supplies evidence, and `VisionDeviceZoneProvider` supplies configuration.
+
+The optional **Reference template location** provides context beside each finding. An addition or reassignment appears as a recommendation when the template supports the exact zone, approach, lane, and movements. Other proposed changes appear for manual review. A same-channel template entry with a different zone name is shown for reference. Selecting a template does not edit either location.
+
+Use the optional per-device `LaneMonitoringZones` property to enter a comma-separated list of exact camera zone names used exclusively for monitoring. Lane review shows their observed counts and skips detector edits for those zones.
 
 1. Choose a supported decoder and observation range. Defaults are three completed calendar days, 15-minute bins, and a minimum count of **25** for unassigned movements. Report dates use the location timezone; end is exclusive.
 2. Query the existing TMC report endpoint with `source=devices`, selected device IDs, decoder, and `reconcileLanes=true`. The decoder resolves physical-camera aliases; `sourceDeviceIds` identifies the devices whose inventories must be read, including devices returning no bins.
@@ -72,7 +69,7 @@ The current location already includes any template applied at creation. No separ
 | Repeated movement on distinct camera zones | Keep entries separate; no overlap warning solely because both are Through, Left, or Right. |
 | Overlapping movement assignments on the same zone | Warn about potential double counting and suppress movement recommendations for that zone. |
 
-A zone repair is permitted only when every device returned for the location is covered by the selected decoder's device IDs. This check includes devices with missing or empty `TmcDecoder`. Detectors do not record device ownership, so another uncovered device could own the apparently missing zone. In that case the potential repair/addition becomes a manual ownership warning. This conservative check can also block a legitimate repair until ownership is verified. It does not guess from IP address or zone naming.
+A zone repair is permitted only when every device returned for the location is covered by the selected decoder's device IDs. This includes devices without a configured TMC decoder. Detectors do not record device ownership, so an uncovered device could own the apparently missing zone. In that case the potential repair or addition becomes a manual ownership warning.
 
 Channels 1-64 are excluded from lane matching and recommendations. Zones used only on those channels are not reported as unused. This exclusion belongs to camera lane reconciliation; controller-event approach reconciliation still checks detector activity.
 
@@ -92,7 +89,7 @@ Vision lane evidence is filtered to the requested time range before grouping, bu
 
 The standalone scenario mock tool is preserved on branch `feature/scenario-mock-tool`. This branch retains automated mocks in `Atspm/WebUI/e2e/fixtures` for testing the regular location page. Approach fixture responses are checked against the real backend. Mocks do not validate real camera geometry or traffic.
 
-Tests cover independent feature flags; phase/overlap namespaces; FYA and pedestrian warnings; inherited pedestrian assignments; assignment and approach deletion; shared editors; movement additions/removals; channel uniqueness; shared-zone repair; uncovered devices; aliases; unnamed zones; stale input; source failures; and preserving review state across tabs. Playwright tests exercise the regular location page with mocked HTTP responses. Test commands and fixture regeneration instructions are in [WebUI E2E README](../../Atspm/WebUI/e2e/README.md).
+Tests cover device capability discovery, zone inventory, phase and overlap matching, FYA and pedestrian warnings, movement edits, shared-zone repair, source failures, and preserving review state across tabs. Playwright tests exercise the regular location page with mocked HTTP responses. Test commands and fixture regeneration instructions are in the [WebUI E2E README](../../Atspm/WebUI/e2e/README.md).
 
 - [Approach comparison](../../Atspm/ConfigApi/Services/SignalTemplateService.cs)
 - [Combined dialog](../../Atspm/WebUI/src/features/locations/components/ReconcileLanes/ReconcileConfigurationButton.tsx)

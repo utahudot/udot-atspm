@@ -43,8 +43,10 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     deviceType: 'FIRCamera',
     deviceIdentifier: 'mock-camera',
     ipaddress: '192.0.2.1',
-    deviceConfiguration: { port: 80 },
-    deviceProperties: { TmcDecoder: decoder },
+    deviceConfiguration: {
+      port: 80,
+      decoders: ['JsonToVisionCameraStatisticEventDecoder', decoder],
+    },
   }
   const location = {
     id: locationId,
@@ -69,6 +71,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
   const writes: any[] = []
   const deletions: { kind: string; id: number }[] = []
   const reports: any[] = []
+  const zoneRequests: unknown[] = []
   const unexpected: string[] = []
   page.on('pageerror', (error) => unexpected.push(error.message))
   let syncs = 0
@@ -102,7 +105,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
         json: { error: 'Map tiles disabled in reconciliation tests' },
       })
     if (path === '/api/feature-flags')
-      return json({ laneReconciliation: lanes, speedManagementTool: false })
+      return json({ speedManagementTool: false })
     if (path.endsWith('/Profile'))
       return json({ firstName: 'Mock', lastName: 'Admin' })
     if (path.endsWith('/$metadata'))
@@ -119,8 +122,14 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     }
     if (path.includes('/Device/GetActiveDevicesByLocation'))
       return json([device])
-    if (path.endsWith('/Detector/retrieveDetectionData'))
+    if (path.endsWith('/Detector/retrieveDetectionData')) {
+      zoneRequests.push(request.postDataJSON())
       return json(fixture.inventory[0].names)
+    }
+    if (path.endsWith('/TurningMovementCounts/decoders'))
+      return json([{ name: decoder, supportsLaneReconciliation: true }])
+    if (path.endsWith(`/TurningMovementCounts/laneCapabilities/${locationId}`))
+      return json([{ id: device.id, deviceIdentifier: device.deviceIdentifier, laneDecoders: lanes ? [decoder] : [], canReadZones: lanes }])
     if (path.endsWith('/TurningMovementCounts/getReportData')) {
       reports.push(request.postDataJSON())
       return json({
@@ -184,7 +193,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       end: '2026-10-02T00:00',
     })
   }
-  return { fixture, writes, deletions, reports, unexpected }
+  return { fixture, writes, deletions, reports, unexpected, zoneRequests }
 }
 
 const expected = [
@@ -233,10 +242,12 @@ for (const [index, scenario] of mockScenarios.entries()) {
     const state = await openScenario(page, index)
     const dialog = page.getByRole('dialog')
     await expect(
-      dialog.getByText(`Recommended lane changes (${additions[index]})`, {
+      dialog.getByText('Recommended lane changes (0)', {
         exact: true,
       })
     ).toBeVisible()
+    if (additions[index] > 0)
+      await expect(dialog.getByText(`Review movements (${additions[index]})`, { exact: true })).toBeVisible()
     if ([5, 7, 8, 10].includes(index))
       await expect(
         dialog.getByText(/Warnings — verify manually \([1-9]/)
@@ -318,7 +329,7 @@ for (const [index, scenario] of mockScenarios.entries()) {
   })
 }
 
-test('disabled flag retains approaches without requesting lane evidence', async ({
+test('location without a supported decoder retains approaches without lanes or zones', async ({
   page,
 }) => {
   const state = await openScenario(page, 0, false)
@@ -326,9 +337,19 @@ test('disabled flag retains approaches without requesting lane evidence', async 
   await expect(
     page.getByRole('tab', { name: 'Lanes', exact: true })
   ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Get Zones', exact: true })).toHaveCount(0)
   expect(state.reports).toEqual([])
+  expect(state.zoneRequests).toEqual([])
   expect(state.writes).toEqual([])
   expect(state.unexpected).toEqual([])
+})
+
+test('Get Zones queries the saved device with a compatible decoder and provider', async ({ page }) => {
+  const state = await openScenario(page, 0)
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Get Zones', exact: true }).click()
+  await expect(page.getByText('Found Zones', { exact: true })).toBeVisible()
+  expect(state.zoneRequests.at(-1)).toEqual({ configurationDeviceId: 1 })
 })
 
 for (const movement of ['Left', 'Right']) {

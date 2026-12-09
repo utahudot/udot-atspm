@@ -1,4 +1,24 @@
-import { configRequest } from '@/lib/axios'
+import { configRequest, reportsRequest } from '@/lib/axios'
+import { useQuery } from 'react-query'
+
+export interface LaneDeviceCapability {
+  id: number
+  deviceIdentifier?: string
+  laneDecoders: string[]
+  canReadZones: boolean
+  monitoringZoneNames?: string[]
+}
+
+export function useLaneCapabilities(locationId?: number) {
+  return useQuery(
+    ['lane-capabilities', locationId],
+    () => reportsRequest<LaneDeviceCapability[]>({
+      url: `/api/v1/TurningMovementCounts/laneCapabilities/${locationId}`,
+      method: 'GET',
+    }),
+    { enabled: !!locationId, staleTime: 30000, retry: false }
+  )
+}
 
 // Configuration stays in Config API. Its provider is selected from the saved device,
 // independently of the report decoder that supplies observed movement counts.

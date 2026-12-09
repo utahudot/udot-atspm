@@ -1,7 +1,5 @@
 import { usePatchApproachFromKey, usePatchLocationFromKey } from '@/api/config'
 import { AddButton } from '@/components/addButton'
-import { useFlags } from '@/feature-flags/FeatureFlagContext'
-import { useGetDeviceConfigurations } from '@/features/devices/api'
 import ApproachesInfo from '@/features/locations/components/ApproachesInfo/approachesInfo'
 import ApproachesReconcilationReport from '@/features/locations/components/ApproachesReconcilationReport/ApproachesReconcilationReport'
 import { LocationDiscrepancyReport } from '@/features/locations/components/ApproachesReconcilationReport/useDiscrepancyStatuses'
@@ -11,7 +9,6 @@ import EditApproach from '@/features/locations/components/editApproach/EditAppro
 import { useLocationStore } from '@/features/locations/components/editLocation/locationStore'
 import { useLocationWizardStore } from '@/features/locations/components/LocationSetupWizard/locationSetupWizardStore'
 import type { LocationExpanded } from '@/features/locations/types'
-import { usePostRequest } from '@/hooks/usePostRequest'
 import { configAxios } from '@/lib/axios'
 import { useNotificationStore } from '@/stores/notifications'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
@@ -32,12 +29,12 @@ import {
   Paper,
   Typography,
 } from '@mui/material'
-import type { AxiosResponse } from 'axios'
-import { AxiosHeaders } from 'axios'
-import Cookies from 'js-cookie'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation } from 'react-query'
 import ReconcileConfigurationButton from '../ReconcileLanes/ReconcileConfigurationButton'
+import { readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
+
+const noLaneDevices: LaneDeviceCapability[] = []
 
 type SyncLocationResponse = {
   loggedButUnusedProtectedOrPermissivePhases?: number[] | null
@@ -49,24 +46,9 @@ type SyncLocationResponse = {
   removedDetectors?: Array<string | number> | null
 }
 
-type ZoneRequest = {
-  IpAddress?: string | null
-  port?: string
-  detectionType?: string
-  deviceId?: string
-}
-
 type ZoneResult = {
   zones: string[]
   error?: string
-}
-
-type ZoneDevice = {
-  id?: number | null
-  deviceIdentifier?: string | number | null
-  deviceType?: string | number | null
-  ipaddress?: string | null
-  deviceConfigurationId?: number | null
 }
 
 const emptyCategories: LocationDiscrepancyReport = {
@@ -76,56 +58,12 @@ const emptyCategories: LocationDiscrepancyReport = {
   notFoundDetectorChannels: [],
 }
 
-const token = Cookies.get('token')
-const headers: AxiosHeaders = new AxiosHeaders({
-  'Content-Type': 'application/json',
-  Authorization: `Bearer ${token}`,
-})
-
-const deviceTypeNames: Record<number, string> = {
-  0: 'Unknown',
-  1: 'SignalController',
-  2: 'RampController',
-  3: 'AICamera',
-  4: 'FIRCamera',
-  5: 'LidarSensor',
-  6: 'WavetronixSpeed',
-  7: 'SpeedSensor',
-}
-
-function useGetZones() {
-  return usePostRequest<string[], ZoneRequest>({
-    url: '/Detector/retrieveDetectionData',
-    axiosInstance: configAxios,
-    headers,
-    notify: false,
-  })
-}
-
 function useSyncLocation() {
   return useMutation((locationId: number) =>
     configAxios.post<SyncLocationResponse, SyncLocationResponse>(
       `/Location/${locationId}/SyncLocation`
     )
   )
-}
-
-const getDeviceTypeName = (deviceType: string | number | null | undefined) => {
-  if (typeof deviceType === 'number') {
-    return deviceTypeNames[deviceType] ?? `${deviceType}`
-  }
-
-  return deviceType ?? ''
-}
-
-const isFirCameraDevice = (device: ZoneDevice) =>
-  getDeviceTypeName(device.deviceType) === 'FIRCamera'
-
-const getZonesFromResponse = (response: unknown) => {
-  if (Array.isArray(response)) return response as string[]
-
-  const data = (response as AxiosResponse<string[]> | undefined)?.data
-  return Array.isArray(data) ? data : []
 }
 
 const getExternalServiceErrorMessage = (error: unknown) => {
@@ -178,10 +116,9 @@ const ApproachOptions = () => {
     useSyncLocation()
   const { mutateAsync: updateLocation } = usePatchLocationFromKey()
   const { mutateAsync: updateApproach } = usePatchApproachFromKey()
-  const { mutateAsync: getZones } = useGetZones()
-  const { data: deviceConfigurationsData } = useGetDeviceConfigurations()
-
-  const flags = useFlags()
+  const { data: laneDevices = noLaneDevices, isLoading: capabilitiesLoading } = useLaneCapabilities(location?.id)
+  const hasLaneDecoder = laneDevices.some((device) => device.laneDecoders.length > 0)
+  const zoneDevices = useMemo(() => laneDevices.filter((device) => device.canReadZones), [laneDevices])
   const [showSummary, setShowSummary] = useState(false)
   const [showZones, setShowZones] = useState(false)
   const [showPedsAre1To1Dialog, setShowPedsAre1To1Dialog] = useState(false)
@@ -198,21 +135,6 @@ const ApproachOptions = () => {
     | LocationExpanded
     | undefined
 
-  const locationDevices = useMemo(
-    () =>
-      Array.isArray(combinedLocation?.devices)
-        ? (combinedLocation.devices as ZoneDevice[])
-        : [],
-    [combinedLocation?.devices]
-  )
-
-  const firCameraDevices = useMemo(
-    () => locationDevices.filter(isFirCameraDevice),
-    [locationDevices]
-  )
-
-  const hasFirCameraDevice = firCameraDevices.length > 0
-
   const detectorCount = useMemo(
     () =>
       approaches.reduce(
@@ -223,30 +145,15 @@ const ApproachOptions = () => {
   )
 
   const handleGetZones = useCallback(async () => {
-    if (firCameraDevices.length === 0) {
-      addNotification({ title: 'No FIRCamera devices found', type: 'error' })
-      return
-    }
-
     const grouped: Record<string, ZoneResult> = {}
 
-    for (const device of firCameraDevices) {
-      const deviceConfig = deviceConfigurationsData?.value?.find(
-        (config) => config.id === device.deviceConfigurationId
-      )
-      const deviceType = getDeviceTypeName(device.deviceType)
-      const label = `${deviceType} - ${
-        device.deviceIdentifier || `Device ${device.id}`
-      }`
+    for (const device of zoneDevices) {
+      const label = device.deviceIdentifier
+        ? `${device.deviceIdentifier} (Device ${device.id})`
+        : `Device ${device.id}`
 
       try {
-        const response = await getZones({
-          IpAddress: device.ipaddress,
-          port: deviceConfig?.port?.toString(),
-          detectionType: deviceType,
-          deviceId: device.deviceIdentifier?.toString(),
-        })
-        grouped[label] = { zones: getZonesFromResponse(response) }
+        grouped[label] = { zones: await readDeviceZones(device.id) }
       } catch (error: unknown) {
         grouped[label] = {
           zones: [],
@@ -257,12 +164,7 @@ const ApproachOptions = () => {
 
     setZones(grouped)
     setShowZones(true)
-  }, [
-    addNotification,
-    deviceConfigurationsData?.value,
-    firCameraDevices,
-    getZones,
-  ])
+  }, [zoneDevices])
 
   const handleSyncLocation = useCallback(async () => {
     if (!location?.id) return
@@ -432,6 +334,8 @@ const ApproachOptions = () => {
           </Button>
 
           <ReconcileConfigurationButton
+            devices={laneDevices}
+            capabilitiesLoading={capabilitiesLoading}
             onReconcileApproaches={handleSyncLocation}
             approachesBusy={isSyncingApproaches}
             approachReport={
@@ -441,7 +345,7 @@ const ApproachOptions = () => {
             }
           />
 
-          {hasFirCameraDevice && (
+          {zoneDevices.length > 0 && (
             <Button variant="outlined" onClick={handleGetZones}>
               Get Zones
             </Button>
@@ -449,7 +353,7 @@ const ApproachOptions = () => {
         </Box>
       </Paper>
 
-      {showZones && (
+      {showZones && zoneDevices.length > 0 && (
         <Paper sx={{ mb: 2 }}>
           <Box
             sx={{
@@ -525,7 +429,7 @@ const ApproachOptions = () => {
         </Paper>
       )}
 
-      {flags.laneReconciliation !== true &&
+      {!hasLaneDecoder &&
         approachVerificationStatus === 'DONE' && (
           <ApproachesReconcilationReport categories={categories} />
         )}
