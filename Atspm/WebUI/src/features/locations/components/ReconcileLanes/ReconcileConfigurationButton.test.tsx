@@ -1,6 +1,8 @@
 import { configRequest, reportsRequest } from '@/lib/axios'
+import analyzeLaneRequest from '@/pages/api/lane-reconciliation'
 import '@testing-library/jest-dom'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { NextApiRequest, NextApiResponse } from 'next'
 import { QueryClient, QueryClientProvider } from 'react-query'
 import {
   ConfigApproach,
@@ -25,6 +27,30 @@ jest.mock('@/features/locations/api', () => ({
 
 beforeAll(() => {
   global.structuredClone = (value) => JSON.parse(JSON.stringify(value))
+})
+
+const originalFetch = global.fetch
+beforeEach(() => {
+  global.fetch = jest.fn(async (url, options) => {
+    expect(url).toBe('/api/lane-reconciliation')
+    let status = 200
+    let payload: unknown
+    const res = {
+      setHeader: jest.fn(),
+      status(code: number) { status = code; return this },
+      json(data: unknown) { payload = data },
+    } as unknown as NextApiResponse
+    analyzeLaneRequest({
+      method: options?.method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.parse(String(options?.body)),
+    } as NextApiRequest, res)
+    return { ok: status === 200, json: async () => payload } as Response
+  })
+})
+
+afterEach(() => {
+  global.fetch = originalFetch
 })
 
 async function openReview(

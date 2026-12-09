@@ -5,10 +5,9 @@ import type {
 import {
   applyLaneRecommendations,
   originalLaneChange,
-  reconcileLanes,
-  suggestLaneChannels,
   ZoneEvidence,
 } from './reconcileLanes'
+import { reconcileLanes, suggestLaneChannels } from '@/server/laneReconciliation/reconcileLanes'
 
 const detector = (id = 1, overrides = {}) =>
   ({

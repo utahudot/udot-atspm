@@ -12,23 +12,20 @@ import {
   Typography,
 } from '@mui/material'
 import { format, startOfDay, subDays } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import DiscrepancyButton from '../ApproachesReconcilationReport/DiscrepancyButton'
 import { useLocationStore } from '../editLocation/locationStore'
 import { DetectorReviewEditor } from './DetectorReviewEditor'
 import LaneTemplateComparison, { useLaneTemplateReference } from './LaneTemplateComparison'
-import { laneTemplateFindings } from './laneTemplateFindings'
+import type { LaneComparisonInput, LaneReviewRequest, LaneReviewResponse } from './laneReviewContract'
 import { LaneDeviceCapability, readDeviceZones } from './laneDecoders'
 import {
   applyLaneRecommendations,
   configuredMovements,
   laneChangesConflict,
-  LaneReview,
   movementLabels,
   originalLaneChange,
   Recommendation,
-  reconcileLanes,
-  suggestLaneChannels,
   ZoneEvidence,
   zoneEvidenceLabel,
   ZoneInventory,
@@ -53,21 +50,22 @@ export function LaneDialog({
     format(startOfDay(new Date()), "yyyy-MM-dd'T'HH:mm")
   )
   const [minimum, setMinimum] = useState(25)
-  const [review, setReview] = useState<LaneReview>()
-  const [evidence, setEvidence] = useState<ZoneEvidence[]>([])
+  const [comparison, setComparison] = useState<LaneComparisonInput>()
+  const [analysis, setAnalysis] = useState<LaneReviewResponse>()
   const [snapshot, setSnapshot] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [channels, setChannels] = useState<Record<string, string[]>>({})
-  const [busy, setBusy] = useState(false)
+  const [loadingSources, setLoadingSources] = useState(false)
+  const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState('')
   const [applied, setApplied] = useState(false)
   const templatePicker = useLaneTemplateReference(location.id)
-  const templateReview = useMemo(() => laneTemplateFindings(
-    approaches, templatePicker.reference.data, review?.recommendations ?? [], templatePicker.template?.primaryName
-  ), [approaches, review, templatePicker.reference.data, templatePicker.template?.primaryName])
+  const busy = loadingSources || analyzing || !!(comparison && templatePicker.reference.isLoading)
+  const review = analysis?.review
+  const evidence = comparison?.evidence ?? []
   const standalone = review?.recommendations.filter((r) => !r.warning) ?? []
-  const recommended = standalone.filter((r) => templateReview.findings.get(r.id)?.supported)
-  const needsReview = standalone.filter((r) => !templateReview.findings.get(r.id)?.supported)
+  const recommended = standalone.filter((r) => analysis?.findings[r.id]?.supported)
+  const needsReview = standalone.filter((r) => !analysis?.findings[r.id]?.supported)
   const sources = [...new Set(devices.flatMap((device) => device.laneDecoders))]
   const decoder =
     sources.length === 1
@@ -89,12 +87,62 @@ export function LaneDialog({
     [location, decoder, start, end, minimum, approaches, devices]
   )
   const stale = snapshot !== inputs
-  async function run() {
-    setBusy(true)
-    onBusyChange?.(true)
+  const referenceApproaches = templatePicker.reference.data
+  const referenceName = templatePicker.template?.primaryName
+  const referenceLoading = templatePicker.reference.isLoading
+  useEffect(() => {
+    if (!comparison || referenceLoading) {
+      setAnalyzing(false)
+      return
+    }
+
+    const controller = new AbortController()
+    const input: LaneReviewRequest = {
+      ...comparison,
+      reference: referenceApproaches
+        ? { name: referenceName, approaches: referenceApproaches }
+        : undefined,
+    }
+    setAnalysis(undefined)
+    setAnalyzing(true)
     setError('')
-    setReview(undefined)
-    setEvidence([])
+    async function analyze() {
+      try {
+        const response = await fetch('/api/lane-reconciliation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          const detail = await response.json().catch(() => undefined)
+          throw new Error(detail?.message ?? 'Unable to analyze lane findings.')
+        }
+        const result: LaneReviewResponse = await response.json()
+        if (controller.signal.aborted) return
+        setChannels((current) => Object.fromEntries(
+          Object.entries(result.channelDefaults).map(([id, defaults]) => [id, current[id] ?? defaults])
+        ))
+        setAnalysis(result)
+      } catch (error) {
+        if (!controller.signal.aborted) setError((error as Error).message)
+      } finally {
+        if (!controller.signal.aborted) setAnalyzing(false)
+      }
+    }
+    void analyze()
+    return () => controller.abort()
+  }, [comparison, referenceApproaches, referenceName, referenceLoading])
+
+  useEffect(() => {
+    onBusyChange?.(busy)
+  }, [busy, onBusyChange])
+
+  async function run() {
+    setLoadingSources(true)
+    setError('')
+    setAnalysis(undefined)
+    setComparison(undefined)
     setApplied(false)
     setSelected([])
     setChannels({})
@@ -158,27 +206,24 @@ export function LaneDialog({
             }
           })
       )
-      setEvidence(result.zoneEvidence)
-      const analysis = reconcileLanes(
-        approaches,
+      setComparison({
+        approaches: approaches.map(({
+          id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
+          isProtectedPhaseOverlap, isPermissivePhaseOverlap, detectors,
+        }) => ({
+          id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
+          isProtectedPhaseOverlap, isPermissivePhaseOverlap,
+          detectors: detectors.map(({
+            id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType,
+          }) => ({ id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType })),
+        })),
         inventory,
-        result.zoneEvidence,
+        evidence: result.zoneEvidence,
         minimum,
-        // Detectors have no device owner. An absent zone in this source is not
-        // evidence that a detector from another configured source is misassigned.
-        // Devices without a compatible decoder may still own configured zones.
-        devices.every((device) => device.laneDecoders.includes(decoder))
-      )
-      // Partial responses are useful for diagnosis but cannot safely justify automatic edits.
-      if (result.warnings?.length) {
-        analysis.warnings.unshift(
-          ...result.warnings,
-          'Source warnings are present. Resolve them and rerun before applying recommendations.'
-        )
-        analysis.recommendations = []
-      }
-      setChannels(suggestLaneChannels(approaches, analysis.recommendations))
-      setReview(analysis)
+        // A camera handled by another decoder can own the existing zone.
+        allowZoneRepair: devices.every((device) => device.laneDecoders.includes(decoder)),
+        sourceWarnings: result.warnings ?? [],
+      })
       setSnapshot(inputs)
     } catch (e) {
       const response = (e as { response?: { data?: unknown } }).response?.data
@@ -190,8 +235,7 @@ export function LaneDialog({
             : 'Unable to reconcile lanes.'
       )
     } finally {
-      setBusy(false)
-      onBusyChange?.(false)
+      setLoadingSources(false)
     }
   }
   function apply() {
@@ -222,7 +266,8 @@ export function LaneDialog({
       })
       setApplied(true)
       setSelected([])
-      setReview(undefined)
+      setAnalysis(undefined)
+      setComparison(undefined)
       setError('')
     } catch (e) {
       setError((e as Error).message)
@@ -235,7 +280,7 @@ export function LaneDialog({
     const preview = originalLaneChange(approaches, r)
     const enteredChannels = channels[r.id] ?? []
     const addsChannels = !r.warning && !!r.movements
-    const finding = templateReview.findings.get(r.id)
+    const finding = analysis?.findings[r.id]
     const label =
       !r.warning && r.movements
         ? r.movements
@@ -399,6 +444,7 @@ export function LaneDialog({
             picker={templatePicker}
             onChange={(value) => {
               templatePicker.setTemplate(value)
+              setAnalysis(undefined)
               setSelected([])
             }}
           />
@@ -457,18 +503,18 @@ export function LaneDialog({
                   {warning}
                   {review.manualActions.filter((action) => action.warning === warning).map((action, index) => (
                     <Box key={index}>
-                      {templateReview.describeZone(action.zone) && <Typography variant="body2">{templateReview.describeZone(action.zone)}</Typography>}
+                      {analysis?.zoneContext[action.zone] && <Typography variant="body2">{analysis?.zoneContext[action.zone]}</Typography>}
                       {action.detectorIds.map((id) => <DetectorReviewEditor key={id} zone={action.zone} detectorId={id} allowRemove={action.remove} disabled={busy || stale}
-                        onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />)}
+                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />)}
                       {action.add && <DetectorReviewEditor zone={action.zone} disabled={busy || stale}
-                        onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />}
+                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />}
                     </Box>
                   ))}
                   {review.unusedZones.filter((zone) => zone.warning === warning).map((zone) => (
                     <Box key={zone.name}>
-                      {templateReview.describeZone(zone.name) && <Typography variant="body2">{templateReview.describeZone(zone.name)}</Typography>}
+                      {analysis?.zoneContext[zone.name] && <Typography variant="body2">{analysis?.zoneContext[zone.name]}</Typography>}
                       <DetectorReviewEditor zone={zone.name} disabled={busy || stale}
-                        onAdded={() => { setReview(undefined); setSelected([]); setApplied(true) }} />
+                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />
                     </Box>
                   ))}
                   {review.recommendations

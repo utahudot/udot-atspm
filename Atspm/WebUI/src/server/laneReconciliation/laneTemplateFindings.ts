@@ -1,22 +1,16 @@
-import type { Approach, Detector } from '@/api/config'
-import type { ConfigApproach } from '../editLocation/locationStore'
+import type {
+  LaneApproachInput,
+  LaneComparisonInput,
+  LaneDetectorInput,
+  LaneReviewRequest,
+} from '@/features/locations/components/ReconcileLanes/laneReviewContract'
 import {
   configuredMovements,
   movementLabels,
   type Recommendation,
-} from './reconcileLanes'
+} from '@/features/locations/components/ReconcileLanes/reconcileLanes'
 
-type LaneApproach = Pick<
-  Approach,
-  | 'description'
-  | 'detectors'
-  | 'directionTypeId'
-  | 'isProtectedPhaseOverlap'
-  | 'permissivePhaseNumber'
-  | 'isPermissivePhaseOverlap'
-> & { protectedPhaseNumber?: number | null }
-
-type Assignment = { approach: LaneApproach; detector: Detector }
+type Assignment = { approach: LaneApproachInput; detector: LaneDetectorInput }
 type Finding = { supported: boolean; context: string }
 
 const directions = ['NA', 'NB', 'SB', 'EB', 'WB', 'NE', 'NW', 'SE', 'SW']
@@ -63,8 +57,8 @@ function describeAssignment({ approach, detector }: Assignment) {
 }
 
 export function laneTemplateFindings(
-  approaches: ConfigApproach[],
-  reference: Approach[] | undefined,
+  approaches: LaneComparisonInput['approaches'],
+  reference: NonNullable<LaneReviewRequest['reference']>['approaches'] | undefined,
   recommendations: Recommendation[],
   templateName?: string | null
 ) {

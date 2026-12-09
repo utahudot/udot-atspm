@@ -43,6 +43,8 @@ When `PedsAre1to1` is enabled, reconciliation skips pedestrian phase and pedestr
 
 The current location includes any template applied at creation. Compare Lanes uses the same device configuration decoder list as the TMC report and offers decoders that support lane evidence. Config API independently selects a zone provider using the saved device hardware. `VisionCameraAPI` supplies evidence, and `VisionDeviceZoneProvider` supplies configuration.
 
+After reading those sources, the editor sends its current detector draft, inventory, counts, threshold, and optional reference to the Web UI server's lane reconciliation endpoint. The server returns findings, template explanations, and proposed channel defaults. The browser displays the response and stages reviewer selections. A template change reuses the evidence from the current comparison.
+
 The optional **Reference template location** provides context beside each finding. An addition or reassignment appears as a recommendation when the template supports the exact zone, approach, lane, and movements. Other proposed changes appear for manual review. A same-channel template entry with a different zone name is shown for reference. Selecting a template does not edit either location.
 
 Use the optional per-device `LaneMonitoringZones` property to enter a comma-separated list of exact camera zone names used exclusively for monitoring. Lane review shows their observed counts and skips detector edits for those zones.

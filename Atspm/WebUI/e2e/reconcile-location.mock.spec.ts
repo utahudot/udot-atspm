@@ -106,6 +106,8 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       })
     if (path === '/api/feature-flags')
       return json({ speedManagementTool: false })
+    if (path === '/api/lane-reconciliation' && request.method() === 'POST')
+      return route.continue()
     if (path.endsWith('/Profile'))
       return json({ firstName: 'Mock', lastName: 'Admin' })
     if (path.endsWith('/$metadata'))
@@ -177,9 +179,13 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     await page
       .getByLabel('End (exclusive)', { exact: true })
       .fill('2026-10-02T00:00')
+    const serverReview = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/lane-reconciliation'
+    )
     await page
       .getByRole('button', { name: 'Compare lanes', exact: true })
       .click()
+    expect((await serverReview).ok()).toBe(true)
     await expect(
       page.getByRole('table', { name: 'Observed zone counts' })
     ).toBeVisible()
