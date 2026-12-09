@@ -386,19 +386,29 @@ export function LaneDialog({
             date range in local time and reviews channels 65 and higher. Verify
             the lane’s permitted movements before applying changes.
           </Alert>
-          <TextField
-            select
-            label="Decoder"
-            value={decoder}
-            onChange={(e) => setDecoder(e.target.value)}
-            disabled={busy || sources.length === 1}
-          >
-            {sources.map((source) => (
-              <MenuItem key={source} value={source}>
-                {formatDecoderLabel(source)}
-              </MenuItem>
-            ))}
-          </TextField>
+          <LaneTemplateComparison
+            picker={templatePicker}
+            onChange={(value) => {
+              templatePicker.setTemplate(value)
+              setAnalysis(undefined)
+              setSelected([])
+            }}
+          />
+          {sources.length > 1 && (
+            <TextField
+              select
+              label="Decoder"
+              value={decoder}
+              onChange={(e) => setDecoder(e.target.value)}
+              disabled={busy}
+            >
+              {sources.map((source) => (
+                <MenuItem key={source} value={source}>
+                  {formatDecoderLabel(source)}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
           {sources.length === 0 && (
             <Alert severity="warning">
               No configured decoder with lane reconciliation support was found.
@@ -440,14 +450,6 @@ export function LaneDialog({
           <Button variant="contained" disabled={busy || !decoder} onClick={run}>
             {busy ? 'Reading zones and statistics…' : 'Compare lanes'}
           </Button>
-          <LaneTemplateComparison
-            picker={templatePicker}
-            onChange={(value) => {
-              templatePicker.setTemplate(value)
-              setAnalysis(undefined)
-              setSelected([])
-            }}
-          />
           {review && (
             <>
               {stale && (

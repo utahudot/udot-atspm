@@ -51,13 +51,6 @@ type ZoneResult = {
   error?: string
 }
 
-const emptyCategories: LocationDiscrepancyReport = {
-  foundPhaseNumbers: [],
-  notFoundApproaches: [],
-  foundDetectorChannels: [],
-  notFoundDetectorChannels: [],
-}
-
 function useSyncLocation() {
   return useMutation((locationId: number) =>
     configAxios.post<SyncLocationResponse, SyncLocationResponse>(
@@ -123,8 +116,13 @@ const ApproachOptions = () => {
   const [showZones, setShowZones] = useState(false)
   const [showPedsAre1To1Dialog, setShowPedsAre1To1Dialog] = useState(false)
   const [zones, setZones] = useState<Record<string, ZoneResult>>({})
-  const [categories, setCategories] =
-    useState<LocationDiscrepancyReport>(emptyCategories)
+  const [approachResult, setApproachResult] = useState<{
+    locationId: number
+    categories: LocationDiscrepancyReport
+  }>()
+  const categories = approachResult?.locationId === location?.id
+    ? approachResult?.categories
+    : undefined
 
   const combinedLocation = useMemo(
     () => (location ? { ...location, approaches } : undefined),
@@ -193,14 +191,17 @@ const ApproachOptions = () => {
       const foundPhaseNumbers =
         response.loggedButUnusedProtectedOrPermissivePhases ?? []
 
-      setCategories({
-        foundPhaseNumbers,
-        foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
-        warnings: response.reconciliationWarnings ?? [],
-        notFoundApproaches,
-        missingPhaseAssignments: response.missingPhaseAssignments,
-        foundDetectorChannels: response.loggedButUnusedDetectorChannels ?? [],
-        notFoundDetectorChannels: removedDetectors,
+      setApproachResult({
+        locationId: location.id,
+        categories: {
+          foundPhaseNumbers,
+          foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
+          warnings: response.reconciliationWarnings ?? [],
+          notFoundApproaches,
+          missingPhaseAssignments: response.missingPhaseAssignments,
+          foundDetectorChannels: response.loggedButUnusedDetectorChannels ?? [],
+          notFoundDetectorChannels: removedDetectors,
+        },
       })
     } catch (error) {
       console.error(error)
@@ -334,12 +335,13 @@ const ApproachOptions = () => {
           </Button>
 
           <ReconcileConfigurationButton
+            key={location?.id}
             devices={laneDevices}
             capabilitiesLoading={capabilitiesLoading}
             onReconcileApproaches={handleSyncLocation}
             approachesBusy={isSyncingApproaches}
             approachReport={
-              approachVerificationStatus === 'DONE' ? (
+              categories ? (
                 <ApproachesReconcilationReport categories={categories} />
               ) : null
             }
@@ -429,8 +431,7 @@ const ApproachOptions = () => {
         </Paper>
       )}
 
-      {!hasLaneDecoder &&
-        approachVerificationStatus === 'DONE' && (
+      {!hasLaneDecoder && categories && (
           <ApproachesReconcilationReport categories={categories} />
         )}
 

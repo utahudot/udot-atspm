@@ -45,18 +45,18 @@ export default function ReconcileConfigurationButton({
         variant="outlined"
         onClick={() => {
           if (lanesEnabled) {
-            setTab('approaches')
-            setLanesVisited(false)
             setOpen(true)
+            if (approachReport != null) return
           }
           void onReconcileApproaches()
         }}
       >
         Reconcile Approaches
       </LoadingButton>
-      {open && lanesEnabled && (
+      {lanesEnabled && (
         <Dialog
-          open
+          open={open}
+          keepMounted
           disableEscapeKeyDown={busy}
           onClose={close}
           fullWidth

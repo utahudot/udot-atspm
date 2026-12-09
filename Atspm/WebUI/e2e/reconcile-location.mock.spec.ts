@@ -199,7 +199,10 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       end: '2026-10-02T00:00',
     })
   }
-  return { fixture, writes, deletions, reports, unexpected, zoneRequests }
+  return {
+    fixture, writes, deletions, reports, unexpected, zoneRequests,
+    get approachComparisons() { return syncs },
+  }
 }
 
 const expected = [
@@ -405,7 +408,7 @@ for (const movement of ['Left', 'Right']) {
   })
 }
 
-test('closing a selected split without applying preserves the original lane', async ({
+test('reopening the card preserves findings and unapplied lane selections', async ({
   page,
 }) => {
   const state = await openScenario(page, 0)
@@ -418,6 +421,13 @@ test('closing a selected split without applying preserves the original lane', as
     .click()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   expect(state.writes).toHaveLength(0)
+  await page.getByRole('button', { name: 'Reconcile Approaches', exact: true }).click()
+  await expect(dialog.getByRole('tab', { name: 'Lanes', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Add Channel 65 zone NB-18 Right', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(state.approachComparisons).toBe(1)
+  expect(state.reports).toHaveLength(1)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'save approach', exact: true }).click()
   await expect.poll(() => state.writes.length).toBe(1)
   expect(state.writes[0].detectors).toHaveLength(1)
@@ -570,7 +580,7 @@ test('lane selection and edited channel survive switching reconciliation tabs', 
 
 test('a new decoder can reconcile on the regular location page without a frontend adapter', async ({ page }) => {
   const state = await openScenario(page, 0, true, undefined, 'FutureRadar')
-  await expect(page.getByLabel('Decoder')).toContainText('Future Radar')
+  await expect(page.getByLabel('Decoder', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Add Channel 65 zone NB-18 Right', exact: true }).click()
   await page.getByRole('button', { name: 'Apply selected to editor' }).click()
   await expect(page.getByText(/Changes staged/)).toBeVisible()

@@ -149,19 +149,38 @@ async function openReview(
   )
   expect(screen.getByText('Mock approach results')).toBeVisible()
   fireEvent.click(screen.getByRole('tab', { name: 'Lanes' }))
+  const compare = screen.getByRole('button', { name: 'Compare lanes' })
+  const picker = screen.getByLabelText('Reference template location')
+  const explanation = screen.getByText(/Compare the device’s turning-movement counts/)
+  expect(explanation.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(picker.compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(picker).toHaveValue('')
+  if (additionalDevices.some(({ laneDecoders }) => laneDecoders.some((name) => name !== 'VisionCameraAPI'))) {
+    expect(compare).toBeDisabled()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Decoder' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Vision Camera API' }))
+  } else {
+    expect(screen.queryByLabelText('Decoder')).not.toBeInTheDocument()
+  }
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Compare lanes' })).toBeEnabled()
+    expect(compare).toBeEnabled()
   )
-  expect(screen.getByLabelText('Reference template location')).toHaveValue('')
   expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
-  expect(screen.getByLabelText('Decoder')).toHaveTextContent(
-    'Vision Camera API'
-  )
   expect(configRequest).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
+  fireEvent.click(compare)
   await screen.findByRole('table', { name: 'Observed zone counts' })
   return client
 }
+
+it('asks for the decoder only when more than one compatible decoder is configured', async () => {
+  const client = await openReview([], false, false, 20, 0, [
+    { id: 8, laneDecoders: ['FutureRadar'], canReadZones: true },
+  ])
+  expect(reportsRequest).toHaveBeenCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ decoder: 'VisionCameraAPI', deviceIds: [7] }),
+  }))
+  client.clear()
+})
 
 it.each([
   { zone: 'Lane Alpha', movement: 5, sameLane: true, recommended: true, context: /supports these movements on the same lane/i },
