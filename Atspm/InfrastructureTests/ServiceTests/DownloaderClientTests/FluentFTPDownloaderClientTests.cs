@@ -150,7 +150,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
             var client = CreateMockClient(false);
             client.Setup(s => s.AutoConnect(It.IsAny<CancellationToken>()))
                 .Callback(() => client.SetupGet(p => p.IsConnected).Returns(true))
-                .ReturnsAsync((FtpProfile)null);
+                .ReturnsAsync(new FtpProfile());
 
             using var sut = new FluentFTPDownloaderClient(client.Object);
 
@@ -241,6 +241,26 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ServiceTests.DownloaderClientTests
 
             Assert.True(sut.IsConnected);
             client.Verify(s => s.Connect(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task ConnectAsync_AutoConnectReturnsNull_ThrowsDownloaderClientConnectionException()
+        {
+            var client = CreateMockClient(false);
+            client.Setup(s => s.AutoConnect(It.IsAny<CancellationToken>()))
+                .ReturnsAsync((FtpProfile)null);
+
+            using var sut = new FluentFTPDownloaderClient(client.Object);
+            var props = new Dictionary<string, string>
+            {
+                ["AutoConnect"] = "true"
+            };
+
+            var ex = await Assert.ThrowsAsync<Utah.Udot.Atspm.Exceptions.DownloaderClientConnectionException>(() =>
+                sut.ConnectAsync(new IPEndPoint(IPAddress.Loopback, 21), new NetworkCredential("u", "p"), 2000, 3000, props));
+
+            Assert.IsType<FluentFTP.Exceptions.FtpException>(ex.InnerException);
+            client.Verify(s => s.AutoConnect(It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }

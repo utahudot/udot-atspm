@@ -128,7 +128,12 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 
                 if (connectionProperties.TryGetValue("AutoConnect", out string v4) && bool.TryParse(v4, out bool r4) && r4)
                 {
-                    await _client.AutoConnect(token);
+                    var profile = await _client.AutoConnect(token);
+                    if (profile == null)
+                    {
+                        throw new FtpException($"FluentFTP AutoConnect failed to determine a valid connection profile for {_client.Host}:{_client.Port}.");
+                    }
+
                     return;
                 }
             }
