@@ -46,7 +46,7 @@ const buildChart = (
   plans: [],
   lanes: [
     {
-      laneNumber: 1,
+      laneIdentifiers: ['1'],
       movementType,
       volume: [{ timestamp: '2026-04-01T08:00:00', value: 12 }],
       laneType: 1,

@@ -29,7 +29,7 @@ export interface ExpandDetectorForAggregation {
   id: number
   dectectorIdentifier: string
   detChannel: number
-  laneNumber: number
+  lanes: string[]
   laneType: LaneType
   exclude: boolean
 }
@@ -102,7 +102,7 @@ export const useExpandLocationHandler = ({
                   id: detector.id,
                   dectectorIdentifier: detector.dectectorIdentifier,
                   detChannel: detector.detectorChannel,
-                  laneNumber: detector.laneNumber as number,
+                  lanes: detector.laneIdentifiers ?? [],
                   laneType: detector.laneType as LaneType,
                   exclude: existingDetector?.exclude ?? false,
                 }

@@ -613,7 +613,7 @@ export const LaneTypes = {
 
 export interface Lane {
   /** @nullable */
-  laneNumber?: number | null
+  laneIdentifiers?: string[] | null
   detectorCount?: number
   /** @nullable */
   movementType?: string | null

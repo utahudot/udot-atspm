@@ -39,7 +39,7 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
       <TableRow key={index}>
         <TableCell></TableCell>
         <TableCell sx={{ minWidth: '180px' }}>
-          {`Detector Channel: ${detector.detChannel} / Lane Number: ${detector.laneNumber} / Lane Type: ${detector.laneType}`}
+          {`Detector Channel: ${detector.detChannel} / Lanes: ${detector.lanes.join(', ') || 'None'} / Lane Type: ${detector.laneType}`}
         </TableCell>
         <CheckboxCell>
           <Checkbox

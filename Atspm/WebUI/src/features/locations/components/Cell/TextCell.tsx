@@ -267,6 +267,8 @@ export const TextCell = ({
                   noWrap
                   sx={{
                     height: '100%',
+                    // Keeps an empty cell double-clickable
+                    minHeight: 44,
                     lineHeight: '44px',
                     px: 1,
                     cursor: 'text',

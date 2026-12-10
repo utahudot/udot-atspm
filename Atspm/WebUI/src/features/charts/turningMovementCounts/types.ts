@@ -36,7 +36,7 @@ export interface TurningMovementCountsChartOptionsDefaults {
 export type Plan = BasePlan
 
 interface Lane {
-  laneNumber: number | null
+  laneIdentifiers: string[]
   movementType: string
   volume: DataPoint[]
   laneType: number

@@ -4890,9 +4890,11 @@
       "Lane": {
         "type": "object",
         "properties": {
-          "laneNumber": {
-            "type": "integer",
-            "format": "int32",
+          "laneIdentifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           },
           "detectorCount": {

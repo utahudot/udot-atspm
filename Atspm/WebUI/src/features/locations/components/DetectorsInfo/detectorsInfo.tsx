@@ -25,6 +25,12 @@ const DataGridStyle: SxProps<Theme> = {
   },
 } as const
 
+// Sorts "2" before "10" and ignores letter case
+const laneCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+})
+
 interface CustomToolbarProps {
   location: LocationExpanded
 }
@@ -101,7 +107,7 @@ function DetectorsInfo({ location }: DetectorsInfoProps) {
       detectionHardware: detector.detectionHardware,
       latencyCorrection: detector.latencyCorrection,
       movementType: detector.movementType,
-      laneNumber: detector.laneNumber,
+      lanes: detector.laneIdentifiers?.join(', '),
       laneType: laneTypeOptions.find(
         (o) => o.abbreviation === detector.laneType
       )?.description,
@@ -219,11 +225,13 @@ function DetectorsInfo({ location }: DetectorsInfoProps) {
       },
     },
     {
-      field: 'laneNumber',
-      headerName: 'Lane Number',
+      field: 'lanes',
+      headerName: 'Lanes',
       editable: false,
       flex: 1,
       minWidth: 70,
+      sortComparator: (a: string | undefined, b: string | undefined) =>
+        laneCollator.compare(a ?? '', b ?? ''),
     },
     {
       field: 'laneType',
