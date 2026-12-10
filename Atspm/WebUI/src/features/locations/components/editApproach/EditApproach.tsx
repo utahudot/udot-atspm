@@ -290,12 +290,12 @@ function EditApproach({ approach }: ApproachAdminProps) {
   ])
 
   const confirmDeleteSelected = useCallback(() => {
-    selectedDetectorIds.forEach((id) => deleteDetector(id))
+    selectedDetectorIds.forEach((id) => deleteDetector(approach.id, id))
     setConfirmDelete(false)
     setDeleteMode(false)
     setSelectedDetectorIds([])
     addNotification({ title: 'Selected detectors deleted', type: 'success' })
-  }, [selectedDetectorIds, deleteDetector, addNotification])
+  }, [selectedDetectorIds, deleteDetector, approach.id, addNotification])
 
   const handleDeleteApproach = useCallback(() => {
     try {

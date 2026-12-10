@@ -22,7 +22,9 @@ const chart = (
   movementType: 'Thru',
   laneType: 'Vehicle',
   plans: [],
-  lanes: [{ laneNumber: 1, laneType: 1, movementType: 'Thru', volume: [] }],
+  lanes: [
+    { laneIdentifiers: ['1'], laneType: 1, movementType: 'Thru', volume: [] },
+  ],
   totalVolume: 100,
   peakHour: '08:00 - 09:00',
   peakHourVolume: 100,
@@ -81,31 +83,40 @@ describe('TMC regression coverage', () => {
     expect(data.table).toHaveLength(4)
   })
 
-  it('labels a nullable lane consistently in both the series and legend', () => {
+  it('labels unassigned and shared lanes consistently in both the series and legend', () => {
     const result = transform(
       [row('Vehicle', 'Thru', 100)],
       [
         chart({
           lanes: [
-            { laneNumber: null, laneType: 1, movementType: 'Thru', volume: [] },
+            {
+              laneIdentifiers: [],
+              laneType: 1,
+              movementType: 'Thru',
+              volume: [],
+            },
+            {
+              laneIdentifiers: ['1', '2'],
+              laneType: 1,
+              movementType: 'Thru',
+              volume: [],
+            },
           ],
           laneUtilizationFactor: null,
         }),
       ]
     )
     const option = result.data.charts[0].chart as EChartsOption
-    expect(option.series).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'Unassigned lane' }),
-      ])
-    )
-    expect(option.legend).toEqual(
-      expect.objectContaining({
-        data: expect.arrayContaining([
-          expect.objectContaining({ name: 'Unassigned lane' }),
-        ]),
-      })
-    )
+    for (const name of ['Unassigned lane', 'Lanes 1, 2']) {
+      expect(option.series).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name })])
+      )
+      expect(option.legend).toEqual(
+        expect.objectContaining({
+          data: expect.arrayContaining([expect.objectContaining({ name })]),
+        })
+      )
+    }
   })
 
   it('includes the peak date when the report spans multiple days', () => {

@@ -66,6 +66,16 @@ interface ApproachSlice {
   savedApproaches: ConfigApproach[] //used to check for unsaved changes
   hasUnsavedChanges: () => boolean
   channelMap: Map<number, number>
+  // Lanes each approach's lane strip keeps showing until the approach is
+  // saved, even once no detector is in them
+  keptLanes: Record<number, string[]>
+  keepLanes: (approachId: number, lanes: string[]) => void
+  // Changes a detector's lanes, keeping its old ones on the strip until save
+  setDetectorLanes: (
+    approachId: number,
+    detectorId: number,
+    lanes: string[]
+  ) => void
 
   updateApproaches: (newApproaches: ConfigApproach[]) => void
   addApproach: () => void
@@ -79,7 +89,7 @@ interface ApproachSlice {
 
   addDetector: (approachId: number) => void
   updateDetector: (detectorId: number, name: string, val: unknown) => void
-  deleteDetector: (detectorId: number) => void
+  deleteDetector: (approachId: number, detectorId: number) => void
 }
 
 export type LocationStore = LocationSlice & ApproachSlice
@@ -100,11 +110,15 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         )
       )
 
-      set(() => ({
+      set((state) => ({
         location: location ? location : null,
         approaches: approachList,
         savedApproaches: JSON.parse(JSON.stringify(approachList)),
         channelMap: newMap,
+        // Edits to the same location, such as its general options, keep the
+        // lanes; another location starts fresh
+        keptLanes:
+          location && location.id === state.location?.id ? state.keptLanes : {},
       }))
     },
 
@@ -118,7 +132,11 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         const saved = savedApproaches.find((s) => s.id === a.id)
         if (!saved) return true
 
-        if (stable(stripUIFlags(a)) !== stable(stripUIFlags(saved))) return true
+        if (
+          stable(withSortedLanes(stripUIFlags(a))) !==
+          stable(withSortedLanes(stripUIFlags(saved)))
+        )
+          return true
       }
       return false
     },
@@ -137,6 +155,40 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
 
     approaches: [],
     channelMap: new Map(),
+    keptLanes: {},
+
+    keepLanes: (approachId, lanes) => {
+      set((state) => ({
+        keptLanes: withKept(state.keptLanes, approachId, lanes),
+      }))
+    },
+
+    setDetectorLanes: (approachId, detectorId, lanes) => {
+      const { approaches, keptLanes } = get()
+      // Looked up by approach too: a copied detector's temporary id can
+      // match a real detector's on another approach
+      const owner = approaches.find((a) => a.id === approachId)
+      const detector = owner?.detectors.find((d) => d.id === detectorId)
+      if (!owner || !detector) return
+
+      set({
+        approaches: approaches.map((approach) =>
+          approach === owner
+            ? {
+                ...approach,
+                detectors: approach.detectors.map((d) =>
+                  d === detector ? { ...d, laneIdentifiers: lanes } : d
+                ),
+              }
+            : approach
+        ),
+        keptLanes: withKept(
+          keptLanes,
+          owner.id,
+          detector.laneIdentifiers ?? []
+        ),
+      })
+    },
 
     updateApproaches: (newApproaches) => {
       set(() => ({ approaches: newApproaches }))
@@ -157,17 +209,22 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateSavedApproach: (updatedApproach) => {
-      const { savedApproaches } = get()
+      const { savedApproaches, keptLanes } = get()
       const idx = savedApproaches.findIndex((a) => a.id === updatedApproach.id)
+      // Saving drops the lanes no detector is in
+      const lanesAfterSave = withoutApproach(keptLanes, updatedApproach.id)
 
       if (idx === -1) {
-        set({ savedApproaches: [...savedApproaches, updatedApproach] })
+        set({
+          savedApproaches: [...savedApproaches, updatedApproach],
+          keptLanes: lanesAfterSave,
+        })
         return
       }
 
       const copy = [...savedApproaches]
       copy[idx] = updatedApproach
-      set({ savedApproaches: copy })
+      set({ savedApproaches: copy, keptLanes: lanesAfterSave })
     },
 
     updateSavedApproaches: (updatedApproaches) => {
@@ -176,7 +233,10 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
 
     resetApproaches: () => {
       const { savedApproaches } = get()
-      set({ approaches: JSON.parse(JSON.stringify(savedApproaches)) })
+      set({
+        approaches: JSON.parse(JSON.stringify(savedApproaches)),
+        keptLanes: {},
+      })
     },
 
     addApproach: () => {
@@ -210,7 +270,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     copyApproach: (approach) => {
-      const { approaches } = get()
+      const { approaches, keptLanes } = get()
       const newApproach: ConfigApproach = {
         ...approach,
         id: Math.round(Math.random() * 10000),
@@ -224,7 +284,15 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
           detectorChannel: null,
         })),
       }
-      set({ approaches: [...approaches, newApproach] })
+      set({
+        approaches: [...approaches, newApproach],
+        // The copy's lane strip matches the original's
+        keptLanes: withKept(
+          keptLanes,
+          newApproach.id,
+          keptLanes[approach.id] ?? []
+        ),
+      })
     },
 
     deleteApproach: (approach) => {
@@ -246,6 +314,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         approaches: filtered,
         savedApproaches: toBaseline(filtered),
         channelMap: new Map(channelMap),
+        keptLanes: withoutApproach(get().keptLanes, approach.id),
       })
     },
 
@@ -255,6 +324,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         approaches: [],
         savedApproaches: [],
         channelMap: new Map(),
+        keptLanes: {},
         errors: null,
         warnings: null,
       })
@@ -273,7 +343,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         decisionPoint: null,
         dectectorIdentifier: '',
         distanceFromStopBar: null,
-        laneNumber: null,
+        laneIdentifiers: [],
         latencyCorrection: 0,
         movementDelay: null,
         detectionTypes: [],
@@ -318,9 +388,12 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       set({ approaches: updatedApproaches })
     },
 
-    deleteDetector: (detectorId) => {
-      const { approaches, channelMap } = get()
+    deleteDetector: (approachId, detectorId) => {
+      const { approaches, channelMap, keptLanes } = get()
       let shouldCallApi = false
+
+      const owner = approaches.find((a) => a.id === approachId)
+      const deleted = owner?.detectors.find((d) => d.id === detectorId)
 
       const updatedApproaches = approaches.map((approach) => {
         const index = approach.detectors.findIndex((d) => d.id === detectorId)
@@ -349,12 +422,35 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         approaches: updatedApproaches,
         savedApproaches: toBaseline(updatedApproaches),
         channelMap: new Map(channelMap),
+        // The deleted detector's lanes stay on the strip until the approach
+        // is saved
+        keptLanes:
+          owner && deleted
+            ? withKept(keptLanes, owner.id, deleted.laneIdentifiers ?? [])
+            : keptLanes,
       })
     },
   }))
 )
 
 const deepClone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+
+const withKept = (
+  keptLanes: Record<number, string[]>,
+  approachId: number,
+  lanes: string[]
+) => ({
+  ...keptLanes,
+  [approachId]: [...new Set([...(keptLanes[approachId] ?? []), ...lanes])],
+})
+
+const withoutApproach = (
+  keptLanes: Record<number, string[]>,
+  approachId: number
+) => {
+  const { [approachId]: _dropped, ...rest } = keptLanes
+  return rest
+}
 
 const toBaseline = (approaches: ConfigApproach[]) =>
   deepClone(approaches.map(stripUIFlags))
@@ -375,3 +471,12 @@ const stripUIFlags = (approach: ConfigApproach) => {
     detectors: approach.detectors.map(({ isNew: _dNew, ...d }) => d),
   }
 }
+
+// The backend sorts a detector's lanes on save, so their order isn't a change
+const withSortedLanes = (approach: ReturnType<typeof stripUIFlags>) => ({
+  ...approach,
+  detectors: approach.detectors.map((d) => ({
+    ...d,
+    laneIdentifiers: [...(d.laneIdentifiers ?? [])].sort(),
+  })),
+})

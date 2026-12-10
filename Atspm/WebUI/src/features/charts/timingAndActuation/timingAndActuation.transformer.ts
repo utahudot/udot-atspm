@@ -164,13 +164,15 @@ function transformData(data: RawTimingAndActuationData) {
     )
   }
 
-  const detectorSeries = generateDetectorSeriesData([
-    ...pedestrianEvents,
-    ...stopBarDetectors,
-    ...advanceCountDetectors,
-    ...laneByLanesDetectors,
-    ...advancePresenceDetectors,
-  ])
+  const detectorSeries = generateDetectorSeriesData(
+    [
+      ...pedestrianEvents,
+      ...advanceCountDetectors,
+      ...laneByLanesDetectors,
+      ...advancePresenceDetectors,
+    ],
+    stopBarDetectors
+  )
 
   legendData.push(
     {
@@ -325,20 +327,23 @@ export enum CycleColor {
   Grey = Color.Grey,
 }
 
+// Every detector shows its on events; stop-bar detectors also show their off
+// events and a line from on to off
 function generateDetectorSeriesData(
-  detectors: BasicDetectors[]
+  detectors: BasicDetectors[],
+  stopBarDetectors: BasicDetectors[]
 ): SeriesOption[] {
   const onSeriesData = []
   const offSeriesData = []
   const lineSeriesData = []
 
-  detectors.forEach((detector) => {
+  const addEvents = (detector: BasicDetectors, isStopBar: boolean) => {
     detector.events.forEach((event) => {
       if (!event.detectorOn) return
       const onPoint = [event?.detectorOn, detector.name]
       onSeriesData.push(onPoint)
 
-      if (!detector.name.includes('Stop')) return
+      if (!isStopBar) return
 
       const offPoint = [event.detectorOff, detector.name]
       offSeriesData.push(offPoint)
@@ -354,7 +359,10 @@ function generateDetectorSeriesData(
         ])
       }
     })
-  })
+  }
+
+  detectors.forEach((detector) => addEvents(detector, false))
+  stopBarDetectors.forEach((detector) => addEvents(detector, true))
 
   return [
     {

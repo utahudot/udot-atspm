@@ -1,6 +1,7 @@
 import { useGetDetectionType, useGetLocationType } from '@/api/config'
 import CalendarCell from '@/features/locations/components/Cell/CalendarCell'
 import CommentCell from '@/features/locations/components/Cell/CommentCell'
+import { LanesCell } from '@/features/locations/components/Cell/LanesCell'
 import { MultiSelectCell } from '@/features/locations/components/Cell/MultiSelectCell'
 import SelectCell from '@/features/locations/components/Cell/SelectCell'
 import { TextCell } from '@/features/locations/components/Cell/TextCell'
@@ -14,6 +15,10 @@ import {
   useLocationStore,
 } from '@/features/locations/components/editLocation/locationStore'
 import { DetectionType } from '@/features/locations/types'
+import {
+  getApproachLanes,
+  nextLaneNumber,
+} from '@/features/locations/utils/lanes'
 import { useMovementTypeOptions } from '@/features/locations/utils/useMovementTypeOptions'
 import {
   alpha,
@@ -65,15 +70,27 @@ const EditDetectors = ({
     })
   }
 
-  const { updateDetector, errors, setErrors, warnings, location, channelMap } =
-    useLocationStore((s) => ({
-      updateDetector: s.updateDetector,
-      errors: s.errors,
-      setErrors: s.setErrors,
-      warnings: s.warnings,
-      location: s.location,
-      channelMap: s.channelMap,
-    }))
+  const {
+    updateDetector,
+    errors,
+    setErrors,
+    warnings,
+    location,
+    channelMap,
+    keptLanes,
+    keepLanes,
+    setDetectorLanes,
+  } = useLocationStore((s) => ({
+    updateDetector: s.updateDetector,
+    errors: s.errors,
+    setErrors: s.setErrors,
+    warnings: s.warnings,
+    location: s.location,
+    channelMap: s.channelMap,
+    keptLanes: s.keptLanes[approach.id],
+    keepLanes: s.keepLanes,
+    setDetectorLanes: s.setDetectorLanes,
+  }))
 
   const movementTypeOptions = useMovementTypeOptions()
   const { data: dtData } = useGetDetectionType()
@@ -102,6 +119,19 @@ const EditDetectors = ({
   )
 
   const detectors = approach.detectors
+  // A lane stays on the strip until the approach is saved, even once no
+  // detector is in it, so lanes can be laid out first and assigned after.
+  const approachLanes = useMemo(
+    () =>
+      getApproachLanes([
+        keptLanes ?? [],
+        ...detectors.map((d) => d.laneIdentifiers),
+      ]),
+    [keptLanes, detectors]
+  )
+
+  // Adds the next lane number to every row's strip, assigned to no detector
+  const addLane = () => keepLanes(approach.id, [nextLaneNumber(approachLanes)])
   const rowCount = detectors.length + 1
   const colCount = 13
 
@@ -129,7 +159,7 @@ const EditDetectors = ({
               'Detection Types',
               'Hardware',
               'Latency Correction',
-              'Lane Number',
+              'Lanes',
               'Movement Type',
               'Lane Type',
               'Date Added',
@@ -286,14 +316,18 @@ const EditDetectors = ({
                       updateDetector(det.id, 'latencyCorrection', v)
                     }
                   />
-                  <TextCell
+                  <LanesCell
                     approachId={approach.id}
                     row={rowIdx}
                     col={4}
                     rowCount={rowCount}
                     colCount={colCount}
-                    value={det.laneNumber}
-                    onUpdate={(v) => updateDetector(det.id, 'laneNumber', v)}
+                    value={det.laneIdentifiers}
+                    approachLanes={approachLanes}
+                    onAddLane={addLane}
+                    onUpdate={(lanes) =>
+                      setDetectorLanes(approach.id, det.id, lanes)
+                    }
                   />
                   <SelectCell
                     approachId={approach.id}

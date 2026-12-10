@@ -55,6 +55,12 @@ import {
   RawTurningMovementCountsResponse,
 } from './types'
 
+// The report sends an empty list when a lane has no identifiers or its detectors disagree
+const laneLabel = (lanes: string[] | null | undefined) => {
+  if (!lanes?.length) return 'Unassigned lane'
+  return lanes.length === 1 ? `Lane ${lanes[0]}` : `Lanes ${lanes.join(', ')}`
+}
+
 export default function transformTurningMovementCountsData(
   response: RawTurningMovementCountsResponse
 ): TransformedChartResponse {
@@ -178,8 +184,7 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
 
   lanes.forEach((lane) => {
     legendData.push({
-      name:
-        lane.laneNumber == null ? 'Unassigned lane' : `Lane ${lane.laneNumber}`,
+      name: laneLabel(lane.laneIdentifiers),
       icon: SolidLineSeriesSymbol,
     })
   })
@@ -234,10 +239,7 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
   lanes.forEach((lane, i) => {
     series.push(
       ...createSeries({
-        name:
-          lane.laneNumber == null
-            ? 'Unassigned lane'
-            : `Lane ${lane.laneNumber}`,
+        name: laneLabel(lane.laneIdentifiers),
         data: transformSeriesData(lane.volume),
         type: 'line',
         binStepLineToggle: true,

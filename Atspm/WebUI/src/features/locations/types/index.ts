@@ -15,12 +15,9 @@
 // limitations under the License.
 // #endregion
 export * from './Approach'
-export type { default as ApproachDto } from './ApproachDto'
-export type { default as ConfigDataDto } from './ConfigDataDto'
 export * from './DetectionHardware'
 export * from './DetectionType'
 export * from './Detector'
-export type { default as DetectorDto } from './DetectorDto'
 export * from './Device'
 export * from './DirectionType'
 export type { directionType } from './DirectionType'

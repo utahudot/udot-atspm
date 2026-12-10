@@ -23,7 +23,7 @@ export interface Detector {
   minSpeedFilter?: number | null
   dateAdded: string
   dateDisabled: string | null
-  laneNumber: number | null
+  laneIdentifiers: string[]
   movementTypeId: string
   laneTypeId: string
   decisionPoint?: number | null
