@@ -24,16 +24,18 @@ namespace Utah.Udot.ATSPM.InfrastructureTests.Business.Watchdog
     public class WatchdogLoggingOptionsTests
     {
         [Fact]
-        public void RampDetectorEnd_Should_Use_EndScanDate()
+        public void RampDetectorEnd_Should_Use_StartScanDate_ForSameDayWindow()
         {
             var options = new WatchdogRampLoggingOptions
             {
                 RampMissedDetectorHitsStartScanDate = new DateTime(2026, 4, 24),
                 RampMissedDetectorHitsEndScanDate = new DateTime(2026, 4, 25),
-                RampDetectorEndHour = 19
+                RampDetectorStartHour = 7,
+                RampDetectorEndHour = 8
             };
 
-            Assert.Equal(new DateTime(2026, 4, 25, 19, 0, 0), options.RampDetectorEnd);
+            Assert.Equal(new DateTime(2026, 4, 24, 7, 0, 0), options.RampDetectorStart);
+            Assert.Equal(new DateTime(2026, 4, 24, 8, 0, 0), options.RampDetectorEnd);
         }
     }
 }

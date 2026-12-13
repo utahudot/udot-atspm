@@ -270,6 +270,81 @@ namespace Utah.Udot.ATSPM.Infrastructure.Services.WatchDogServices.Tests
         }
 
         [Fact]
+        public void CheckForLowRampDetectorHits_Should_IgnoreHitsOnEndScanDate()
+        {
+            var startScanDate = new DateTime(2026, 11, 17);
+            var endScanDate = new DateTime(2026, 11, 18);
+            var options = new WatchdogRampLoggingOptions
+            {
+                RampMissedDetectorHitsStartScanDate = startScanDate,
+                RampMissedDetectorHitsEndScanDate = endScanDate,
+                RampDetectorStartHour = 7,
+                RampDetectorEndHour = 8,
+                LowHitRampThreshold = 10
+            };
+            var detector = new Detector
+            {
+                Id = 1,
+                DetectorChannel = 1,
+                DetectionTypes = new List<DetectionType>
+                {
+                    new DetectionType { Id = (DetectionTypes)8 }
+                }
+            };
+            var location = new Location
+            {
+                Id = 1,
+                LocationIdentifier = "LOC1",
+                LocationTypeId = 2,
+                Approaches = new List<Approach>
+                {
+                    new Approach
+                    {
+                        Id = 1,
+                        LocationId = 1,
+                        Detectors = new List<Detector> { detector }
+                    }
+                }
+            };
+            var locationEvents = new List<IndianaEvent>();
+
+            for (var hit = 0; hit < 9; hit++)
+            {
+                locationEvents.Add(new IndianaEvent
+                {
+                    LocationIdentifier = location.LocationIdentifier,
+                    Timestamp = options.RampDetectorStart.AddMinutes(10 + hit),
+                    EventCode = 81,
+                    EventParam = 1
+                });
+            }
+
+            for (var hit = 0; hit < 10; hit++)
+            {
+                locationEvents.Add(new IndianaEvent
+                {
+                    LocationIdentifier = location.LocationIdentifier,
+                    Timestamp = endScanDate.AddHours(7).AddMinutes(10 + hit),
+                    EventCode = 81,
+                    EventParam = 1
+                });
+            }
+
+            var errors = new ConcurrentBag<WatchDogLogEvent>();
+
+            _watchDogRampLogService.CheckForLowRampDetectorHits(
+                location,
+                options,
+                locationEvents,
+                errors,
+                new List<short> { 81, 82 });
+
+            var error = Assert.Single(errors);
+            Assert.Equal(WatchDogIssueTypes.LowRampDetectorHits, error.IssueType);
+            Assert.Equal(detector.Id, error.ComponentId);
+        }
+
+        [Fact]
         public void CheckForLowRampDetectorHits_Should_IgnoreDetectorsWithoutRampDetectionTypes()
         {
             // Arrange
