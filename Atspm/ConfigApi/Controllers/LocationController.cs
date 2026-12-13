@@ -16,6 +16,7 @@
 #endregion
 
 using Asp.Versioning;
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Formatter;
 using Microsoft.AspNetCore.OData.Query;
@@ -163,12 +164,24 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         [HttpPost]
         [ProducesResponseType(typeof(TemplateLocationModifiedDto), Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> SyncLocation(int key)
+        public async Task<IActionResult> SyncLocation(int key, [FromQuery] string? date = null)
         {
+            DateOnly? reconciliationDate = null;
+            if (date != null)
+            {
+                if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ||
+                    day == DateOnly.MaxValue)
+                    return BadRequest("Choose a reconciliation date in yyyy-MM-dd format.");
+
+                reconciliationDate = day;
+            }
+
             try
             {
-                TemplateLocationModifiedDto modLocation = await _signalTemplateService.SyncNewLocationDetectorsAndApproaches(key);
-                return Ok(modLocation);
+                TemplateLocationModifiedDto modLocation = await _signalTemplateService.SyncNewLocationDetectorsAndApproaches(key, reconciliationDate);
+                // Keep the activation counts as a JSON object keyed by channel.
+                // The OData formatter projects dictionary entries as empty objects.
+                return new JsonResult(modLocation);
             }
             catch (ArgumentException e)
             {

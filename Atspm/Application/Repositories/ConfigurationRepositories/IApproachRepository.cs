@@ -24,6 +24,9 @@ namespace Utah.Udot.Atspm.Repositories.ConfigurationRepositories
     /// </summary>
     public interface IApproachRepository : IAsyncRepository<Approach>
     {
+        Task<bool> TransferPermissiveDetectorsAsync(int sourceApproachId, int sourcePhase, int targetApproachId,
+            int targetPhase, int opposingPhase, int[] detectorIds, string modifiedBy, CancellationToken cancellationToken, int[]? detectorIdsToDelete = null);
+
         #region ExtensionMethods
 
         //[Obsolete("Use GetList instead")]

@@ -23,9 +23,10 @@ const metadata = `<Schema>${Object.entries(enums)
   )
   .join('')}</Schema>`
 
-async function openScenario(page: Page, index: number, lanes = true, approachScenario?: typeof approachScenarios[number], decoder = 'VisionCameraAPI', unusedZone = false, configure?: (fixture: ReturnType<typeof loadMockScenario>) => void) {
+async function openScenario(page: Page, index: number, lanes = true, approachScenario?: typeof approachScenarios[number], decoder = 'VisionCameraAPI', unusedZone = false, configure?: (fixture: ReturnType<typeof loadMockScenario>) => void, guided = false) {
   // Leaflet's pending zoom transition can outlive the General tab on unmount.
   await page.addInitScript('window.L_DISABLE_3D = true')
+  await page.clock.setFixedTime(new Date(2026, 9, 1, 12))
 
   const fixture = loadMockScenario(index)
   if (approachScenario) fixture.approaches = approachScenario.location.approaches.map(a => ({
@@ -75,6 +76,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
   const unexpected: string[] = []
   page.on('pageerror', (error) => unexpected.push(error.message))
   let syncs = 0
+  const approachDates: (string | null)[] = []
   const origin = new URL(test.info().project.use.baseURL as string).origin
   await page.context().addCookies([
     { name: 'loggedIn', value: 'true', url: origin },
@@ -112,7 +114,12 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       return json({ firstName: 'Mock', lastName: 'Admin' })
     if (path.endsWith('/$metadata'))
       return route.fulfill({ contentType: 'application/xml', body: metadata })
-    if (path.endsWith(`/Location/${locationId}`)) return json(location)
+    if (path.endsWith('/testDownloadEnabled')) return json(guided)
+    if (guided && path.endsWith('/SaveTemplatedLocation')) {
+      return json({ ...location, ...request.postDataJSON(), id: locationId })
+    }
+    if (path.endsWith(`/Location/${locationId}`))
+      return json(guided ? { value: [location] } : location)
     if (
       path.endsWith('/GetLatestVersionOfAllLocations') ||
       path.endsWith('/GetLocationsForSearch')
@@ -120,6 +127,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       return json({ value: [location] })
     if (path.endsWith('/SyncLocation')) {
       syncs++
+      approachDates.push(url.searchParams.get('date'))
       return json(approachScenario?.expected ?? {})
     }
     if (path.includes('/Device/GetActiveDevicesByLocation'))
@@ -163,22 +171,36 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     }
     return route.continue()
   })
-  await page.goto(`/admin/locations/${locationId}`)
+  await page.goto(guided ? '/admin/locations' : `/admin/locations/${locationId}`)
   await expect(page.locator('.leaflet-container').first()).toBeVisible()
-  await page.getByRole('tab', { name: 'Approaches', exact: true }).click()
-  await page
-    .getByRole('button', { name: 'Reconcile Approaches', exact: true })
-    .click()
+  if (guided) {
+    await page.getByRole('button', { name: 'New Location' }).click()
+    const form = page.getByRole('dialog')
+    await form.getByLabel('Location Identifier').fill('GUIDED')
+    await form.getByRole('checkbox', { name: 'Copy existing Location' }).check()
+    await form.getByRole('combobox', { name: 'Location' }).fill('MOCK')
+    await page.getByRole('option', { name: 'MOCK - Mock @ Intersection' }).click()
+    await form.getByLabel('Latitude').fill('40')
+    await form.getByLabel('Longitude').fill('-111')
+    await form.getByLabel('Device IP Address - FIRCamera').fill('192.0.2.1')
+    await form.getByRole('button', { name: 'Create Location' }).click()
+    await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Run Reconciliation' }).click()
+  } else {
+    await page.getByRole('tab', { name: 'Approaches', exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Reconcile Approaches', exact: true })
+      .click()
+  }
   await expect.poll(() => syncs).toBe(1)
+  expect(approachDates).toEqual(['2026-10-01'])
   expect(reports).toHaveLength(0)
-  if (lanes) {
+  if (lanes && !guided) {
     await page.getByRole('tab', { name: 'Lanes', exact: true }).click()
-    await page
-      .getByLabel('Start (location time)', { exact: true })
-      .fill('2026-10-01T00:00')
-    await page
-      .getByLabel('End (exclusive)', { exact: true })
-      .fill('2026-10-02T00:00')
+    const minimum = page.getByLabel('Minimum observed count')
+    await expect(minimum).toHaveValue('5')
+    await minimum.fill('25')
     const serverReview = page.waitForResponse(
       (response) => new URL(response.url()).pathname === '/api/lane-reconciliation'
     )
@@ -192,6 +214,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     expect(reports).toHaveLength(1)
     expect(reports[0]).toMatchObject({
       locationIdentifier: 'MOCK',
+      reconciliationLocationId: locationId,
       decoder,
       deviceIds: [1],
       reconcileLanes: true,
@@ -200,9 +223,48 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     })
   }
   return {
-    fixture, writes, deletions, reports, unexpected, zoneRequests,
+    fixture, writes, deletions, reports, unexpected, zoneRequests, approachDates,
     get approachComparisons() { return syncs },
   }
+}
+
+test('changing the shared reconciliation date invalidates both reports and queries the new day', async ({ page }) => {
+  const state = await openScenario(page, 0)
+  const dialog = page.getByRole('dialog', { name: /^Reconcile Approaches/ })
+  const date = dialog.getByLabel('Reconciliation date')
+  await date.fill('2026-09-30')
+  await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeHidden()
+  await dialog.getByRole('tab', { name: 'Approaches' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeHidden()
+  await dialog.getByRole('button', { name: 'Compare approaches' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeVisible()
+  await dialog.getByRole('tab', { name: 'Lanes' }).click()
+  await dialog.getByRole('button', { name: 'Compare lanes' }).click()
+  await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
+
+  expect(state.approachDates).toEqual(['2026-10-01', '2026-09-30'])
+  expect(state.reports[1]).toMatchObject({
+    start: '2026-09-30T00:00',
+    end: '2026-10-01T00:00',
+    reconciliationLocationId: locationId,
+  })
+})
+
+for (const lanes of [false, true]) {
+  test(`guided setup opens the approach report ${lanes ? 'with' : 'without'} a lane decoder`, async ({ page }) => {
+    const scenario = await openScenario(
+      page, 0, lanes, approachScenarios[0], undefined, false, undefined, true
+    )
+    const dialog = page.getByRole('dialog', { name: /^Reconcile Approaches/ })
+    await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeVisible()
+    await expect(dialog.getByRole('tab', { name: 'Lanes' })).toHaveCount(lanes ? 1 : 0)
+
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Run Reconciliation' })).toBeEnabled()
+    expect(scenario.approachComparisons).toBe(1)
+    expect(scenario.reports).toHaveLength(0)
+  })
 }
 
 const expected = [
@@ -294,24 +356,20 @@ for (const [index, scenario] of mockScenarios.entries()) {
       await expect(rows.nth(2)).toContainText('85')
     }
     const choices = dialog.getByRole('button', {
-      name: /^(Add|Remove|Change) Channel/,
+      name: /^(Add|Remove|Change) Channel|^Split into through and turn detectors$|^Use the same zone for both detectors$/,
     })
     await expect(choices).toHaveCount(additions[index] + (index === 5 ? 1 : 0))
-    await expect(
-      dialog.getByRole('button', { name: 'Apply selected to editor' })
-    ).toBeDisabled()
-    for (const choice of await choices.all()) {
-      await expect(choice).toHaveAttribute('aria-pressed', 'false')
-      await choice.click()
-    }
-    expect(state.writes).toHaveLength(0)
-    if (await choices.count()) {
-      await dialog
-        .getByRole('button', { name: 'Apply selected to editor' })
-        .click()
+    await expect(dialog.getByRole('button', { name: 'Apply selected to editor' })).toHaveCount(0)
+    const count = await choices.count()
+    for (let step = 0; step < count; step++) {
+      await choices.first().click()
+      const editor = page.getByRole('dialog', { name: /^(Add detector for|Edit detector Channel|Remove detector Channel|Review detector changes)/ })
+      expect(state.writes).toHaveLength(0)
+      await editor.getByRole('button', { name: /^(Add detector to editor|Apply detector changes|Remove Channel \d+ from draft)$/ }).click()
       await expect(
         dialog.getByText(/Changes staged in the location editor/)
       ).toBeVisible()
+      await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
     }
     expect(state.writes).toHaveLength(0)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
@@ -368,17 +426,16 @@ for (const movement of ['Left', 'Right']) {
     const state = await openScenario(page, 3)
     const dialog = page.getByRole('dialog')
     await dialog
-      .getByRole('spinbutton', { name: `Channel for NB-18 ${movement}` })
-      .fill('130')
-    await dialog
       .getByRole('button', {
-        name: `Add Channel 130 zone NB-18 ${movement}`,
-        exact: true,
+        name: new RegExp(`^Add Channel \\d+ zone NB-18 ${movement}$`),
       })
       .click()
-    await dialog
-      .getByRole('button', { name: 'Apply selected to editor' })
-      .click()
+    const editor = page.getByRole('dialog', { name: 'Add detector for zone NB-18' })
+    const row = editor.getByRole('table', { name: 'detector table' }).getByRole('row').last()
+    await row.locator('td').nth(1).dblclick()
+    await row.getByRole('textbox').first().fill('130')
+    await row.getByRole('textbox').first().press('Enter')
+    await editor.getByRole('button', { name: 'Add detector to editor' }).click()
     await expect(
       dialog.getByText(/Changes staged in the location editor/)
     ).toBeVisible()
@@ -408,23 +465,24 @@ for (const movement of ['Left', 'Right']) {
   })
 }
 
-test('reopening the card preserves findings and unapplied lane selections', async ({
+test('reopening the card preserves findings after canceling a draft', async ({
   page,
 }) => {
   const state = await openScenario(page, 0)
   const dialog = page.getByRole('dialog')
   await dialog
     .getByRole('button', {
-      name: 'Add Channel 65 zone NB-18 Right',
+      name: 'Split into through and turn detectors',
       exact: true,
     })
     .click()
+  await page.getByRole('dialog', { name: 'Review detector changes' }).getByRole('button', { name: 'Cancel' }).click()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   expect(state.writes).toHaveLength(0)
   await page.getByRole('button', { name: 'Reconcile Approaches', exact: true }).click()
   await expect(dialog.getByRole('tab', { name: 'Lanes', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Add Channel 65 zone NB-18 Right', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('button', { name: 'Split into through and turn detectors', exact: true })).toBeEnabled()
   expect(state.approachComparisons).toBe(1)
   expect(state.reports).toHaveLength(1)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
@@ -503,7 +561,7 @@ for (const scenario of approachScenarios) {
       await page.getByRole('region', { name: 'Not Found detector channels' })
         .getByRole('button', { name: channel, exact: true }).click()
       await page.getByRole('button', { name: 'Remove selected', exact: true }).click()
-      await page.getByRole('button', { name: 'Confirm removal', exact: true }).click()
+      await page.getByRole('button', { name: 'Confirm detector deletion', exact: true }).click()
       expectedDeletes.push({ kind: 'Detector', id: detector.id })
       owner.detectors = owner.detectors.filter((d: any) => d.id !== detector.id)
     }
@@ -562,17 +620,20 @@ for (const scenario of approachScenarios) {
   })
 }
 
-test('lane selection and edited channel survive switching reconciliation tabs', async ({ page }) => {
-  const state = await openScenario(page, 0)
-  const channel = page.getByLabel('Channel for NB-18 Right')
-  await channel.fill('121')
-  const addition = page.getByRole('button', { name: 'Add Channel 121 zone NB-18 Right', exact: true })
-  await addition.click()
-  await expect(addition).toHaveAttribute('aria-pressed', 'true')
+test('staged detector changes survive switching reconciliation tabs', async ({ page }) => {
+  const state = await openScenario(page, 3)
+  await page.getByRole('button', { name: 'Add Channel 66 zone NB-18 Right', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Add detector for zone NB-18' })
+  const row = editor.getByRole('table', { name: 'detector table' }).getByRole('row').last()
+  await row.locator('td').nth(1).dblclick()
+  await row.getByRole('textbox').first().fill('121')
+  await row.getByRole('textbox').first().press('Enter')
+  await editor.getByRole('button', { name: 'Add detector to editor' }).click()
   await page.getByRole('tab', { name: 'Approaches', exact: true }).click()
   await page.getByRole('tab', { name: 'Lanes', exact: true }).click()
-  await expect(channel).toHaveValue('121')
-  await expect(addition).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/Changes staged in the location editor/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Add Channel .* zone NB-18 Right/ })).toHaveCount(0)
+  await expect(page.getByRole('row', { name: /NB-18 118, 121/ })).toBeVisible()
   expect(state.reports).toHaveLength(1)
   expect(state.writes).toHaveLength(0)
 })
@@ -581,8 +642,8 @@ test('lane selection and edited channel survive switching reconciliation tabs', 
 test('a new decoder can reconcile on the regular location page without a frontend adapter', async ({ page }) => {
   const state = await openScenario(page, 0, true, undefined, 'FutureRadar')
   await expect(page.getByLabel('Decoder', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Add Channel 65 zone NB-18 Right', exact: true }).click()
-  await page.getByRole('button', { name: 'Apply selected to editor' }).click()
+  await page.getByRole('button', { name: 'Split into through and turn detectors', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Review detector changes' }).getByRole('button', { name: 'Apply detector changes' }).click()
   await expect(page.getByText(/Changes staged/)).toBeVisible()
   expect(state.reports[0].decoder).toBe('FutureRadar')
   expect(state.writes).toHaveLength(0)
@@ -640,6 +701,7 @@ for (const kind of ['overlap', 'missing zone', 'missing lane number', 'unknown m
     })
     await page.getByRole('button', { name: 'Edit Channel 118', exact: true }).click()
     const editor = page.getByRole('dialog', { name: 'Edit detector Channel 118' })
+    await expect(editor.getByRole('columnheader', { name: 'Detector Identifier / Zone' })).toBeVisible()
     const row = editor.getByRole('table', { name: 'detector table' }).getByRole('row').last()
     await row.locator('td').nth(0).dblclick()
     await row.getByRole('textbox').first().fill('Corrected zone')

@@ -66,7 +66,13 @@ namespace Utah.Udot.Atspm.ValueObjects
         public string Role { get; set; }
         public int PhaseNumber { get; set; }
         public bool IsOverlap { get; set; }
+        public PermissiveConversionDto? PermissiveConversion { get; set; }
     }
+
+    public record PermissivePhaseOptionDto(int ApproachId, int PhaseNumber, string Description, int? OpposingPhaseNumber);
+
+    public record PermissiveConversionDto(
+        IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId);
 
     public class TemplateLocationModifiedDto
     {
@@ -107,6 +113,9 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// This is Detector Channels that occurred your current location but were not in the logs.
         /// </summary>
         public List<string> RemovedDetectors { get; set; } = new List<string>();
+
+        /// <summary>Recorded detector activations by configured channel, including zero counts.</summary>
+        public Dictionary<int, int> DetectorActivationCounts { get; set; } = new();
 
         /// <summary>Individual configured fields without matching events. Removal must not delete their approach or detectors.</summary>
         public List<MissingPhaseAssignmentDto> MissingPhaseAssignments { get; set; } = new List<MissingPhaseAssignmentDto>();

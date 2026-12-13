@@ -21,6 +21,7 @@ import {
   Detector,
   Location,
 } from '@/api/config'
+import { configRequest } from '@/lib/axios'
 import { devtools } from 'zustand/middleware'
 import { createWithEqualityFn } from 'zustand/traditional'
 
@@ -43,6 +44,11 @@ export interface ConfigDetector extends Omit<Detector, 'id' | 'approachId'> {
   approachId?: number
   isNew?: boolean
 }
+
+export const defaultDetectorIdentifier = (
+  locationIdentifier: string | null | undefined,
+  channel: number | string | null | undefined
+) => `${locationIdentifier ?? ''}${channel ?? ''}`
 
 interface LocationSlice {
   location: ConfigLocation | null
@@ -84,7 +90,7 @@ interface ApproachSlice {
   updateSavedApproaches: (updatedApproaches: ConfigApproach[]) => void
   resetApproaches: () => void
   copyApproach: (approach: ConfigApproach) => void
-  deleteApproach: (approach: ConfigApproach) => void
+  deleteApproach: (approach: ConfigApproach) => Promise<boolean>
   resetStore: () => void
 
   addDetector: (
@@ -93,7 +99,9 @@ interface ApproachSlice {
     properties?: Partial<ConfigDetector>
   ) => void
   updateDetector: (detectorId: number, name: string, val: unknown) => void
-  deleteDetector: (detectorId: number) => void
+  deleteDetector: (detectorId: number) => Promise<boolean>
+  reassignDetector: (detectorId: number, sourceApproachId: number, targetApproachId: number) => Promise<void>
+  transferPermissiveDetectors: (sourceId: number, sourcePhase: number, targetId: number, targetPhase: number, opposingPhase: number, detectorIdsToDelete: number[]) => Promise<void>
 }
 
 export type LocationStore = LocationSlice & ApproachSlice
@@ -265,26 +273,25 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       set({ approaches: [...approaches, newApproach] })
     },
 
-    deleteApproach: (approach) => {
-      const { approaches } = get()
-      const filtered = approaches.filter((a) => a.id !== approach.id)
-
+    deleteApproach: async (approach) => {
+      const locationId = get().location?.id
       if (!approach.isNew) {
         try {
-          deleteApproachFromKey(approach.id)
-        } catch (err) {
-          console.error(err)
+          await deleteApproachFromKey(approach.id)
+        } catch {
+          return false
         }
       }
-
-      const approachDetectors = approach.detectors.map((d) => d.id)
-      const { channelMap } = get()
-      approachDetectors.forEach((id) => channelMap.delete(id))
-      set({
-        approaches: filtered,
-        savedApproaches: toBaseline(filtered),
-        channelMap: new Map(channelMap),
+      if (get().location?.id !== locationId) return true
+      set((state) => {
+        const detectorIds = new Set(state.approaches.find((entry) => entry.id === approach.id)?.detectors.map((d) => d.id))
+        return {
+          approaches: state.approaches.filter((entry) => entry.id !== approach.id),
+          savedApproaches: state.savedApproaches.filter((entry) => entry.id !== approach.id),
+          channelMap: new Map([...state.channelMap].filter(([id]) => !detectorIds.has(id))),
+        }
       })
+      return true
     },
 
     resetStore: () => {
@@ -301,7 +308,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     addDetector: (approachId, detectorChannel, properties) => {
-      const { approaches, updateApproach, setScrollToDetector } = get()
+      const { approaches, location, updateApproach, setScrollToDetector } = get()
       const approach = approaches.find((a) => a.id === approachId)
       if (!approach) return
 
@@ -333,6 +340,11 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       Object.assign(newDetector, fields)
       if (detectorChannel != null) {
         newDetector.detectorChannel = detectorChannel
+      }
+      if (newDetector.detectorChannel && !newDetector.dectectorIdentifier?.trim()) {
+        newDetector.dectectorIdentifier = defaultDetectorIdentifier(
+          location?.locationIdentifier, newDetector.detectorChannel
+        )
       }
 
       // Reconciliation supplies the channel before the detector reaches the editor.
@@ -379,42 +391,93 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       set({ approaches: updatedApproaches })
     },
 
-    deleteDetector: (detectorId) => {
-      const { approaches, channelMap } = get()
-      let shouldCallApi = false
-
-      const updatedApproaches = approaches.map((approach) => {
-        const index = approach.detectors.findIndex((d) => d.id === detectorId)
-        if (index === -1) {
-          return approach
-        }
-        const filtered = approach.detectors.filter((d) => {
-          if (d.id === detectorId && !d.isNew) {
-            shouldCallApi = true
-          }
-          return d.id !== detectorId
-        })
-        return { ...approach, detectors: filtered }
-      })
-
-      if (shouldCallApi) {
+    deleteDetector: async (detectorId) => {
+      const { approaches, location } = get()
+      const detector = approaches.flatMap((a) => a.detectors).find((d) => d.id === detectorId)
+      if (!detector) return false
+      if (!detector.isNew) {
         try {
-          deleteDetectorFromKey(detectorId)
-        } catch (err) {
-          console.error(err)
+          await deleteDetectorFromKey(detectorId)
+        } catch {
+          return false
         }
       }
+      if (get().location?.id !== location?.id) return true
+      const withoutDetector = (items: ConfigApproach[]) => items.map((approach) => ({
+        ...approach,
+        detectors: approach.detectors.filter((d) => d.id !== detectorId),
+      }))
+      set((state) => ({
+        approaches: withoutDetector(state.approaches),
+        savedApproaches: withoutDetector(state.savedApproaches),
+        channelMap: new Map([...state.channelMap].filter(([id]) => id !== detectorId)),
+      }))
+      return true
+    },
 
-      set({
-        approaches: updatedApproaches,
-        // Only the deletion is persisted. Assignment edits and other drafts still
-        // await Save and must not be copied into the reset/unsaved-change baseline.
-        savedApproaches: get().savedApproaches.map((approach) => ({
-          ...approach,
-          detectors: approach.detectors.filter((d) => d.id !== detectorId),
-        })),
-        channelMap: new Map([...channelMap].filter(([id]) => id !== detectorId)),
+    reassignDetector: async (detectorId, sourceApproachId, targetApproachId) => {
+      const { location } = get()
+      await configRequest<void>({
+        method: 'POST',
+        url: `/Detector/${detectorId}/Reassign`,
+        data: { sourceApproachId, targetApproachId },
       })
+      if (get().location?.id !== location?.id) return
+      const moveDetector = (items: ConfigApproach[]) => {
+        const detector = items.find((a) => a.id === sourceApproachId)?.detectors.find((d) => d.id === detectorId)
+        if (!detector || !items.some((a) => a.id === targetApproachId)) return items
+        return items.map((approach) => {
+          if (approach.id === sourceApproachId)
+            return { ...approach, detectors: approach.detectors.filter((d) => d.id !== detectorId) }
+          if (approach.id === targetApproachId)
+            return { ...approach, detectors: [...approach.detectors, { ...detector, approachId: targetApproachId }] }
+          return approach
+        })
+      }
+      set((state) => ({
+        approaches: moveDetector(state.approaches),
+        savedApproaches: moveDetector(state.savedApproaches),
+      }))
+    },
+
+    transferPermissiveDetectors: async (sourceId, sourcePhase, targetId, targetPhase, opposingPhase, detectorIdsToDelete) => {
+      const { location, approaches, savedApproaches } = get()
+      const source = approaches.find(approach => approach.id === sourceId)
+      const target = approaches.find(approach => approach.id === targetId)
+      const matchesSaved = (approach: ConfigApproach) => {
+        const saved = savedApproaches.find(entry => entry.id === approach.id)
+        return saved && JSON.stringify(normalize(stripUIFlags(approach))) ===
+          JSON.stringify(normalize(stripUIFlags(saved)))
+      }
+      if (!source || !target || !matchesSaved(source) || !matchesSaved(target))
+        throw new Error('Save or discard edits on these two approaches before transferring detectors.')
+
+      const moving = source.detectors.filter(detector => !detectorIdsToDelete.includes(detector.id))
+      await configRequest<void>({
+        method: 'POST',
+        url: `/Approach/${sourceId}/TransferPermissiveDetectors`,
+        data: { sourcePhase, targetApproachId: targetId, targetPhase, opposingPhase,
+          detectorIds: moving.map(detector => detector.id), detectorIdsToDelete },
+      })
+      if (get().location?.id !== location?.id) return
+
+      const transfer = (items: ConfigApproach[]) => items.filter(approach => approach.id !== sourceId).map(approach => {
+        if (approach.id !== targetId) return approach
+        return {
+          ...approach,
+          permissivePhaseNumber: opposingPhase,
+          isPermissivePhaseOverlap: false,
+          detectors: [...approach.detectors, ...moving.map(detector => ({
+            ...detector,
+            approachId: targetId,
+          }))],
+        }
+      })
+      set(state => ({
+        approaches: transfer(state.approaches),
+        savedApproaches: transfer(state.savedApproaches),
+        channelMap: new Map([...state.channelMap].filter(([id]) => !detectorIdsToDelete.includes(id))),
+      }))
     },
 
     setScrollToApproach: (approachId) => set({ scrollToApproach: approachId }),

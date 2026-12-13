@@ -43,6 +43,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -88,6 +91,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -133,6 +137,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -178,6 +183,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -212,6 +218,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -268,6 +275,9 @@
       "removedDetectors": [
         "118"
       ],
+      "detectorActivationCounts": {
+        "118": 0
+      },
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -323,6 +333,9 @@
         119
       ],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -368,6 +381,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -445,6 +461,9 @@
       "removedDetectors": [
         "118"
       ],
+      "detectorActivationCounts": {
+        "118": 0
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 2,
@@ -501,6 +520,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -557,6 +577,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -617,6 +638,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Flashing yellow arrow (FYA) events were observed for identifiers 1, 5. Review the left-turn configuration manually to ensure the protected/permissive assignments and overlap settings are correct."
@@ -664,6 +686,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -709,6 +732,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -754,6 +778,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -799,6 +824,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -842,6 +868,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -885,6 +912,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -924,6 +952,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -963,6 +992,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1014,6 +1044,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1069,6 +1100,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1110,6 +1142,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1160,6 +1193,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1210,6 +1244,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1260,6 +1295,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1308,6 +1344,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1360,6 +1397,7 @@
       ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1414,6 +1452,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian overlap 4 was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase."
@@ -1459,6 +1498,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian overlap 4 was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase."
@@ -1504,6 +1544,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian overlap 4 was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase."
@@ -1549,6 +1590,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1588,6 +1630,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1633,6 +1676,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1672,6 +1716,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -1717,6 +1762,7 @@
       ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian phase 4 was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase."
@@ -1764,6 +1810,7 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1833,6 +1880,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1893,6 +1943,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -1953,6 +2006,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -2009,6 +2065,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -2067,6 +2126,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 1
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,
@@ -2114,6 +2176,9 @@
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
+      "detectorActivationCounts": {
+        "118": 0
+      },
       "missingPhaseAssignments": [
         {
           "approachId": 1,

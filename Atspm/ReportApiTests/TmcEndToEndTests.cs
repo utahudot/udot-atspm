@@ -57,13 +57,15 @@ public class TmcEndToEndTests
     private sealed class Fixture : IDisposable
     {
         public TestServer Server; public HttpClient Client; public Camera Camera=new(); public List<Device> Devices;
-        public Fixture(int count=1,bool? enabled=true, IEventLogRepository statistics=null, List<IndianaEvent> indiana=null, Action<IServiceCollection> configure=null)
+        public Fixture(int count=1,bool? enabled=true, IEventLogRepository statistics=null, List<IndianaEvent> indiana=null, Action<IServiceCollection> configure=null, bool historicalVersionAvailable=true)
         {
             var location=new Location { Id=1,LocationIdentifier="1",PrimaryName="Test",Latitude=33.35,Longitude=-111.79 };
             Devices=Enumerable.Range(1,count).Select(i=>new Device { Id=i,LocationId=1,Location=location,DeviceIdentifier=i.ToString(),Ipaddress="127.0.0.1",DeviceType=DeviceTypes.FIRCamera,DeviceStatus=DeviceStatus.Active,
                 DeviceProperties=new(){["TmcDecoder"]=nameof(VisionCameraAPI)}, DeviceConfiguration=new(){Port=8080,Path="/api/v1/cameras",Product=new(){Manufacturer="Econolite",Model="Vision"}} }).ToList();
             var repo=new Mock<IDeviceRepository>(); repo.Setup(r=>r.GetList()).Returns(()=>Devices.AsQueryable());
-            var locations=new Mock<ILocationRepository>(); locations.Setup(r=>r.GetLatestVersionOfLocation("1",It.IsAny<DateTime>())).Returns(location);
+            var locations=new Mock<ILocationRepository>();
+            locations.Setup(r=>r.GetLatestVersionOfLocation("1",It.IsAny<DateTime>())).Returns(historicalVersionAvailable ? location : null);
+            locations.Setup(r=>r.GetList()).Returns(new[] { location }.AsQueryable());
             var events=new Mock<IIndianaEventLogRepository>(); events.Setup(r=>r.GetEventsBetweenDates(It.IsAny<string>(),It.IsAny<DateTime>(),It.IsAny<DateTime>())).Returns(indiana ?? new List<IndianaEvent>());
             Server=new TestServer(new WebHostBuilder().ConfigureAppConfiguration(c=>c.AddInMemoryCollection(enabled.HasValue
                 ? new Dictionary<string,string>{{"Features:TmcDeviceSources",enabled.Value.ToString()}}
@@ -110,6 +112,21 @@ public class TmcEndToEndTests
         f.Client.PostAsJsonAsync("/api/v1/TurningMovementCounts/getReportData", new {
             source="devices", decoder, deviceIds=f.Devices.Select(d => d.Id).ToArray(), locationIdentifier="1", reconcileLanes=true,
             start="2026-09-25T10:00:00", end="2026-09-25T11:00:00", binSize=15 });
+
+    [Fact]
+    public async Task LaneReconciliationUsesTheEditedVersionForAFullDayOfOlderCounts()
+    {
+        using var fixture = new Fixture(historicalVersionAvailable: false);
+        using var response = await fixture.Client.PostAsJsonAsync("/api/v1/TurningMovementCounts/getReportData", new
+        {
+            source = "devices", deviceIds = new[] { 1 }, locationIdentifier = "1",
+            reconcileLanes = true, reconciliationLocationId = 1, binSize = 15,
+            start = "2026-09-25T00:00:00", end = "2026-09-26T00:00:00"
+        });
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Single(result.RootElement.GetProperty("zoneEvidence").EnumerateArray());
+    }
 
     [Fact]
     public async Task LaneAliasesUseOneInventoryOwnerWithoutBlockingWarning()

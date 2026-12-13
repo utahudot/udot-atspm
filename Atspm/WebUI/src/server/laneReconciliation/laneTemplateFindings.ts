@@ -3,46 +3,49 @@ import type {
   LaneComparisonInput,
   LaneDetectorInput,
   LaneReviewRequest,
+  ManualDetectorTemplateMatch,
+  TemplateDetectorMatch,
 } from '@/features/locations/components/ReconcileLanes/laneReviewContract'
 import {
   configuredMovements,
+  isExitLane,
   movementLabels,
   type Recommendation,
 } from '@/features/locations/components/ReconcileLanes/reconcileLanes'
 
 type Assignment = { approach: LaneApproachInput; detector: LaneDetectorInput }
+type TemplateAssignment = Assignment & TemplateDetectorMatch
 type Finding = { supported: boolean; context: string }
 
 const directions = ['NA', 'NB', 'SB', 'EB', 'WB', 'NE', 'NW', 'SE', 'SW']
 const directionCode = (value: unknown) =>
   typeof value === 'number' ? directions[value] : value
 
-function sameLane(current: Assignment, reference: Assignment) {
-  const currentDirection = directionCode(current.approach.directionTypeId)
-  const currentPhase = current.approach.protectedPhaseNumber
+function sameApproach(current: LaneApproachInput, reference: LaneApproachInput) {
+  const currentDirection = directionCode(current.directionTypeId)
+  const currentPhase = current.protectedPhaseNumber
   const phaseMatches = currentPhase
-    ? currentPhase === reference.approach.protectedPhaseNumber &&
-      Boolean(current.approach.isProtectedPhaseOverlap) ===
-        Boolean(reference.approach.isProtectedPhaseOverlap)
-    : !!current.approach.permissivePhaseNumber &&
-      !reference.approach.protectedPhaseNumber &&
-      current.approach.permissivePhaseNumber ===
-        reference.approach.permissivePhaseNumber &&
-      Boolean(current.approach.isPermissivePhaseOverlap) ===
-        Boolean(reference.approach.isPermissivePhaseOverlap)
+    ? currentPhase === reference.protectedPhaseNumber &&
+      Boolean(current.isProtectedPhaseOverlap) === Boolean(reference.isProtectedPhaseOverlap)
+    : !!current.permissivePhaseNumber &&
+      !reference.protectedPhaseNumber &&
+      current.permissivePhaseNumber === reference.permissivePhaseNumber &&
+      Boolean(current.isPermissivePhaseOverlap) === Boolean(reference.isPermissivePhaseOverlap)
+  return !!currentDirection && currentDirection !== 'NA' &&
+    currentDirection === directionCode(reference.directionTypeId) && phaseMatches
+}
+
+function sameLane(current: Assignment, reference: Assignment) {
   return (
-    !!currentDirection &&
-    currentDirection !== 'NA' &&
-    currentDirection === directionCode(reference.approach.directionTypeId) &&
-    phaseMatches &&
+    sameApproach(current.approach, reference.approach) &&
     Number(current.detector.laneNumber) > 0 &&
-    Number(current.detector.laneNumber) ===
-      Number(reference.detector.laneNumber) &&
+    Number(current.detector.laneNumber) === Number(reference.detector.laneNumber) &&
     ['1', 'V'].includes(String(reference.detector.laneType))
   )
 }
 
 function describeAssignment({ approach, detector }: Assignment) {
+  const exit = isExitLane(detector.laneType)
   const label = configuredMovements(detector.movementType)
     .map((movement) => movementLabels[movement])
     .join('/')
@@ -50,7 +53,8 @@ function describeAssignment({ approach, detector }: Assignment) {
     approach.description,
     `channel ${detector.detectorChannel}`,
     detector.laneNumber && `lane ${detector.laneNumber}`,
-    label,
+    exit && 'Exit lane type',
+    exit && label ? `configured movement ${label}` : label,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -70,17 +74,14 @@ export function laneTemplateFindings(
       )
     )
   )
-  const assignments: Assignment[] = (reference ?? []).flatMap((approach) =>
-    (approach.detectors ?? [])
-      .filter(
-        (detector) =>
-          !detector.dateDisabled &&
-          Number(detector.detectorChannel) > 64 &&
-          detector.dectectorIdentifier?.trim()
-      )
-      .map((detector) => ({ approach, detector }))
+  const assignments: TemplateAssignment[] = (reference ?? []).flatMap((approach, approachIndex) =>
+    (approach.detectors ?? []).flatMap((detector, detectorIndex) =>
+      !detector.dateDisabled && Number(detector.detectorChannel) > 64 && detector.dectectorIdentifier?.trim()
+        ? [{ approach, detector, approachIndex, detectorIndex }]
+        : []
+    )
   )
-  const byZone = new Map<string, Assignment[]>()
+  const byZone = new Map<string, TemplateAssignment[]>()
   const byChannel = new Map<number, Assignment[]>()
   for (const entry of assignments) {
     const zone = entry.detector.dectectorIdentifier!
@@ -90,6 +91,8 @@ export function laneTemplateFindings(
   }
 
   const findings = new Map<string, Finding>()
+  const preferredChannels = new Map<string, (number | undefined)[]>()
+  const recommendationTemplates = new Map<string, (TemplateDetectorMatch | null)[]>()
   for (const recommendation of recommendations) {
     const current = saved.get(recommendation.detectorId)
     const zone =
@@ -117,15 +120,36 @@ export function laneTemplateFindings(
       })
       continue
     }
+    if (recommendation.movements && recommendation.movements.length > 1) {
+      const matchesByMovement = recommendation.movements.slice(1).map(movement => {
+        const matches = exact.filter(entry => {
+          const channel = Number(entry.detector.detectorChannel)
+          const movements = configuredMovements(entry.detector.movementType)
+          return sameLane(current, entry) && Number.isInteger(channel) &&
+            movements.length === 1 && movements[0] === movement
+        })
+        return matches.length === 1 ? matches[0] : undefined
+      })
+      preferredChannels.set(recommendation.id, matchesByMovement.map(entry =>
+        entry && Number(entry.detector.detectorChannel)
+      ))
+      recommendationTemplates.set(recommendation.id, matchesByMovement.map(entry =>
+        entry ? { approachIndex: entry.approachIndex, detectorIndex: entry.detectorIndex } : null
+      ))
+    }
+    const shared = recommendation.sharedZoneDetectorId === undefined
+      ? undefined
+      : saved.get(recommendation.sharedZoneDetectorId)
     const observedMovements =
       recommendation.movements ??
-      configuredMovements(current.detector.movementType)
+      [...configuredMovements(current.detector.movementType),
+        ...configuredMovements(shared?.detector.movementType)]
     const templateMovements = new Set(
       exact.flatMap(({ detector }) =>
         configuredMovements(detector.movementType)
       )
     )
-    const newMovements = recommendation.zoneChange
+    const newMovements = recommendation.zoneChange || recommendation.action === 'splitThroughTurn'
       ? observedMovements
       : observedMovements.slice(1)
     const movementEvidence = recommendation.movementEvidence
@@ -154,6 +178,27 @@ export function laneTemplateFindings(
 
   return {
     findings,
+    preferredChannels,
+    recommendationTemplates,
+    matchDetector: (zone: string, requestedMovements?: string[]): ManualDetectorTemplateMatch | undefined => {
+      const zoneEntries = byZone.get(zone) ?? []
+      const entries = zoneEntries.filter(({ detector }) => {
+        if (!requestedMovements?.length) return true
+        const assigned = configuredMovements(detector.movementType)
+        return assigned.length === 1 && requestedMovements.includes(assigned[0])
+      })
+      const zoneOnly = entries.length === 0 && zoneEntries.length === 1 &&
+        ['V', '1'].includes(String(zoneEntries[0].detector.laneType))
+      const match = entries.length === 1 ? entries[0] : zoneOnly ? zoneEntries[0] : undefined
+      if (!match) return undefined
+      const { approach, approachIndex, detectorIndex } = match
+      const destinations = approaches.filter(current => sameApproach(current, approach))
+      return {
+        approachIndex, detectorIndex,
+        destinationId: destinations.length === 1 ? destinations[0].id : undefined,
+        zoneOnly: zoneOnly ? true : undefined,
+      }
+    },
     describeZone: (zone: string) => {
       const entries = byZone.get(zone)
       return entries?.length

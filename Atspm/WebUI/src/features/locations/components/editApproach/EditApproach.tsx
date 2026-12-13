@@ -14,6 +14,7 @@ import EditApproachGrid from '@/features/locations/components/EditApproachGrid'
 import EditDetectors from '@/features/locations/components/editDetector/EditDetectors'
 import {
   ConfigApproach,
+  defaultDetectorIdentifier,
   useLocationStore,
 } from '@/features/locations/components/editLocation/locationStore'
 import { getDirectionAccentColor } from '@/features/locations/utils/directionAccent'
@@ -183,9 +184,9 @@ function EditApproach({ approach }: ApproachAdminProps) {
           ? 0
           : Number(det.latencyCorrection)
 
-      det.dectectorIdentifier =
-        det?.dectectorIdentifier ||
-        locationIdentifier + (det.detectorChannel || '')
+      if (!det.dectectorIdentifier?.trim()) {
+        det.dectectorIdentifier = defaultDetectorIdentifier(locationIdentifier, det.detectorChannel)
+      }
 
       det.detectionTypes.forEach((dType) => {
         dType.id = findDetectionType(dType.abbreviation)?.value
@@ -287,18 +288,19 @@ function EditApproach({ approach }: ApproachAdminProps) {
     updateSavedApproach,
   ])
 
-  const confirmDeleteSelected = useCallback(() => {
-    selectedDetectorIds.forEach((id) => deleteDetector(id))
+  const confirmDeleteSelected = useCallback(async () => {
+    const results = await Promise.all(selectedDetectorIds.map((id) => deleteDetector(id)))
     setConfirmDelete(false)
     setDeleteMode(false)
     setSelectedDetectorIds([])
-    addNotification({ title: 'Selected detectors deleted', type: 'success' })
+    const succeeded = results.every(Boolean)
+    addNotification({ title: succeeded ? 'Selected detectors deleted' : 'Some detectors could not be deleted', type: succeeded ? 'success' : 'error' })
   }, [selectedDetectorIds, deleteDetector, addNotification])
 
-  const handleDeleteApproach = useCallback(() => {
+  const handleDeleteApproach = useCallback(async () => {
     try {
-      deleteApproachInStore(approach)
-      addNotification({ title: 'Approach deleted', type: 'success' })
+      const deleted = await deleteApproachInStore(approach)
+      addNotification({ title: deleted ? 'Approach deleted' : 'Approach could not be deleted', type: deleted ? 'success' : 'error' })
     } catch (error) {
       console.error('Failed to delete:', error)
       addNotification({

@@ -119,6 +119,25 @@ public class CameraImportTimestampTests
         Assert.Contains("location coordinates", error.Message);
     }
 
+    [Fact]
+    public void VisionImporterRoutesEachMovementToOnlyItsMatchingDetectorWhenTheyShareAZone()
+    {
+        var device = IndianaDevice(39.32, -111.09);
+        device.Location.Approaches.Single().Detectors.Add(new Detector
+        {
+            DectectorIdentifier = "NB-18", DetectorChannel = 65,
+            MovementType = Utah.Udot.Atspm.Data.Enums.MovementTypes.L
+        });
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""
+            {"detections":[
+                {"zoneName":"NB-18","direction":"Through","time":"2026-09-25T13:45:00"},
+                {"zoneName":"NB-18","direction":"LeftTurn","time":"2026-09-25T13:45:01"}
+            ]}
+            """));
+        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream);
+        Assert.Equal(new short[] { 18, 65 }, rows.Select(row => row.EventParam).ToArray());
+    }
+
     private static Device IndianaDevice(double latitude, double longitude)
     {
         var device = VisionCameraAPITests.Request().Device;

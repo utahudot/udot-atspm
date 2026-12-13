@@ -79,6 +79,23 @@ namespace Utah.Udot.Atspm.Infrastructure.Repositories.ConfigurationRepositories
 
         #region IDetectorRepository
 
+        public async Task<bool> ReassignAsync(int detectorId, int sourceApproachId, int targetApproachId, string modifiedBy, CancellationToken cancellationToken)
+        {
+            if (sourceApproachId == targetApproachId) return false;
+
+            var modified = DateTimeOffset.UtcNow;
+            var affected = await _db.Set<Detector>()
+                .Where(detector => detector.Id == detectorId && detector.ApproachId == sourceApproachId &&
+                    _db.Set<Approach>().Any(target => target.Id == targetApproachId &&
+                        target.LocationId == detector.Approach.LocationId &&
+                        !target.Detectors.Any(existing => existing.DetectorChannel == detector.DetectorChannel)))
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(detector => detector.ApproachId, targetApproachId)
+                    .SetProperty(detector => detector.Modified, modified)
+                    .SetProperty(detector => detector.ModifiedBy, modifiedBy), cancellationToken);
+            return affected == 1;
+        }
+
         #endregion
     }
 }

@@ -8,7 +8,7 @@ The location toolbar has one **Reconcile Approaches** action. Controller-event a
 
 The Report API evaluates the active devices at the location using their saved decoder selections. The **Lanes** tab is available when a configured decoder can supply lane evidence for a device. **Get Zones** is available when at least one of those devices also has a unique compatible zone provider. Capability discovery uses saved configuration and does not contact the device. Camera TMC reporting and manual test downloads retain their own feature settings.
 
-The combined dialog starts approach comparison on opening. Lane comparison starts only after selecting **Lanes** and clicking **Compare lanes**. Tabs retain their review results, selections, and edited channels. Closing the dialog discards its lane review; changes already applied to the editor remain. Closing through Escape, the backdrop, or Close is blocked while either comparison is busy. Changed configuration or lane inputs invalidate the previous lane review before it can be applied.
+The combined dialog starts approach comparison when there is no saved result in the editor session. Lane comparison starts after selecting **Lanes** and clicking **Compare lanes**. Reopening the dialog restores both reports and the active tab. Use the compare buttons to refresh either report. Closing through Escape, the backdrop, or Close is blocked while either comparison is busy. Changed configuration or lane inputs invalidate the previous lane review before it can be applied.
 
 ## Approach reconciliation
 
@@ -36,6 +36,7 @@ When `PedsAre1to1` is enabled, reconciliation skips pedestrian phase and pedestr
 - **Found** separates Phases, Overlaps, and Detector Channels. New phases/overlaps use the shared approach editor. An overlap can be added to a new approach or an available assignment on an existing approach; existing assignments are not silently overwritten.
 - A new detector must belong to an approach. The shared detector editor exposes its properties before adding the draft.
 - **Not Found** shows the existing approach editor and missing assignments together. Removing an assignment retains the approach and detectors only if a protected or permissive vehicle assignment remains. Removing protected sets its number to `0`; removing permissive or pedestrian sets it to null. The corresponding overlap flag is cleared. Bulk removal enforces the same constraint.
+- Each configured detector under a flagged approach shows the Config API's recorded activation count for the comparison period. A detector can be active even when that approach's phase was unobserved. Reassigning a detector saves it to another existing approach in the same location version while preserving its ID, channel, and settings. Individual deletion and whole-approach deletion take effect on confirmation. The whole-approach confirmation includes detectors with recorded activity.
 - **Delete entire approach** is a separately confirmed action and also deletes its detectors. Removing the last vehicle assignment is not offered as a way to leave an invalid approach.
 - Phase/overlap edits and additions are staged in the location editor and require saving. Existing detector and whole-approach deletion use the existing immediate API deletion paths; they are not merely draft removals. The confirmation distinguishes detector deletion from staged assignment changes. In the scenario tool all actions affect mock state only.
 
@@ -43,23 +44,24 @@ When `PedsAre1to1` is enabled, reconciliation skips pedestrian phase and pedestr
 
 The current location includes any template applied at creation. Compare Lanes uses the same device configuration decoder list as the TMC report and offers decoders that support lane evidence. Config API independently selects a zone provider using the saved device hardware. `VisionCameraAPI` supplies evidence, and `VisionDeviceZoneProvider` supplies configuration.
 
-After reading those sources, the editor sends its current detector draft, inventory, counts, threshold, and optional reference to the Web UI server's lane reconciliation endpoint. The server returns findings, template explanations, and proposed channel defaults. The browser displays the response and stages reviewer selections. A template change reuses the evidence from the current comparison.
+After reading those sources, the editor sends its current detector draft, inventory, counts, threshold, and optional reference to the Web UI server's lane reconciliation endpoint. The server returns findings, template explanations, and proposed channel defaults. The browser displays the response and stages each confirmed change. Selecting a different template or staging a detector change reuses the evidence from the current comparison.
 
 The optional **Reference template location** provides context beside each finding. An addition or reassignment appears as a recommendation when the template supports the exact zone, approach, lane, and movements. Other proposed changes appear for manual review. A same-channel template entry with a different zone name is shown for reference. Selecting a template does not edit either location.
 
 Use the optional per-device `LaneMonitoringZones` property to enter a comma-separated list of exact camera zone names used exclusively for monitoring. Lane review shows their observed counts and skips detector edits for those zones.
 
-1. Choose a supported decoder and observation range. Defaults are three completed calendar days, 15-minute bins, and a minimum count of **25** for unassigned movements. Report dates use the location timezone; end is exclusive.
+1. Choose a supported decoder and reconciliation date. The shared date defaults to today. Lane comparison uses the full day in the location’s time, 15-minute bins, and a minimum count of **5** for unassigned movements.
 2. Query the existing TMC report endpoint with `source=devices`, selected device IDs, decoder, and `reconcileLanes=true`. The decoder resolves physical-camera aliases; `sourceDeviceIds` identifies the devices whose inventories must be read, including devices returning no bins.
 3. Read complete zone names through the existing **Get Zones** API for those devices. Compare exact zone names with active configured detectors above channel 64. No automatic change is inferred from an unavailable or ambiguous inventory.
-4. Review independent recommendations and verification warnings. Nothing is preselected. Enter a unique unused channel above 64 for each new movement; defaults reserve the next available channels, including channels occupied by disabled entries.
-5. **Apply selected to editor** stages all selected lane changes atomically. Use the existing editor save controls to persist them. This does not change camera zones or historical event data.
+4. Open a recommendation or warning action to review its detector form. For a new detector, review the prefilled channel, approach, and settings. Channels must be unique and above 64, and disabled entries still occupy their channels.
+5. Confirm the form to stage that change. A split stages its related detector entries together. Save the affected approaches to persist the configuration.
 
 ### Recommendations and safeguards
 
 | Situation | Behavior |
 |---|---|
 | Through and a turn share a camera zone | Offer separate movement entries sharing the zone, physical lane number, and copied detector settings. Preview the original entry's movement change before applying. |
+| A zone has one configured lane movement, which falls below the minimum, while an unassigned movement meets it | Show both counts and their shares of the zone total. Open the existing detector for manual verification of the zone and permitted movement. |
 | Through exists; Left and Right are both missing | Offer two independent additions, each with its own channel. |
 | Combined TR/TL/LTR entry | Offer an explicit split. Splitting preserves configured movements even if unobserved. |
 | Configured movement has zero counts | Attach an optional removal to its verification warning. Removal narrows the existing entry without adding detectors; removing Right from LTR leaves TL. |
@@ -75,11 +77,13 @@ A zone repair is permitted only when every device returned for the location is c
 
 Channels 1-64 are excluded from lane matching and recommendations. Zones used only on those channels are not reported as unused. This exclusion belongs to camera lane reconciliation; controller-event approach reconciliation still checks detector activity.
 
-Unused named inventory zones offer **Add Detector**, independently of count thresholds and warnings on other zones or source reads. The shared detector editor prefills the zone and next available channel above 64, requires an existing approach, and validates channel uniqueness. This manual action stages a detector; the user must save the approach. Cancel leaves configuration unchanged. After staging, compare again to refresh the review.
+Unused named inventory zones offer **Add Detector**, independently of count thresholds and warnings on other zones or source reads. The detector editor uses a unique matching template entry when available. Otherwise it proposes an unused channel above 64. A matching zone with a different movement can supply the approach and lane details, while the draft uses the movement from the finding. Staging refreshes the remaining findings using the same camera counts.
 
 Source-read warnings suppress all lane recommendations for that run. An incomplete inventory blocks matching changes because another device might own the same name. Duplicate names across devices or multiple zone IDs with the same name require verification. Unnamed evidence remains separate by zone ID and is displayed as `Unnamed zone <ID>`; that label is never used as a configured zone name. Negative-count errors identify the camera/device.
 
 Counts do not establish permitted turns, physical lane geometry, protected/permissive operation, or complete collection. Low-volume movements, zero counts, and missing bins require review. A matching total is not proof of correct camera alignment. Multiple physical lanes sharing a zone require additional verification before assigning an unrepresented movement.
+
+Finding percentages use the sum of Through, Left, and Right observations for that zone and comparison period. Camera chart CSVs can merge direction totals across zones and omit some zone layers. Use the reconciliation response's per-device zone evidence for a complete lane replay. A chart export can support a focused replay of exact zone labels that can be matched to a camera inventory.
 
 ## Decoder contract and reuse
 

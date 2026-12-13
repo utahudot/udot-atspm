@@ -103,6 +103,9 @@ namespace Utah.Udot.Atspm.Extensions
                     foreach (var detector in approach.Detectors)
                     {
                         detector.Id = 0;
+                        if (detector.DetectorChannel is >= 1 and <= 64)
+                            detector.DectectorIdentifier = FormattableString.Invariant(
+                                $"{newVersion.LocationIdentifier}{detector.DetectorChannel:D2}");
                     }
                 }
 

@@ -1,12 +1,119 @@
+using Moq;
+using Microsoft.Extensions.Configuration;
+using Utah.Udot.Atspm.Business.LeftTurnGapReport;
 using Utah.Udot.Atspm.ConfigApi.Services;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Extensions;
+using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Repositories.EventLogRepositories;
+using Utah.Udot.Atspm.ValueObjects;
 namespace ConfigApiTests.Services;
 [TestClass]
 public class SignalTemplateServiceTests
 {
     private static Location Site(params Approach[] approaches) => new() { Id = 1, LocationIdentifier = "Mock", Approaches = approaches.ToList() };
     private static IndianaEvent E(short code, short number) => new() { EventCode = code, EventParam = number };
+
+    [TestMethod]
+    public void MissingLeftTurnDefaultsToItsObservedThroughPhaseAndFindsOppositionByDirection()
+    {
+        static Approach ApproachFor(int phase, DirectionTypes direction, MovementTypes movement) =>
+            new() { Id = phase, ProtectedPhaseNumber = phase, DirectionTypeId = direction,
+                Detectors = new List<Detector> { new() { DetectorChannel = phase, MovementType = movement } } };
+
+        var turn = ApproachFor(7, DirectionTypes.EB, MovementTypes.L);
+        var site = Site(turn, ApproachFor(10, DirectionTypes.EB, MovementTypes.T),
+            ApproachFor(12, DirectionTypes.WB, MovementTypes.TR),
+            ApproachFor(14, DirectionTypes.NB, MovementTypes.T),
+            ApproachFor(16, DirectionTypes.SB, MovementTypes.T));
+        var report = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 10), E(1, 12), E(1, 14), E(82, 7), E(82, 10), E(82, 12), E(82, 14) });
+        var conversion = report.MissingPhaseAssignments.Single(item => item.ApproachId == 7).PermissiveConversion!;
+
+        Assert.AreEqual(10, conversion.DefaultApproachId);
+        Assert.AreEqual(12, conversion.Options.Single(option => option.PhaseNumber == 10).OpposingPhaseNumber);
+        Assert.AreEqual(10, conversion.Options.Single(option => option.PhaseNumber == 12).OpposingPhaseNumber);
+        CollectionAssert.AreEqual(new[] { 10, 12, 14 }, conversion.Options.Select(option => option.PhaseNumber).ToArray());
+        Assert.IsNull(report.MissingPhaseAssignments.Single(item => item.ApproachId == 16).PermissiveConversion);
+        turn.ProtectedPhaseNumber = 0;
+        turn.PermissivePhaseNumber = 10;
+        turn.Location = site;
+        Assert.AreEqual(12, new LeftTurnReportService().GetOpposingPhase(turn));
+    }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task SelectedDateOverridesArchiveAndFiltersControllerEventsToTheDay(bool hasData)
+    {
+        var start = new DateTime(2026, 12, 12);
+        var end = start.AddDays(1);
+        var location = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2 });
+        var locations = new Mock<ILocationRepository>();
+        locations.Setup(r => r.GetVersionByIdDetached(location.Id)).Returns(location);
+        var events = new Mock<IEventLogRepository>(MockBehavior.Strict);
+        var block = new CompressedEventLogs<IndianaEvent>
+        {
+            Data = new List<IndianaEvent>
+            {
+                new() { Timestamp = start.AddSeconds(-1), EventCode = 82, EventParam = 10 },
+                new() { Timestamp = end, EventCode = 82, EventParam = 12 },
+            }
+        };
+        if (hasData)
+            block.Data = block.Data.Append(new IndianaEvent { Timestamp = start, EventCode = 82, EventParam = 11 }).ToList();
+        events.Setup(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end))
+            .Returns(new[] { block }.ToAsyncEnumerable());
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Reconciliation:ArchiveDates:Mock"] = "2026-12-09" }).Build();
+        var service = new SignalTemplateService(locations.Object, Mock.Of<IApproachRepository>(),
+            Mock.Of<IDetectionTypeRepository>(), events.Object, settings);
+
+        var report = await service.SyncNewLocationDetectorsAndApproaches(location.Id, DateOnly.FromDateTime(start));
+        events.Verify(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end), Times.Once);
+
+        CollectionAssert.AreEqual(hasData ? new short[] { 11 } : Array.Empty<short>(),
+            report.LoggedButUnusedDetectorChannels);
+        if (!hasData)
+        {
+            Assert.AreEqual(0, report.RemovedApproachIds.Count);
+            StringAssert.Contains(report.ReconciliationWarnings.Single(), "No controller events");
+        }
+    }
+
+    [TestMethod]
+    public async Task TemplateCreationUsesNewLocationIdentifierForChannelsOneThroughSixtyFour()
+    {
+        var template = Site(new Approach
+        {
+            Detectors = new List<Detector>
+            {
+                new() { DetectorChannel = 1, DectectorIdentifier = "Mock1" },
+                new() { DetectorChannel = 9, DectectorIdentifier = "Mock9" },
+                new() { DetectorChannel = 10, DectectorIdentifier = "Mock10" },
+                new() { DetectorChannel = 63, DectectorIdentifier = "Mock63" },
+                new() { DetectorChannel = 64, DectectorIdentifier = "Mock64" },
+                new() { DetectorChannel = 65, DectectorIdentifier = "RR1" },
+                new() { DetectorChannel = 338, DectectorIdentifier = "L11" }
+            }
+        });
+        var repository = new Mock<ILocationRepository>();
+        repository.Setup(r => r.GetVersionByIdDetached(template.Id)).Returns(template);
+        repository.Setup(r => r.AddAsync(It.IsAny<Location>())).Returns(Task.CompletedTask);
+
+        var created = await repository.Object.SaveTemplatedLocation(template.Id,
+            new TemplateLocationDto { LocationIdentifier = "1340TEST" });
+
+        var detectors = created.Approaches.Single().Detectors;
+        CollectionAssert.AreEqual(new[] { 1, 9, 10, 63, 64, 65, 338 },
+            detectors.Select(d => d.DetectorChannel).ToArray());
+        CollectionAssert.AreEqual(new[] { "1340TEST01", "1340TEST09", "1340TEST10", "1340TEST63", "1340TEST64", "RR1", "L11" },
+            detectors.Select(d => d.DectectorIdentifier).ToArray());
+        repository.Verify(r => r.AddAsync(created), Times.Once);
+    }
+
     [DataTestMethod]
     [DataRow((short)32)] [DataRow((short)33)]
     public void FyaWarnsWithoutInferringProtectedService(short code)
@@ -74,11 +181,14 @@ public class SignalTemplateServiceTests
         var r = SignalTemplateService.ModifyLocationWithEvents(Site(new Approach
         {
             Id = 1, ProtectedPhaseNumber = 2,
-            Detectors = new List<Detector> { new() { Id = 1, DetectorChannel = 118 } }
-        }), new[] { E(82, 118) });
+            Detectors = new List<Detector> { new() { Id = 1, DetectorChannel = 118 }, new() { Id = 2, DetectorChannel = 119 } }
+        }), new[] { E(82, 118), E(82, 118), E(81, 119) });
         Assert.AreEqual(0, r.RemovedApproachIds.Count);
-        Assert.AreEqual(0, r.RemovedDetectors.Count);
+        CollectionAssert.AreEqual(new[] { "119" }, r.RemovedDetectors);
         Assert.AreEqual(0, r.LoggedButUnusedDetectorChannels.Count);
+        Assert.AreEqual(2, r.DetectorActivationCounts[118]);
+        Assert.AreEqual(0, r.DetectorActivationCounts[119]);
+        Assert.AreEqual(2, r.MissingPhaseAssignments.Single().PhaseNumber);
     }
 
     [TestMethod]

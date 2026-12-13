@@ -2,6 +2,7 @@ import { formatDecoderLabel } from '@/features/charts/turningMovementCounts/useT
 import { reportsRequest } from '@/lib/axios'
 import {
   Alert,
+  AlertTitle,
   Box,
   Button,
   DialogActions,
@@ -11,18 +12,17 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { format, startOfDay, subDays } from 'date-fns'
+import { addDays, format, parseISO } from 'date-fns'
 import { useEffect, useMemo, useState } from 'react'
-import DiscrepancyButton from '../ApproachesReconcilationReport/DiscrepancyButton'
-import { useLocationStore } from '../editLocation/locationStore'
+import { useLocationStore, type ConfigApproach } from '../editLocation/locationStore'
 import { DetectorReviewEditor } from './DetectorReviewEditor'
-import LaneTemplateComparison, { useLaneTemplateReference } from './LaneTemplateComparison'
-import type { LaneComparisonInput, LaneReviewRequest, LaneReviewResponse } from './laneReviewContract'
+import { LaneRecommendationEditor } from './LaneRecommendationEditor'
+import type { Approach } from '@/api/config'
+import type { LaneComparisonInput, LaneReviewRequest, LaneReviewResponse, TemplateDetectorMatch } from './laneReviewContract'
 import { LaneDeviceCapability, readDeviceZones } from './laneDecoders'
 import {
-  applyLaneRecommendations,
   configuredMovements,
-  laneChangesConflict,
+  defaultMinimumObservedCount,
   movementLabels,
   originalLaneChange,
   Recommendation,
@@ -31,38 +31,74 @@ import {
   ZoneInventory,
 } from './reconcileLanes'
 
+function reviewApproaches(approaches: ConfigApproach[]): LaneComparisonInput['approaches'] {
+  return approaches.map(({
+    id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
+    isProtectedPhaseOverlap, isPermissivePhaseOverlap, detectors,
+  }) => ({
+    id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
+    isProtectedPhaseOverlap, isPermissivePhaseOverlap,
+    detectors: detectors.map(({
+      id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType,
+    }) => ({ id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType })),
+  }))
+}
+
 export function LaneDialog({
   devices,
+  date,
   onClose,
   onBusyChange,
+  templateId,
+  referenceApproaches,
+  referenceName,
+  referenceLoading = false,
 }: {
   devices: LaneDeviceCapability[]
+  date: string
   onClose: () => void
   onBusyChange?: (busy: boolean) => void
+  templateId?: number
+  referenceApproaches?: Approach[] | null
+  referenceName?: string | null
+  referenceLoading?: boolean
 }) {
   const location = useLocationStore((s) => s.location)!
   const approaches = useLocationStore((s) => s.approaches)
   const [selectedDecoder, setDecoder] = useState('')
-  const [start, setStart] = useState(
-    format(subDays(startOfDay(new Date()), 3), "yyyy-MM-dd'T'HH:mm")
-  )
-  const [end, setEnd] = useState(
-    format(startOfDay(new Date()), "yyyy-MM-dd'T'HH:mm")
-  )
-  const [minimum, setMinimum] = useState(25)
+  const start = `${date}T00:00`
+  const end = format(addDays(parseISO(date), 1), "yyyy-MM-dd'T'00:00'")
+  const [minimum, setMinimum] = useState(defaultMinimumObservedCount)
   const [comparison, setComparison] = useState<LaneComparisonInput>()
   const [analysis, setAnalysis] = useState<LaneReviewResponse>()
   const [snapshot, setSnapshot] = useState('')
-  const [selected, setSelected] = useState<string[]>([])
-  const [channels, setChannels] = useState<Record<string, string[]>>({})
   const [loadingSources, setLoadingSources] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState('')
   const [applied, setApplied] = useState(false)
-  const templatePicker = useLaneTemplateReference(location.id)
-  const busy = loadingSources || analyzing || !!(comparison && templatePicker.reference.isLoading)
+  const busy = loadingSources || analyzing || !!(comparison && referenceLoading)
   const review = analysis?.review
-  const evidence = comparison?.evidence ?? []
+  const evidence = analysis?.observedZoneCounts ?? []
+  const templateDetector = (match?: TemplateDetectorMatch | null) =>
+    match ? referenceApproaches?.[match.approachIndex]?.detectors?.[match.detectorIndex] : undefined
+  const manualTemplateProps = (warning: string, movements?: string[]) => {
+    const zoneMatch = analysis?.manualAddZoneTemplates?.[warning]
+    const match = analysis?.manualAddTemplates[warning] ?? zoneMatch
+    return {
+      templateDetector: templateDetector(match),
+      templateDestinationId: match?.destinationId,
+      templateName: referenceName,
+      templateZoneOnly: Boolean(zoneMatch),
+      suggestedMovement: movements?.length === 1 ? movements[0] : undefined,
+    }
+  }
+  const renderWarningCounts = (zone: string) =>
+    evidence.filter((row) => row.zoneName === zone).map((row, index) => (
+      <Typography key={`${row.deviceId}:${row.zoneId}:${index}`} variant="body2">
+        Device {row.deviceId} reported {row.through} Through, {row.left} Left, and {row.right} Right
+        across {row.bins} returned {row.bins === 1 ? 'bin' : 'bins'}.
+      </Typography>
+    ))
   const standalone = review?.recommendations.filter((r) => !r.warning) ?? []
   const recommended = standalone.filter((r) => analysis?.findings[r.id]?.supported)
   const needsReview = standalone.filter((r) => !analysis?.findings[r.id]?.supported)
@@ -73,23 +109,15 @@ export function LaneDialog({
       : sources.includes(selectedDecoder)
         ? selectedDecoder
         : ''
-  const inputs = useMemo(
-    () =>
-      JSON.stringify({
-        location,
-        decoder,
-        start,
-        end,
-        minimum,
-        approaches,
-        devices,
-      }),
+  const reviewInputs = useMemo(
+    () => ({ location, decoder, start, end, minimum, approaches, devices }),
     [location, decoder, start, end, minimum, approaches, devices]
   )
+  const inputs = JSON.stringify(reviewInputs)
   const stale = snapshot !== inputs
-  const referenceApproaches = templatePicker.reference.data
-  const referenceName = templatePicker.template?.primaryName
-  const referenceLoading = templatePicker.reference.isLoading
+  useEffect(() => {
+    setAnalysis(undefined)
+  }, [templateId])
   useEffect(() => {
     if (!comparison || referenceLoading) {
       setAnalyzing(false)
@@ -120,9 +148,6 @@ export function LaneDialog({
         }
         const result: LaneReviewResponse = await response.json()
         if (controller.signal.aborted) return
-        setChannels((current) => Object.fromEntries(
-          Object.entries(result.channelDefaults).map(([id, defaults]) => [id, current[id] ?? defaults])
-        ))
         setAnalysis(result)
       } catch (error) {
         if (!controller.signal.aborted) setError((error as Error).message)
@@ -138,14 +163,19 @@ export function LaneDialog({
     onBusyChange?.(busy)
   }, [busy, onBusyChange])
 
+  useEffect(() => {
+    setComparison(undefined)
+    setAnalysis(undefined)
+    setError('')
+    setApplied(false)
+  }, [date])
+
   async function run() {
     setLoadingSources(true)
     setError('')
     setAnalysis(undefined)
     setComparison(undefined)
     setApplied(false)
-    setSelected([])
-    setChannels({})
     try {
       if (
         !decoder ||
@@ -156,7 +186,7 @@ export function LaneDialog({
         minimum < 1
       )
         throw new Error(
-          'Choose a decoder, valid date range and positive minimum count.'
+          'Choose a decoder and a positive minimum count.'
         )
       const chosen = devices
         .filter((device) => device.laneDecoders.includes(decoder))
@@ -170,6 +200,7 @@ export function LaneDialog({
         method: 'POST',
         data: {
           locationIdentifier: location.locationIdentifier,
+          reconciliationLocationId: location.id,
           source: 'devices',
           deviceIds: chosen.map((d) => d.id),
           decoder,
@@ -207,16 +238,7 @@ export function LaneDialog({
           })
       )
       setComparison({
-        approaches: approaches.map(({
-          id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
-          isProtectedPhaseOverlap, isPermissivePhaseOverlap, detectors,
-        }) => ({
-          id, description, directionTypeId, protectedPhaseNumber, permissivePhaseNumber,
-          isProtectedPhaseOverlap, isPermissivePhaseOverlap,
-          detectors: detectors.map(({
-            id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType,
-          }) => ({ id, detectorChannel, dectectorIdentifier, dateDisabled, laneNumber, laneType, movementType })),
-        })),
+        approaches: reviewApproaches(approaches),
         inventory,
         evidence: result.zoneEvidence,
         minimum,
@@ -238,72 +260,64 @@ export function LaneDialog({
       setLoadingSources(false)
     }
   }
-  function apply() {
-    try {
-      if (stale)
-        throw new Error(
-          'Configuration or review inputs changed. Run reconciliation again.'
-        )
-      const next = applyLaneRecommendations(
-        approaches,
-        review!.recommendations.filter((r) => selected.includes(r.id)),
-        Object.fromEntries(
-          Object.entries(channels).map(([key, value]) => [
-            key,
-            value.map(Number),
-          ])
-        )
-      )
-      useLocationStore.setState({
-        approaches: next,
-        channelMap: new Map(
-          next.flatMap((a) =>
-            a.detectors.map(
-              (d) => [d.id, Number(d.detectorChannel)] as [number, number]
-            )
-          )
-        ),
-      })
-      setApplied(true)
-      setSelected([])
-      setAnalysis(undefined)
-      setComparison(undefined)
-      setError('')
-    } catch (e) {
-      setError((e as Error).message)
-    }
+  function refreshAfterStage() {
+    const currentApproaches = useLocationStore.getState().approaches
+    setSnapshot(JSON.stringify({ ...reviewInputs, approaches: currentApproaches }))
+    setAnalysis(undefined)
+    setComparison(current => current && { ...current, approaches: reviewApproaches(currentApproaches) })
+    setError('')
+    setApplied(true)
   }
+
+  function stageRecommendation(next: ConfigApproach[]) {
+    if (busy || stale) return
+    useLocationStore.setState({
+      approaches: next,
+      channelMap: new Map(next.flatMap(approach =>
+        approach.detectors.map(detector => [detector.id, Number(detector.detectorChannel)] as const)
+      )),
+    })
+    refreshAfterStage()
+  }
+
   function renderRecommendation(r: Recommendation) {
     const approach = approaches.find((a) => a.detectors.some((d) => d.id === r.detectorId))
     const detector = approach?.detectors.find((d) => d.id === r.detectorId)
     const zone = detector?.dectectorIdentifier
     const preview = originalLaneChange(approaches, r)
-    const enteredChannels = channels[r.id] ?? []
-    const addsChannels = !r.warning && !!r.movements
+    const enteredChannels = analysis?.channelDefaults[r.id] ?? []
+    const newChannels = r.movements?.slice(1) ?? []
     const finding = analysis?.findings[r.id]
-    const label =
-      !r.warning && r.movements
-        ? r.movements
-            .slice(1)
-            .map(
-              (movement, i) =>
-                `Add Channel ${enteredChannels[i] || '[enter channel]'} zone ${zone} ${movementLabels[movement] ?? movement}`
-            )
-            .join('; ')
-        : r.description
+    const channelPreview = newChannels.map((movement, index) =>
+      `Add Channel ${enteredChannels[index] || '[enter channel]'} zone ${zone} ${movementLabels[movement] ?? movement}`
+    ).join('. ')
+    const actionLabels = {
+      shareZone: 'Use the same zone for both detectors',
+      splitThroughTurn: 'Split into through and turn detectors',
+      turnOnly: 'Change to turn-only',
+    }
+    const label = r.action ? actionLabels[r.action] : channelPreview || r.description
+    const addedMovements = newChannels.map((movement) =>
+      movement === 'L' || movement === 'R' ? `${movementLabels[movement]}-turn` : movementLabels[movement] ?? movement
+    ).join(' and ')
+    const suggestedAction = !r.action && newChannels.length
+      ? `Add ${newChannels.length === 1 ? 'a ' : ''}${addedMovements} detector${newChannels.length === 1 ? '' : 's'} to zone ${zone}`
+      : label
     return (
       <Box
         key={r.id}
         sx={{
           display: 'grid',
-          gridTemplateColumns:
-            r.movements && r.movements.length > 1
-              ? 'minmax(0, 1fr) 100px'
-              : '1fr',
+          gridTemplateColumns: '1fr',
           alignItems: 'center',
           gap: 1,
         }}
       >
+        {!r.warning && (
+          <Typography variant="subtitle2" sx={{ gridColumn: '1 / -1' }}>
+            {finding?.supported ? 'Suggested action' : 'Review option'} · {suggestedAction}
+          </Typography>
+        )}
         {approach && !r.warning && (
           <Box sx={{ gridColumn: '1 / -1' }}>
             <Typography variant="subtitle2">
@@ -314,60 +328,39 @@ export function LaneDialog({
             </Typography>
           </Box>
         )}
-        {addsChannels && (
+        {(r.action || (!r.warning && newChannels.length > 0)) && (
           <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
             {r.description}
           </Typography>
+        )}
+        {r.action === 'shareZone' && r.zoneChange && (
+          <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
+            Channel {detector?.detectorChannel} zone changes from {r.zoneChange.from || '(unassigned)'} to {r.zoneChange.to}.
+            Both channels keep their movement types.
+          </Typography>
+        )}
+        {r.action === 'splitThroughTurn' && (
+          <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>{channelPreview}</Typography>
         )}
         {finding && (
           <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
             {finding.context}
           </Typography>
         )}
-        <DiscrepancyButton
-          item={{ id: r.id, label }}
-          width="auto"
-          selected={selected.includes(r.id)}
-          onToggle={() =>
-            setSelected(
-              selected.includes(r.id)
-                ? selected.filter((id) => id !== r.id)
-                : [
-                    ...selected.filter(
-                      (id) =>
-                        !review!.recommendations.some(
-                          (other) =>
-                            other.id === id && laneChangesConflict(other, r)
-                        )
-                    ),
-                    r.id,
-                  ]
-            )
-          }
-        />
-        <Stack spacing={1}>
-          {r.movements?.slice(1).map((movement, i) => (
-            <TextField
-              key={`${r.id}-${movement}`}
-              size="small"
-              type="number"
-              inputProps={{
-                min: 65,
-                step: 1,
-                'aria-label': `Channel for ${zone} ${movementLabels[movement] ?? movement}`,
-              }}
-              value={enteredChannels[i] ?? ''}
-              onChange={(e) =>
-                setChannels((current) => ({
-                  ...current,
-                  [r.id]: (current[r.id] ?? []).map((value, index) =>
-                    index === i ? e.target.value : value
-                  ),
-                }))
-              }
+        {detector && (
+          <Box>
+            <LaneRecommendationEditor
+              recommendation={r}
+              detector={detector}
+              approaches={approaches}
+              channels={enteredChannels}
+              templateDetectors={(analysis?.recommendationTemplates[r.id] ?? []).map(templateDetector)}
+              label={label}
+              disabled={busy || stale}
+              onStage={stageRecommendation}
             />
-          ))}
-        </Stack>
+          </Box>
+        )}
         {preview && (
           <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>
             {preview}
@@ -383,17 +376,9 @@ export function LaneDialog({
           <Alert severity="info">
             Compare the device’s turning-movement counts by zone with the
             movements configured for each lane. The comparison uses the selected
-            date range in local time and reviews channels 65 and higher. Verify
+            date in local time and reviews channels 65 and higher. Verify
             the lane’s permitted movements before applying changes.
           </Alert>
-          <LaneTemplateComparison
-            picker={templatePicker}
-            onChange={(value) => {
-              templatePicker.setTemplate(value)
-              setAnalysis(undefined)
-              setSelected([])
-            }}
-          />
           {sources.length > 1 && (
             <TextField
               select
@@ -416,22 +401,6 @@ export function LaneDialog({
           )}
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField
-              label="Start (location time)"
-              type="datetime-local"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              disabled={busy}
-            />
-            <TextField
-              label="End (exclusive)"
-              type="datetime-local"
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              disabled={busy}
-            />
-            <TextField
               label="Minimum observed count"
               type="number"
               value={minimum}
@@ -443,8 +412,8 @@ export function LaneDialog({
           {error && <Alert severity="error">{error}</Alert>}
           {applied && (
             <Alert severity="success">
-              Changes staged in the location editor. Review and save the
-              location to persist them.
+              Changes staged in the location editor. Save the affected
+              approaches to keep them.
             </Alert>
           )}
           <Button variant="contained" disabled={busy || !decoder} onClick={run}>
@@ -463,18 +432,12 @@ export function LaneDialog({
               </Typography>
               <Typography>
                 Recommendations use a matching template assignment for the same
-                zone, lane, and movements. Added entries use available channels
-                starting at 65. You can edit the proposed number before staging
-                the change in the editor.
+                zone, lane, and movements. New detectors use an available
+                matching template channel where possible. You can edit the
+                proposed channel before staging the change.
               </Typography>
               {recommended.length > 0 && (
                 <Box>
-                  <Typography
-                    variant="body2"
-                    sx={{ width: 100, ml: 'auto', mb: 0.5 }}
-                  >
-                    Channel
-                  </Typography>
                   <Stack spacing={1}>
                     {recommended.map(renderRecommendation)}
                   </Stack>
@@ -502,21 +465,24 @@ export function LaneDialog({
               </Typography>
               {review.warnings.map((warning, i) => (
                 <Alert key={i} severity="warning">
+                  <AlertTitle>Suggested action · {review.warningActions[warning]}</AlertTitle>
                   {warning}
                   {review.manualActions.filter((action) => action.warning === warning).map((action, index) => (
                     <Box key={index}>
                       {analysis?.zoneContext[action.zone] && <Typography variant="body2">{analysis?.zoneContext[action.zone]}</Typography>}
+                      {renderWarningCounts(action.zone)}
                       {action.detectorIds.map((id) => <DetectorReviewEditor key={id} zone={action.zone} detectorId={id} allowRemove={action.remove} disabled={busy || stale}
-                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />)}
-                      {action.add && <DetectorReviewEditor zone={action.zone} disabled={busy || stale}
-                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />}
+                        onAdded={refreshAfterStage} />)}
+                      {action.add && <DetectorReviewEditor zone={action.zone} {...manualTemplateProps(warning, action.movements)} disabled={busy || stale}
+                        onAdded={refreshAfterStage} />}
                     </Box>
                   ))}
                   {review.unusedZones.filter((zone) => zone.warning === warning).map((zone) => (
                     <Box key={zone.name}>
                       {analysis?.zoneContext[zone.name] && <Typography variant="body2">{analysis?.zoneContext[zone.name]}</Typography>}
-                      <DetectorReviewEditor zone={zone.name} disabled={busy || stale}
-                        onAdded={() => { setAnalysis(undefined); setComparison(undefined); setSelected([]); setApplied(true) }} />
+                      {renderWarningCounts(zone.name)}
+                      <DetectorReviewEditor zone={zone.name} {...manualTemplateProps(warning)} disabled={busy || stale}
+                        onAdded={refreshAfterStage} />
                     </Box>
                   ))}
                   {review.recommendations
@@ -557,6 +523,7 @@ export function LaneDialog({
                     <tr>
                       <th>Device</th>
                       <th>Zone</th>
+                      <th>Configured channels with this zone name</th>
                       <th>Through</th>
                       <th>Left</th>
                       <th>Right</th>
@@ -564,10 +531,11 @@ export function LaneDialog({
                     </tr>
                   </thead>
                   <tbody>
-                    {evidence.map((e) => (
-                      <tr key={`${e.deviceId}:${e.zoneId}:${e.zoneName}`}>
+                    {evidence.map((e, index) => (
+                      <tr key={`${e.deviceId}:${e.zoneId}:${e.zoneName}:${index}`}>
                         <td>{e.deviceId}</td>
                         <td>{zoneEvidenceLabel(e)}</td>
+                        <td>{e.configuredChannels.join(', ') || '—'}</td>
                         <td>{e.through}</td>
                         <td>{e.left}</td>
                         <td>{e.right}</td>
@@ -589,13 +557,6 @@ export function LaneDialog({
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>
           Close
-        </Button>
-        <Button
-          variant="contained"
-          onClick={apply}
-          disabled={busy || stale || selected.length === 0}
-        >
-          Apply selected to editor
         </Button>
       </DialogActions>
     </>

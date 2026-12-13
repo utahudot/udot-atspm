@@ -9,23 +9,35 @@ import {
   DialogTitle,
   Tab,
   Tabs,
+  TextField,
 } from '@mui/material'
-import { ReactNode, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { LaneDialog } from './LaneDialog'
 import { LaneDeviceCapability } from './laneDecoders'
+import ReconciliationTemplatePicker, { type useReconciliationTemplate } from './ReconciliationTemplatePicker'
 
 export default function ReconcileConfigurationButton({
   onReconcileApproaches,
+  date,
+  onDateChange,
   approachesBusy,
   approachReport,
   devices,
   capabilitiesLoading = false,
+  wizardReviewOpen = false,
+  onCloseWizardReview,
+  templatePicker,
 }: {
   onReconcileApproaches: () => Promise<void>
+  date: string
+  onDateChange: (date: string) => void
   approachesBusy: boolean
   approachReport: ReactNode
   devices: LaneDeviceCapability[]
   capabilitiesLoading?: boolean
+  wizardReviewOpen?: boolean
+  onCloseWizardReview?: () => void
+  templatePicker?: ReturnType<typeof useReconciliationTemplate>
 }) {
   const lanesEnabled = devices.some((device) => device.laneDecoders.length > 0)
   const [open, setOpen] = useState(false)
@@ -33,11 +45,36 @@ export default function ReconcileConfigurationButton({
   const [lanesVisited, setLanesVisited] = useState(false)
   const [lanesBusy, setLanesBusy] = useState(false)
   const busy = approachesBusy || lanesBusy
+  useEffect(() => {
+    if (wizardReviewOpen) setTab('approaches')
+  }, [wizardReviewOpen])
+
   const close = () => {
-    if (!busy) setOpen(false)
+    if (busy) return
+    setOpen(false)
+    onCloseWizardReview?.()
   }
+  const dateField = (
+    <TextField
+      label="Reconciliation date"
+      type="date"
+      size="small"
+      value={date}
+      onChange={(event) => onDateChange(event.target.value)}
+      InputLabelProps={{ shrink: true }}
+      disabled={busy}
+      helperText="Uses the full day in the location’s time."
+    />
+  )
+  const reconciliationInputs = (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2 }}>
+      {dateField}
+      {templatePicker && <ReconciliationTemplatePicker picker={templatePicker} disabled={busy} />}
+    </Box>
+  )
   return (
     <>
+      {!lanesEnabled && !wizardReviewOpen && reconciliationInputs}
       <LoadingButton
         startIcon={<SyncIcon />}
         loading={approachesBusy || capabilitiesLoading}
@@ -53,42 +90,52 @@ export default function ReconcileConfigurationButton({
       >
         Reconcile Approaches
       </LoadingButton>
-      {lanesEnabled && (
+      {(lanesEnabled || wizardReviewOpen) && (
         <Dialog
-          open={open}
+          open={open || wizardReviewOpen}
           keepMounted
           disableEscapeKeyDown={busy}
           onClose={close}
           fullWidth
           maxWidth="xl"
+          aria-labelledby="reconcile-dialog-title"
         >
-          <DialogTitle>Reconcile Approaches and Lanes</DialogTitle>
-          <Tabs
-            value={tab}
-            onChange={(_, value) => {
-              setTab(value)
-              if (value === 'lanes') setLanesVisited(true)
-            }}
-            aria-label="Reconciliation"
-          >
-            <Tab
-              label="Approaches"
-              value="approaches"
-              id="reconcile-approaches-tab"
-              aria-controls="reconcile-approaches-panel"
-            />
-            <Tab
-              label="Lanes"
-              value="lanes"
-              id="reconcile-lanes-tab"
-              aria-controls="reconcile-lanes-panel"
-            />
-          </Tabs>
+          <DialogTitle id="reconcile-dialog-title">
+            {lanesEnabled
+              ? 'Reconcile Approaches and Lanes'
+              : 'Reconcile Approaches'}
+          </DialogTitle>
+          <Box sx={{ px: 3, pt: 1, pb: 1 }}>{reconciliationInputs}</Box>
+          {lanesEnabled && (
+            <Tabs
+              value={tab}
+              onChange={(_, value) => {
+                setTab(value)
+                if (value === 'lanes') setLanesVisited(true)
+              }}
+              aria-label="Reconciliation"
+            >
+              <Tab
+                label="Approaches"
+                value="approaches"
+                id="reconcile-approaches-tab"
+                aria-controls="reconcile-approaches-panel"
+              />
+              <Tab
+                label="Lanes"
+                value="lanes"
+                id="reconcile-lanes-tab"
+                aria-controls="reconcile-lanes-panel"
+              />
+            </Tabs>
+          )}
           <Box
-            role="tabpanel"
-            hidden={tab !== 'approaches'}
+            role={lanesEnabled ? 'tabpanel' : undefined}
+            hidden={lanesEnabled && tab !== 'approaches'}
             id="reconcile-approaches-panel"
-            aria-labelledby="reconcile-approaches-tab"
+            aria-labelledby={
+              lanesEnabled ? 'reconcile-approaches-tab' : undefined
+            }
           >
             <DialogContent>
               <LoadingButton
@@ -106,14 +153,23 @@ export default function ReconcileConfigurationButton({
               </Button>
             </DialogActions>
           </Box>
-          {lanesVisited && (
+          {lanesEnabled && lanesVisited && (
             <Box
               role="tabpanel"
               hidden={tab !== 'lanes'}
               id="reconcile-lanes-panel"
               aria-labelledby="reconcile-lanes-tab"
             >
-              <LaneDialog devices={devices} onClose={close} onBusyChange={setLanesBusy} />
+              <LaneDialog
+                devices={devices}
+                date={date}
+                templateId={templatePicker?.template?.id}
+                referenceApproaches={templatePicker?.reference.data}
+                referenceName={templatePicker?.template?.primaryName}
+                referenceLoading={templatePicker?.reference.isLoading}
+                onClose={close}
+                onBusyChange={setLanesBusy}
+              />
             </Box>
           )}
         </Dialog>

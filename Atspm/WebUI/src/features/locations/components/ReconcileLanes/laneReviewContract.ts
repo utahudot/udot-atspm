@@ -38,9 +38,21 @@ export type LaneReviewRequest = LaneComparisonInput & {
   }
 }
 
+export type TemplateDetectorMatch = {
+  approachIndex: number
+  detectorIndex: number
+  destinationId?: number
+}
+
+export type ManualDetectorTemplateMatch = TemplateDetectorMatch & { zoneOnly?: true }
+
 export type LaneReviewResponse = {
   review: LaneReview
+  observedZoneCounts: (ZoneEvidence & { configuredChannels: number[] })[]
   findings: Record<string, { supported: boolean; context: string }>
   zoneContext: Record<string, string | null>
   channelDefaults: Record<string, string[]>
+  manualAddTemplates: Record<string, TemplateDetectorMatch>
+  manualAddZoneTemplates: Record<string, ManualDetectorTemplateMatch>
+  recommendationTemplates: Record<string, (TemplateDetectorMatch | null)[]>
 }

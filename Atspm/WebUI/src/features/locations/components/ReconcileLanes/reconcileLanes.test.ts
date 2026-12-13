@@ -8,6 +8,7 @@ import {
   ZoneEvidence,
 } from './reconcileLanes'
 import { reconcileLanes, suggestLaneChannels } from '@/server/laneReconciliation/reconcileLanes'
+import { analyzeLaneReview } from '@/server/laneReconciliation/analyzeLaneReview'
 
 const detector = (id = 1, overrides = {}) =>
   ({
@@ -35,6 +36,17 @@ const evidence: ZoneEvidence[] = [
     bins: 96,
   },
 ]
+
+it('reserves available template channels before assigning fallbacks and skips in-use channels', () => {
+  const current = approach([detector(1), detector(2, { detectorChannel: 310, dateDisabled: '2026-01-02' })])
+  const proposals = [
+    { id: 'a', detectorId: 1, movements: ['L', 'R'], description: '' },
+    { id: 'b', detectorId: 1, movements: ['L', 'T'], description: '' },
+    { id: 'c', detectorId: 1, movements: ['L', 'T', 'R'], description: '' },
+  ]
+  expect(suggestLaneChannels(current, proposals, new Map([['b', [65]], ['c', [310, 65]]])))
+    .toEqual({ a: ['66'], b: ['65'], c: ['67', '68'] })
+})
 beforeAll(() => {
   global.structuredClone = (value) => JSON.parse(JSON.stringify(value))
 })
@@ -58,6 +70,24 @@ it('uses configured lanes and arbitrary names to recommend separate left and thr
     detectionTypes: [{ id: 4 }],
   })
   expect(current[0].detectors).toHaveLength(1)
+})
+
+it('stages the added movement on the selected approach and leaves the source detector in place', () => {
+  const current = approach()
+  current.push({ id: 20, description: 'Northbound through', detectors: [] } as unknown as ConfigApproach)
+  const { recommendations } = reconcileLanes(current, inventory, evidence)
+  const result = applyLaneRecommendations(current, recommendations, { 'movements-1': [302] }, {
+    'movements-1': { 0: 20 },
+  })
+  expect(result[0].detectors).toEqual(current[0].detectors)
+  expect(result[1].detectors).toEqual([expect.objectContaining({
+    approachId: 20, detectorChannel: 302, movementType: 'T', laneNumber: 1,
+    dectectorIdentifier: 'Arbitrary zone', isNew: true,
+  })])
+  expect(() => applyLaneRecommendations(current, recommendations, { 'movements-1': [302] }, {
+    'movements-1': { 0: 999 },
+  })).toThrow('The destination approach changed')
+  expect(current[1].detectors).toEqual([])
 })
 
 it('never matches null or whitespace zone names to unassigned lanes', () => {
@@ -88,6 +118,7 @@ it('excludes controller channels including 64 and does not call their zones unus
   expect(reconcileLanes(current, inventory, evidence)).toEqual({
     recommendations: [],
     warnings: [],
+    warningActions: {},
     unusedZones: [],
     manualActions: [],
     monitoringZones: [],
@@ -121,6 +152,56 @@ it('offers removal for zero counts but only removes explicitly selected entries'
   expect(current[0].detectors).toHaveLength(1)
   expect(result.warnings.join(' ')).toContain('Zero counts')
 })
+
+it.each([0, 1])('requires manual verification when the configured turn has %s count and Through dominates', (left) => {
+  const current = approach([detector(1, { detectorChannel: 322 })])
+  const result = reconcileLanes(current, inventory, [
+    { ...evidence[0], through: 491, left },
+  ])
+  expect(result.recommendations).toEqual([])
+  expect(result.manualActions).toEqual([
+    expect.objectContaining({ detectorIds: [1] }),
+  ])
+  expect(result.warnings[0]).toContain(`${left} Left (${left ? '0.2' : '0.0'}%)`)
+  expect(result.warnings[0]).toContain(`491 Through (${left ? '99.8' : '100.0'}%)`)
+})
+
+it('shows the share of an unassigned movement when both movements meet the minimum', () => {
+  const result = reconcileLanes(approach(), inventory, [
+    { ...evidence[0], through: 26, left: 252, right: 2 },
+  ])
+  expect(result.recommendations).toHaveLength(1)
+  expect(result.recommendations[0].movements).toEqual(['L', 'T'])
+  expect(result.recommendations[0].description).toContain('26 Through (9.3%)')
+})
+
+it('supports a through-and-turn split with observed shares and bin coverage', () => {
+  const current = approach([detector(1, { movementType: 'TL' })])
+  const { recommendations } = reconcileLanes(current, inventory, [
+    { ...evidence[0], through: 43, left: 579 },
+  ])
+  const split = recommendations.find(item => item.action === 'splitThroughTurn')!
+  expect(split.description).toContain('43 Through (6.9%)')
+  expect(split.description).toContain('579 Left (93.1%)')
+  expect(split.description).toContain('96 returned bins')
+  expect(applyLaneRecommendations(current, [split], { [split.id]: [302] })[0].detectors)
+    .toEqual([expect.objectContaining({ movementType: 'T', detectorChannel: 301 }),
+      expect.objectContaining({ movementType: 'L', detectorChannel: 302, dectectorIdentifier: 'Arbitrary zone', laneNumber: 1 })])
+})
+
+it.each([['TL', 'L', 30, 0], ['TR', 'R', 0, 30]] as const)(
+  'offers turn-only for %s with zero through observations and keeps the existing channel',
+  (movementType, turn, left, right) => {
+    const current = approach([detector(1, { movementType })])
+    const { recommendations } = reconcileLanes(current, inventory, [{ ...evidence[0], through: 0, left, right }])
+    expect(recommendations).toHaveLength(1)
+    const [change] = recommendations
+    expect(change.action).toBe('turnOnly')
+    expect(change.description).toContain('0 Through (0.0%)')
+    expect(applyLaneRecommendations(current, [change], {})[0].detectors)
+      .toEqual([{ ...current[0].detectors[0], movementType: turn }])
+  }
+)
 
 it('splits combined movements without losing an unobserved configured movement', () => {
   const current = approach([detector(1, { movementType: 'TR' })])
@@ -216,6 +297,20 @@ it('does not recommend a new movement for a few misclassified vehicles', () => {
   expect(result.warnings.join(' ')).toContain('low-volume')
 })
 
+it('uses a Left template entry only as zone context for a Right movement finding', () => {
+  const approaches = approach()
+  const result = analyzeLaneReview({
+    approaches, inventory, evidence: [{ ...evidence[0], right: 2 }],
+    minimum: 5, allowZoneRepair: true, sourceWarnings: [], reference: { approaches },
+  })
+  const rightWarning = result.review.manualActions.find((action) => action.movements?.includes('R'))
+  expect(rightWarning).toBeDefined()
+  expect(result.manualAddTemplates[rightWarning!.warning]).toBeUndefined()
+  expect(result.manualAddZoneTemplates[rightWarning!.warning]).toEqual({
+    approachIndex: 0, detectorIndex: 0, destinationId: 10, zoneOnly: true,
+  })
+})
+
 it.each([1, 64, 301, 302.5, NaN])(
   'rejects invalid or occupied new channel %s atomically',
   (channel) => {
@@ -282,7 +377,7 @@ describe('mock lane configuration scenarios', () => {
     ['through needs both turns', ['T'], 30, 30, 30, 2, 0],
     ['left and right need through', ['L', 'R'], 30, 30, 30, 1, 0],
     ['all movements match', ['L', 'T', 'R'], 30, 30, 30, 0, 0],
-    ['left has only through observations', ['L'], 30, 0, 0, 1, 1],
+    ['left has only through observations', ['L'], 30, 0, 0, 0, 0],
     ['all movements zero', ['L', 'T', 'R'], 0, 0, 0, 0, 3],
     ['right below threshold', ['T'], 30, 0, 2, 0, 0],
   ] as const)('%s', (_, configured, through, left, right, adds, removes) => {
@@ -355,14 +450,14 @@ it.each([['L'], ['R'], ['L', 'R']])(
   }
 )
 
-it.each([24, 25])('defaults to 25 observed counts: %s', (right) => {
+it.each([4, 5])('defaults to five observed counts: %s', (right) => {
   const review = reconcileLanes(
     approach([detector(1, { movementType: 'T' })]),
     inventory,
     [{ ...evidence[0], left: 0, right }]
   )
   expect(review.recommendations.filter((r) => !r.warning)).toHaveLength(
-    right >= 25 ? 1 : 0
+    right >= 5 ? 1 : 0
   )
 })
 
@@ -383,6 +478,9 @@ it('reassigns an existing Right detector without adding or changing its other se
     from: 'Old right zone',
     to: 'Arbitrary zone',
   })
+  expect(review.recommendations[0]).toMatchObject({ action: 'shareZone', sharedZoneDetectorId: 1 })
+  expect(review.recommendations[0].description).toContain('Channels 301 and 302')
+  expect(review.recommendations[0].description).toContain('30 Right (27.3%)')
   const next = applyLaneRecommendations(current, review.recommendations, {})
   expect(next[0].detectors).toEqual([
     current[0].detectors[0],
@@ -515,6 +613,20 @@ it('offers manual addition below threshold and for ambiguous physical lanes', ()
 it.each([{ laneNumber: null }, { movementType: 'NA' }, { laneType: 'NA' }])('offers editing for incomplete lane configuration %j', (fields) => {
   const review = reconcileLanes(approach([detector(1, fields)]), inventory, evidence)
   expect(review.manualActions).toContainEqual(expect.objectContaining({ detectorIds: [1] }))
+})
+
+it.each(['E', 4])('explains Exit lane type %s separately from the configured Through movement', (laneType) => {
+  const approaches = approach([detector(1, { laneType, movementType: 'T' })])
+  const result = analyzeLaneReview({
+    approaches, inventory, evidence, minimum: 5, allowZoneRepair: true, sourceWarnings: [],
+    reference: { name: 'Standard Intersection', approaches },
+  })
+  expect(result.review.warnings[0]).toContain('is configured as an Exit detector')
+  expect(result.review.warningActions[result.review.warnings[0]]).toBe(
+    'Verify the zone monitors departing traffic and keep the Exit type if confirmed'
+  )
+  expect(result.zoneContext['Arbitrary zone']).toContain('Exit lane type · configured movement Through')
+  expect(result.review.recommendations).toHaveLength(0)
 })
 
 it('does not introduce a manual action for removing Through from LTR', () => {

@@ -314,6 +314,8 @@ namespace Utah.Udot.Atspm.Data.Models.MeasureOptions
         public string? Decoder { get; set; }
         /// <summary>Optional, default false. Return unfiltered decoder zone evidence for lane review instead of charts.</summary>
         public bool ReconcileLanes { get; set; }
+        /// <summary>Configuration version being reviewed when reconciling lanes.</summary>
+        public int? ReconciliationLocationId { get; set; }
         public int BinSize { get; set; }
         public bool CombineThruRight { get; set; }
         public int MetricTypeId { get; internal set; } = 5;

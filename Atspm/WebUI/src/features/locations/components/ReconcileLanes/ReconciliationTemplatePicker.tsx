@@ -14,16 +14,16 @@ function locationLabel(location: SearchLocation) {
     .join(' · ')
 }
 
-export function useLaneTemplateReference(locationId: number) {
+export function useReconciliationTemplate(locationId?: number) {
   const [selection, setSelection] = useState<{
-    locationId: number
+    locationId?: number
     template: SearchLocation | null
   }>()
   const template =
-    selection?.locationId === locationId ? selection.template : null
+    selection && selection.locationId === locationId ? selection.template : null
   const setTemplate = (value: SearchLocation | null) =>
     setSelection({ locationId, template: value })
-  const locations = useLatestVersionOfAllLocations({ retry: false })
+  const locations = useLatestVersionOfAllLocations({ retry: false, enabled: locationId != null })
   const options = useMemo(() => {
     // The new-location editor lets any saved location serve as a template.
     const available = locations.data as unknown as
@@ -45,12 +45,12 @@ export function useLaneTemplateReference(locationId: number) {
       })
   }, [locationId, locations.data])
   const reference = useQuery(
-    ['lane-template-approaches', template?.id],
+    ['reconciliation-template-approaches', template?.id],
     async ({ signal }) => {
       const result = (await getLocationFromKey(
         Number(template?.id),
         {
-          expand: 'approaches($expand=Detectors)',
+          expand: 'approaches($expand=Detectors($expand=DetectionTypes))',
         },
         signal
       )) as Location | { value: Location[] }
@@ -69,20 +69,22 @@ export function useLaneTemplateReference(locationId: number) {
   return { template, setTemplate, options, locations, reference }
 }
 
-export default function LaneTemplateComparison({
+export default function ReconciliationTemplatePicker({
   picker,
-  onChange,
+  disabled,
 }: {
-  picker: ReturnType<typeof useLaneTemplateReference>
-  onChange: (location: SearchLocation | null) => void
+  picker: ReturnType<typeof useReconciliationTemplate>
+  disabled: boolean
 }) {
-  const { template, options, locations, reference } = picker
+  const { template, setTemplate, options, locations, reference } = picker
   return (
-    <Box>
+    <Box sx={{ width: { xs: '100%', sm: 380 }, maxWidth: '100%' }}>
       <Autocomplete
+        size="small"
+        disabled={disabled}
         options={options}
         value={template}
-        onChange={(_, value) => onChange(value)}
+        onChange={(_, value) => setTemplate(value)}
         isOptionEqualToValue={(option, value) => option.id === value.id}
         getOptionLabel={locationLabel}
         loading={locations.isLoading}
@@ -90,7 +92,7 @@ export default function LaneTemplateComparison({
           <TextField
             {...params}
             label="Reference template location"
-            helperText="Optional. A matching template assignment can support a lane recommendation."
+            helperText="Optional. Suggests matching assignments in Approaches and Lanes."
           />
         )}
       />

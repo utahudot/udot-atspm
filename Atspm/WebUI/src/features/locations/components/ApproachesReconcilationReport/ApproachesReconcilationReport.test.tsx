@@ -5,6 +5,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { useLocationStore } from '../editLocation/locationStore'
@@ -12,6 +13,9 @@ import ApproachesReconcilationReport from './ApproachesReconcilationReport'
 import useDiscrepancyStatuses from './useDiscrepancyStatuses'
 import { configRequest } from '@/lib/axios'
 import { hasUniqueDetectorChannels } from '../editApproach/utils/checkDetectors'
+import matchTemplate from '@/pages/api/approach-template-matches'
+import type { NextApiRequest, NextApiResponse } from 'next'
+import type { Detector } from '@/api/config'
 
 jest.mock('@/api/config', () => ({
   ...jest.requireActual('@/api/config'),
@@ -36,6 +40,92 @@ beforeEach(() => {
   useLocationStore.getState().resetStore()
   useLocationStore.setState({ location: { id: 1 } as any })
 })
+
+it('uses exact template assignments for found vehicle phases, overlaps, and detector channels', () => {
+  const response = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() }
+  const through = { protectedPhaseNumber: 2, directionTypeId: 'NB' }
+  matchTemplate({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: {
+      phases: [2, 4], overlaps: [2, 5], channels: [8, 16, 40, 209],
+      approaches: [{ ...through, id: 42 }],
+      template: [
+        { ...through, permissivePhaseNumber: 5, isPermissivePhaseOverlap: true,
+          detectors: [{ detectorChannel: 8 }, { detectorChannel: 16 }] },
+        { protectedPhaseNumber: 2, isProtectedPhaseOverlap: true,
+          detectors: [{ detectorChannel: 16 }, { detectorChannel: 40, dateDisabled: '2026-12-01' }] },
+      ],
+    },
+  } as NextApiRequest, response as unknown as NextApiResponse)
+  expect(response.status).toHaveBeenCalledWith(200)
+  expect(response.json).toHaveBeenCalledWith({
+    phases: { 2: { approachIndex: 0, permissive: false } },
+    overlaps: {
+      2: { approachIndex: 1, permissive: false },
+      5: { approachIndex: 0, permissive: true, destinationId: 42 },
+    },
+    channels: { 8: { approachIndex: 0, detectorIndex: 0, destinationId: 42 } },
+  })
+})
+
+it('opens a matched detector with its template identifier and settings and stages it at the suggested approach', async () => {
+  useLocationStore.setState({
+    approaches: [{ id: 42, description: 'NBT PH2', protectedPhaseNumber: 2, detectors: [] }],
+  })
+  render(
+    <ApproachesReconcilationReport
+      categories={{ ...categories, foundDetectorChannels: [8, 209] }}
+      reference={{
+        approaches: [{ description: 'NBT PH2', detectors: [
+          { detectorChannel: 8, dectectorIdentifier: 'SE', laneType: 'E',
+            movementType: 'T', detectionHardware: 'Video', laneNumber: 1, latencyCorrection: 3 } as unknown as Detector,
+        ] }],
+        matches: { phases: {}, overlaps: {}, channels: { 8: { approachIndex: 0, detectorIndex: 0, destinationId: 42 } } },
+      }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Review detector 8/ }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Configure detectors before adding' }))
+  expect(dialog.getByRole('combobox', { name: 'Destination approach' })).toHaveTextContent('NBT PH2')
+  expect(dialog.getByText('SE', { exact: true })).toBeVisible()
+  fireEvent.click(dialog.getByRole('button', { name: 'Add detectors' }))
+  expect(useLocationStore.getState().approaches[0].detectors).toEqual([
+    expect.objectContaining({ detectorChannel: 8, dectectorIdentifier: 'SE', approachId: 42,
+      laneType: 'E', movementType: 'T', detectionHardware: 'Video', laneNumber: 1, latencyCorrection: 3 }),
+  ])
+  expect(await screen.findByRole('button', { name: '209', exact: true })).toBeVisible()
+})
+
+it.each([['phase', false], ['overlap', true]])(
+  'reviews a matched %s with the full approach settings',
+  (kind, isOverlap) => {
+    const templateApproach = {
+      description: 'Template approach', protectedPhaseNumber: 3,
+      isProtectedPhaseOverlap: isOverlap, permissivePhaseNumber: 7,
+      pedestrianPhaseNumber: 2, pedestrianDetectors: '12', mph: 35,
+      transitSignalPriorityNumber: 6,
+    }
+    const match = { 3: { approachIndex: 0, permissive: false } }
+    render(
+      <ApproachesReconcilationReport
+        categories={categories}
+        reference={{
+          approaches: [templateApproach],
+          matches: { phases: isOverlap ? {} : match, overlaps: isOverlap ? match : {}, channels: {} },
+        }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`Review ${kind} 3`) }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Configure approaches before adding' }))
+    expect(dialog.getByText('Template approach', { exact: true })).toBeVisible()
+    expect(dialog.getByText('35', { exact: true })).toBeVisible()
+    fireEvent.click(dialog.getByRole('button', { name: 'Add approaches' }))
+    expect(useLocationStore.getState().approaches).toEqual([
+      expect.objectContaining(templateApproach),
+    ])
+  }
+)
 
 it('shows manual FYA warnings and stages regular phases and overlaps independently', async () => {
   render(
@@ -183,6 +273,98 @@ const missing = [
     isOverlap: true,
   },
 ]
+
+it.each([false, true, undefined])('saves the selected transfer with selective deletion set to %s', async (selective) => {
+  const left = { ...mixedApproach(), description: 'EBL PH7', protectedPhaseNumber: 7 }
+  left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
+  useLocationStore.getState().setLocation({
+    id: 1,
+    approaches: [
+      left,
+      { id: 12, description: 'EBT PH4', protectedPhaseNumber: 4, detectors: [] },
+      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, detectors: [] },
+    ],
+  } as any)
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    detectorActivationCounts: selective === undefined ? { '118': 252 } : { '118': 252, '119': 0 },
+    missingPhaseAssignments: [{
+      approachId: 11, role: 'protected', phaseNumber: 7, isOverlap: false,
+      permissiveConversion: {
+        options: [
+          { approachId: 12, phaseNumber: 4, description: 'EBT PH4', opposingPhaseNumber: 8 },
+          { approachId: 13, phaseNumber: 8, description: 'WBT PH8', opposingPhaseNumber: 4 },
+        ],
+        defaultApproachId: 12,
+      },
+    }],
+  }} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Convert to permissive' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Convert left turn to permissive' }))
+  const phase = dialog.getByRole('combobox', { name: 'Destination through approach' })
+  expect(phase).toHaveTextContent('Phase 4 · EBT PH4')
+  expect(dialog.getByText('Permissive phase to save: 8 (opposing through phase)')).toBeVisible()
+  const option = dialog.getByRole('checkbox', { name: /move only detectors with activations/i })
+  expect(option).not.toBeChecked()
+  if (selective === undefined) expect(option).toBeDisabled()
+  if (selective) {
+    fireEvent.click(option)
+    expect(dialog.getByRole('alert')).toHaveTextContent('119 with zero activations')
+  }
+  fireEvent.mouseDown(phase)
+  fireEvent.click(screen.getByRole('option', { name: 'Phase 8 · WBT PH8' }))
+  expect(dialog.getByText('Permissive phase to save: 4 (opposing through phase)')).toBeVisible()
+  fireEvent.click(dialog.getByRole('button', { name: 'Convert to permissive' }))
+
+  await waitFor(() => expect(useLocationStore.getState().approaches.find(approach => approach.id === 13)).toMatchObject({
+    protectedPhaseNumber: 8,
+    permissivePhaseNumber: 4,
+    isPermissivePhaseOverlap: false,
+    detectors: (selective ? left.detectors.slice(0, 1) : left.detectors)
+      .map(detector => ({ ...detector, approachId: 13 })),
+  }))
+  expect(useLocationStore.getState().approaches.some(approach => approach.id === 11)).toBe(false)
+  expect(screen.queryByRole('region', { name: 'Current configuration: EBL PH7' })).not.toBeInTheDocument()
+  expect(useLocationStore.getState().hasUnsavedChanges()).toBe(false)
+  expect(configRequest).toHaveBeenCalledWith({
+    method: 'POST',
+    url: '/Approach/11/TransferPermissiveDetectors',
+    data: { sourcePhase: 7, targetApproachId: 13, targetPhase: 8, opposingPhase: 4,
+      detectorIds: selective ? [99] : [99, 100], detectorIdsToDelete: selective ? [100] : [] },
+  })
+})
+
+it('prefills Found detector identifiers and keeps a manual identifier when the channel changes', () => {
+  useLocationStore.getState().setLocation({ id: 1, locationIdentifier: '1340', approaches: [mixedApproach()] } as any)
+  render(<ApproachesReconcilationReport categories={{ ...categories, foundDetectorChannels: [209, 217] }} />)
+  fireEvent.click(screen.getByRole('button', { name: '209', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: '217', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: /Add selected to/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Mixed approach' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Configure detectors before adding' }))
+  expect(dialog.getByRole('columnheader', { name: 'Detector Identifier / Zone' })).toBeVisible()
+  expect(dialog.getByText('1340209', { exact: true })).toBeVisible()
+  expect(dialog.getByText('1340217', { exact: true })).toBeVisible()
+  const edit = (previous: string, next: string) => {
+    const text = dialog.getByText(previous, { exact: true })
+    fireEvent.focusIn(text.closest('[role="gridcell"]')!)
+    fireEvent.doubleClick(text)
+    const input = dialog.getByDisplayValue(previous)
+    fireEvent.change(input, { target: { value: next } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+  }
+  edit('209', '210')
+  expect(dialog.getByText('1340210', { exact: true })).toBeVisible()
+  edit('1340210', 'Field zone')
+  edit('210', '211')
+  fireEvent.click(dialog.getByRole('button', { name: 'Add detectors', exact: true }))
+  expect(useLocationStore.getState().approaches[0].detectors).toEqual(expect.arrayContaining([
+    expect.objectContaining({ detectorChannel: 211, dectectorIdentifier: 'Field zone' }),
+    expect.objectContaining({ detectorChannel: 217, dectectorIdentifier: '1340217' }),
+  ]))
+})
+
 it('blocks bulk removal of all vehicle assignments even when a pedestrian phase remains', () => {
   const approach = mixedApproach()
   useLocationStore.setState({ approaches: [approach] as any })
@@ -214,7 +396,7 @@ it('blocks bulk removal of all vehicle assignments even when a pedestrian phase 
   expect(screen.getByRole('button', { name: 'Remove selected' })).toBeDisabled()
   expect(useLocationStore.getState().approaches[0]).toEqual(approach)
 })
-it('only deletes an entire approach through the separate confirmed action', () => {
+it('only deletes an entire approach through the separate confirmed action', async () => {
   useLocationStore.setState({ approaches: [mixedApproach()] as any })
   render(
     <ApproachesReconcilationReport
@@ -227,12 +409,98 @@ it('only deletes an entire approach through the separate confirmed action', () =
     })
   )
   expect(useLocationStore.getState().approaches).toHaveLength(1)
-  expect(screen.getByRole('dialog')).toHaveTextContent('all of its detectors')
+  expect(screen.getByRole('dialog')).toHaveTextContent('all 1 of its detectors, including detectors with recorded activity')
   fireEvent.click(
     screen.getByRole('button', { name: 'Delete entire approach' })
   )
-  expect(useLocationStore.getState().approaches).toHaveLength(0)
+  await waitFor(() => expect(useLocationStore.getState().approaches).toHaveLength(0))
 })
+
+it('displays server activity and moves a detector only after a successful save', async () => {
+  const source = { ...mixedApproach(), detectors: [
+    ...mixedApproach().detectors,
+    { id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' },
+  ] }
+  const destination = { ...mixedApproach(), id: 12, description: 'Destination through', detectors: [] }
+  useLocationStore.getState().setLocation({ id: 1, approaches: [source, destination] } as any)
+  ;(configRequest as jest.Mock)
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 405, data: { message: 'The Gilbert archive is read-only.' } } })
+    .mockResolvedValue(undefined)
+  render(<ApproachesReconcilationReport categories={{
+    ...categories, missingPhaseAssignments: missing, detectorActivationCounts: { '118': 27, '119': 0 },
+  }} />)
+  const first = screen.getByRole('row', { name: /118 .*NB-18/ })
+  expect(within(first).getByText('27 activations found')).toBeVisible()
+  expect(screen.getByRole('row', { name: /119 .*NB-19/ })).toHaveTextContent('No activations found')
+  fireEvent.click(within(first).getByRole('button', { name: 'Reassign channel 118' }))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Destination approach' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Destination through' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reassign detector' }))
+  expect(await screen.findByText('The Gilbert archive is read-only.')).toBeVisible()
+  expect(useLocationStore.getState().approaches[0].detectors[0].id).toBe(99)
+  fireEvent.click(screen.getByRole('button', { name: 'Reassign detector' }))
+  await waitFor(() => expect(useLocationStore.getState().approaches[1].detectors[0]).toMatchObject({ id: 99, approachId: 12, detectorChannel: 118 }))
+  expect(configRequest).toHaveBeenCalledWith({ method: 'POST', url: '/Detector/99/Reassign', data: { sourceApproachId: 11, targetApproachId: 12 } })
+  expect(useLocationStore.getState().savedApproaches[1].detectors[0].id).toBe(99)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete channel 119' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete detector', exact: true }))
+  await waitFor(() => expect(useLocationStore.getState().approaches[0].detectors).toHaveLength(0))
+})
+
+it('offers reassign and delete directly on an unobserved detector outside a flagged approach', async () => {
+  const source = mixedApproach()
+  const destination = { ...mixedApproach(), id: 12, description: 'Destination through', detectors: [] }
+  useLocationStore.getState().setLocation({ id: 1, approaches: [source, destination] } as any)
+  ;(configRequest as jest.Mock).mockResolvedValue(undefined)
+  render(<ApproachesReconcilationReport categories={{ ...categories, notFoundDetectorChannels: ['118'] }} />)
+  const list = screen.getByRole('region', { name: 'Not Found detector channels' })
+  expect(within(list).getByText('Mixed approach')).toBeVisible()
+  fireEvent.click(within(list).getByRole('button', { name: 'Reassign channel 118' }))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Destination approach' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Destination through' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reassign detector' }))
+  expect(await within(list).findByText('Destination through')).toBeVisible()
+  fireEvent.click(await within(list).findByRole('button', { name: 'Delete channel 118' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete detector', exact: true }))
+  await waitFor(() => expect(useLocationStore.getState().approaches[1].detectors).toHaveLength(0))
+  expect(await within(list).findByText('No unobserved detector channels to review.')).toBeVisible()
+})
+
+it.each([false, true])('bulk deletes from the top toolbar and retains failed selections (%s)', async (failed) => {
+  const source = { ...mixedApproach(), detectors: [
+    ...mixedApproach().detectors,
+    { id: 100, detectorChannel: 119 },
+    { id: 101, detectorChannel: 120 },
+  ] }
+  useLocationStore.getState().setLocation({ id: 1, approaches: [source] } as any)
+  ;(configRequest as jest.Mock).mockImplementation(async ({ url }) => {
+    if (failed && url === '/Detector/100') throw new Error('Test deletion error')
+  })
+  render(<ApproachesReconcilationReport categories={{
+    ...categories, notFoundDetectorChannels: ['118', '119'], missingPhaseAssignments: [missing[0]],
+  }} />)
+  const phase = screen.getByRole('checkbox', { name: 'Select Mixed approach - protected phase 3' })
+  const toolbar = within(screen.getByRole('group', { name: 'Not Found selection actions' }))
+  const list = within(screen.getByRole('region', { name: 'Not Found detector channels' }))
+  expect(list.queryByRole('button', { name: 'Select all detector channels' })).not.toBeInTheDocument()
+  expect(list.queryByRole('button', { name: 'Delete selected detectors', exact: true })).not.toBeInTheDocument()
+  expect(toolbar.getByRole('button', { name: 'Remove selected' })).toBeDisabled()
+  fireEvent.click(toolbar.getByRole('button', { name: 'Select all detector channels' }))
+  expect(list.getByRole('button', { name: '118', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(list.getByRole('button', { name: '119', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(toolbar.getByRole('button', { name: 'Remove selected' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Delete 2 selected detectors?')
+  expect(configRequest).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm detector deletion' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(phase).not.toBeChecked()
+  expect(configRequest).toHaveBeenCalledTimes(2)
+  expect(useLocationStore.getState().approaches[0].detectors.map((d) => d.detectorChannel))
+    .toEqual(failed ? [119, 120] : [120])
+  if (failed) expect(list.getByRole('button', { name: '119', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
 it('does not offer removal for a stale assignment whose number changed', () => {
   useLocationStore.setState({
     approaches: [{ ...mixedApproach(), protectedPhaseNumber: 7 }] as any,
