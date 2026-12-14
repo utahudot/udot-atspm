@@ -1,6 +1,4 @@
 using Moq;
-using Microsoft.Extensions.Configuration;
-using Utah.Udot.Atspm.Business.LeftTurnGapReport;
 using Utah.Udot.Atspm.ConfigApi.Services;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
@@ -37,16 +35,12 @@ public class SignalTemplateServiceTests
         Assert.AreEqual(10, conversion.Options.Single(option => option.PhaseNumber == 12).OpposingPhaseNumber);
         CollectionAssert.AreEqual(new[] { 10, 12, 14 }, conversion.Options.Select(option => option.PhaseNumber).ToArray());
         Assert.IsNull(report.MissingPhaseAssignments.Single(item => item.ApproachId == 16).PermissiveConversion);
-        turn.ProtectedPhaseNumber = 0;
-        turn.PermissivePhaseNumber = 10;
-        turn.Location = site;
-        Assert.AreEqual(12, new LeftTurnReportService().GetOpposingPhase(turn));
     }
 
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public async Task SelectedDateOverridesArchiveAndFiltersControllerEventsToTheDay(bool hasData)
+    public async Task SelectedDateFiltersControllerEventsToTheDay(bool hasData)
     {
         var start = new DateTime(2026, 12, 12);
         var end = start.AddDays(1);
@@ -66,10 +60,8 @@ public class SignalTemplateServiceTests
             block.Data = block.Data.Append(new IndianaEvent { Timestamp = start, EventCode = 82, EventParam = 11 }).ToList();
         events.Setup(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end))
             .Returns(new[] { block }.ToAsyncEnumerable());
-        var settings = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Reconciliation:ArchiveDates:Mock"] = "2026-12-09" }).Build();
         var service = new SignalTemplateService(locations.Object, Mock.Of<IApproachRepository>(),
-            Mock.Of<IDetectionTypeRepository>(), events.Object, settings);
+            Mock.Of<IDetectionTypeRepository>(), events.Object);
 
         var report = await service.SyncNewLocationDetectorsAndApproaches(location.Id, DateOnly.FromDateTime(start));
         events.Verify(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end), Times.Once);
@@ -83,35 +75,37 @@ public class SignalTemplateServiceTests
         }
     }
 
-    [TestMethod]
-    public async Task TemplateCreationUsesNewLocationIdentifierForChannelsOneThroughSixtyFour()
+    [DataTestMethod]
+    [DataRow(1, "Mock1", "New01")]
+    [DataRow(9, "Mock09", "New09")]
+    [DataRow(10, "Mock10", "New10")]
+    [DataRow(63, " ", "New63")]
+    [DataRow(64, "Mock64", "New64")]
+    [DataRow(7, "NB-Through", "NB-Through")]
+    [DataRow(8, "Mock09", "Mock09")]
+    [DataRow(65, "Mock65", "Mock65")]
+    [DataRow(338, "L11", "L11")]
+    public async Task TemplateCopyUpdatesOnlyDefaultControllerIdentifiers(int channel, string identifier, string expected)
     {
         var template = Site(new Approach
         {
-            Detectors = new List<Detector>
-            {
-                new() { DetectorChannel = 1, DectectorIdentifier = "Mock1" },
-                new() { DetectorChannel = 9, DectectorIdentifier = "Mock9" },
-                new() { DetectorChannel = 10, DectectorIdentifier = "Mock10" },
-                new() { DetectorChannel = 63, DectectorIdentifier = "Mock63" },
-                new() { DetectorChannel = 64, DectectorIdentifier = "Mock64" },
-                new() { DetectorChannel = 65, DectectorIdentifier = "RR1" },
-                new() { DetectorChannel = 338, DectectorIdentifier = "L11" }
-            }
+            Id = 12,
+            Detectors = new List<Detector> { new() { Id = 42, DetectorChannel = channel, DectectorIdentifier = identifier } }
         });
         var repository = new Mock<ILocationRepository>();
         repository.Setup(r => r.GetVersionByIdDetached(template.Id)).Returns(template);
-        repository.Setup(r => r.AddAsync(It.IsAny<Location>())).Returns(Task.CompletedTask);
 
         var created = await repository.Object.SaveTemplatedLocation(template.Id,
-            new TemplateLocationDto { LocationIdentifier = "1340TEST" });
+            new TemplateLocationDto { LocationIdentifier = "New" });
 
-        var detectors = created.Approaches.Single().Detectors;
-        CollectionAssert.AreEqual(new[] { 1, 9, 10, 63, 64, 65, 338 },
-            detectors.Select(d => d.DetectorChannel).ToArray());
-        CollectionAssert.AreEqual(new[] { "1340TEST01", "1340TEST09", "1340TEST10", "1340TEST63", "1340TEST64", "RR1", "L11" },
-            detectors.Select(d => d.DectectorIdentifier).ToArray());
-        repository.Verify(r => r.AddAsync(created), Times.Once);
+        var detector = created.Approaches.Single().Detectors.Single();
+        Assert.AreSame(created, detector.Approach.Location);
+        Assert.AreEqual(0, detector.Id);
+        Assert.AreEqual(channel, detector.DetectorChannel);
+        Assert.AreEqual(expected, detector.DectectorIdentifier);
+        Assert.AreEqual(12, template.Approaches.Single().Id);
+        Assert.AreEqual(42, template.Approaches.Single().Detectors.Single().Id);
+        Assert.AreEqual(identifier, template.Approaches.Single().Detectors.Single().DectectorIdentifier);
     }
 
     [DataTestMethod]

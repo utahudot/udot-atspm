@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Globalization;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
@@ -32,15 +31,13 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
         private readonly ILocationRepository _locationRepository;
         private readonly IDetectionTypeRepository _detectionTypeRepository;
         private readonly IEventLogRepository _eventLogRepository;
-        private readonly IConfiguration _configuration;
 
-        public SignalTemplateService(ILocationRepository locationRepository, IApproachRepository approachRepository, IDetectionTypeRepository detectionTypeRepository, IEventLogRepository eventLogRepository, IConfiguration configuration)
+        public SignalTemplateService(ILocationRepository locationRepository, IApproachRepository approachRepository, IDetectionTypeRepository detectionTypeRepository, IEventLogRepository eventLogRepository)
         {
             _approachRepository = approachRepository;
             _detectionTypeRepository = detectionTypeRepository;
             _locationRepository = locationRepository;
             _eventLogRepository = eventLogRepository;
-            _configuration = configuration;
         }
 
         //Sync signal: From the data in the database return a list of phases and detector channels that are in the logs and compare the newly created signal.
@@ -52,12 +49,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             var sourceLocation = _locationRepository.GetVersionByIdDetached(locationId);
             if (sourceLocation != null)
             {
-                // Local archive reviews can pin particular locations to the supplied event day.
-                var archiveSetting = _configuration[$"Reconciliation:ArchiveDates:{sourceLocation.LocationIdentifier}"];
-                var useArchive = DateOnly.TryParseExact(archiveSetting, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var archiveDate);
-                var selectedDay = date ?? (useArchive ? archiveDate : (DateOnly?)null);
-                if (selectedDay is { } day)
+                if (date is { } day)
                 {
                     start = day.ToDateTime(TimeOnly.MinValue);
                     end = start.AddDays(1);
@@ -66,7 +58,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     .GetData<IndianaEvent>(sourceLocation.LocationIdentifier, start, end)
                     .ToListAsync();
                 var indianaEvents = compressedLocationsEvents.SelectMany(s => s.Data);
-                if (selectedDay.HasValue)
+                if (date.HasValue)
                 {
                     var eventsInDay = indianaEvents.Where(item => item.Timestamp >= start && item.Timestamp < end).ToList();
                     if (eventsInDay.Count == 0)
@@ -78,10 +70,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                         };
                     indianaEvents = eventsInDay;
                 }
-                var report = ModifyLocationWithEvents(sourceLocation, indianaEvents);
-                if (useArchive && selectedDay == archiveDate)
-                    report.ReconciliationWarnings.Insert(0, $"This comparison uses the {archiveDate.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)} controller event archive.");
-                return report;
+                return ModifyLocationWithEvents(sourceLocation, indianaEvents);
             }
             else
             {

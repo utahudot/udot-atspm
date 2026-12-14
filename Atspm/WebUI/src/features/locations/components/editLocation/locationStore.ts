@@ -45,11 +45,6 @@ export interface ConfigDetector extends Omit<Detector, 'id' | 'approachId'> {
   isNew?: boolean
 }
 
-export const defaultDetectorIdentifier = (
-  locationIdentifier: string | null | undefined,
-  channel: number | string | null | undefined
-) => `${locationIdentifier ?? ''}${channel ?? ''}`
-
 interface LocationSlice {
   location: ConfigLocation | null
   errors: Record<string, { error: string; id: string }> | null
@@ -308,7 +303,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     addDetector: (approachId, detectorChannel, properties) => {
-      const { approaches, location, updateApproach, setScrollToDetector } = get()
+      const { approaches, updateApproach, setScrollToDetector } = get()
       const approach = approaches.find((a) => a.id === approachId)
       if (!approach) return
 
@@ -340,11 +335,6 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       Object.assign(newDetector, fields)
       if (detectorChannel != null) {
         newDetector.detectorChannel = detectorChannel
-      }
-      if (newDetector.detectorChannel && !newDetector.dectectorIdentifier?.trim()) {
-        newDetector.dectectorIdentifier = defaultDetectorIdentifier(
-          location?.locationIdentifier, newDetector.detectorChannel
-        )
       }
 
       // Reconciliation supplies the channel before the detector reaches the editor.

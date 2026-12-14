@@ -464,13 +464,9 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
 
         public int GetOpposingPhase(Approach approach)
         {
+            //If permissive only 2 = 6, 4 = 8, 6 = 2 and 8 = 4
             if (approach.ProtectedPhaseNumber == 0 && approach.PermissivePhaseNumber.HasValue)
             {
-                var opposingPhase = approach.FindOpposingThroughPhase(approach.Location?.Approaches ?? Array.Empty<Approach>());
-                if (opposingPhase.HasValue)
-                    return opposingPhase.Value;
-
-                // Fall back to the conventional phase pairing for older configurations.
                 switch (approach.PermissivePhaseNumber)
                 {
                     case 2: return 6;

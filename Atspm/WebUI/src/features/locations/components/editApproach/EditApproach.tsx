@@ -14,7 +14,6 @@ import EditApproachGrid from '@/features/locations/components/EditApproachGrid'
 import EditDetectors from '@/features/locations/components/editDetector/EditDetectors'
 import {
   ConfigApproach,
-  defaultDetectorIdentifier,
   useLocationStore,
 } from '@/features/locations/components/editLocation/locationStore'
 import { getDirectionAccentColor } from '@/features/locations/utils/directionAccent'
@@ -184,9 +183,9 @@ function EditApproach({ approach }: ApproachAdminProps) {
           ? 0
           : Number(det.latencyCorrection)
 
-      if (!det.dectectorIdentifier?.trim()) {
-        det.dectectorIdentifier = defaultDetectorIdentifier(locationIdentifier, det.detectorChannel)
-      }
+      det.dectectorIdentifier =
+        det?.dectectorIdentifier ||
+        locationIdentifier + (det.detectorChannel || '')
 
       det.detectionTypes.forEach((dType) => {
         dType.id = findDetectionType(dType.abbreviation)?.value

@@ -22,7 +22,6 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { DetectorEditor } from '../editDetector/DetectorEditor'
-import { defaultDetectorIdentifier } from '../editLocation/locationStore'
 import type {
   ConfigDetector,
   LocationStore,
@@ -31,6 +30,11 @@ import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
 import DiscrepancySectionCard from './DiscrepancySectionCard'
 import type { ItemStatus } from './useDiscrepancyStatuses'
 import type { FoundItemReference } from './ApproachesReconciliationView'
+
+const defaultDetectorIdentifier = (
+  locationIdentifier: string | null | undefined,
+  channel: number | string | null | undefined
+) => `${locationIdentifier ?? ''}${channel ?? ''}`
 
 export default function FoundDetectorChannelsSection({
   items,

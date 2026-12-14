@@ -91,21 +91,36 @@ namespace Utah.Udot.Atspm.Extensions
                 newVersion.VersionAction = LocationVersionActions.New;
                 newVersion.Start = DateTime.Today;
                 newVersion.Note = replacementInformation.Note == null ? $"Copy of {sourceLocation.Note}" : replacementInformation.Note;
-
                 newVersion.Id = 0;
 
-                //old devices point to the new objects
-
-
-                foreach (var approach in newVersion.Approaches)
+                // Clone() is shallow. Give the new location its own approaches and detectors.
+                newVersion.Approaches = new List<Approach>();
+                foreach (var original in sourceLocation.Approaches)
                 {
+                    var approach = (Approach)original.Clone();
                     approach.Id = 0;
-                    foreach (var detector in approach.Detectors)
+                    approach.LocationId = 0;
+                    approach.Location = newVersion;
+                    approach.Detectors = new List<Detector>();
+                    newVersion.Approaches.Add(approach);
+                    foreach (var originalDetector in original.Detectors)
                     {
+                        var detector = (Detector)originalDetector.Clone();
                         detector.Id = 0;
-                        if (detector.DetectorChannel is >= 1 and <= 64)
-                            detector.DectectorIdentifier = FormattableString.Invariant(
-                                $"{newVersion.LocationIdentifier}{detector.DetectorChannel:D2}");
+                        detector.ApproachId = 0;
+                        detector.Approach = approach;
+                        approach.Detectors.Add(detector);
+
+                        var channel = detector.DetectorChannel;
+                        if (channel is < 1 or > 64)
+                            continue;
+
+                        var identifier = detector.DectectorIdentifier;
+                        var source = sourceLocation.LocationIdentifier;
+                        if (string.IsNullOrWhiteSpace(identifier) ||
+                            identifier == FormattableString.Invariant($"{source}{channel}") ||
+                            identifier == FormattableString.Invariant($"{source}{channel:D2}"))
+                            detector.DectectorIdentifier = FormattableString.Invariant($"{newVersion.LocationIdentifier}{channel:D2}");
                     }
                 }
 

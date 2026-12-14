@@ -224,7 +224,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 2,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -389,7 +390,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 2,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -469,7 +471,8 @@
           "approachId": 2,
           "role": "protected",
           "phaseNumber": 4,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -526,7 +529,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [
@@ -583,7 +587,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [
@@ -1148,7 +1153,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 3,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1199,7 +1205,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 3,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1250,7 +1257,8 @@
           "approachId": 1,
           "role": "permissive",
           "phaseNumber": 3,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1301,7 +1309,8 @@
           "approachId": 1,
           "role": "permissive",
           "phaseNumber": 3,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1350,7 +1359,8 @@
           "approachId": 1,
           "role": "pedestrian",
           "phaseNumber": 3,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [
@@ -1403,7 +1413,8 @@
           "approachId": 1,
           "role": "pedestrian",
           "phaseNumber": 3,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [
@@ -1816,13 +1827,15 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 2,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         },
         {
           "approachId": 2,
           "role": "protected",
           "phaseNumber": 4,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1888,7 +1901,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -1951,7 +1965,8 @@
           "approachId": 1,
           "role": "permissive",
           "phaseNumber": 2,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -2014,7 +2029,8 @@
           "approachId": 1,
           "role": "pedestrian",
           "phaseNumber": 3,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -2073,13 +2089,15 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         },
         {
           "approachId": 1,
           "role": "permissive",
           "phaseNumber": 2,
-          "isOverlap": true
+          "isOverlap": true,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -2134,7 +2152,8 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
@@ -2184,19 +2203,22 @@
           "approachId": 1,
           "role": "protected",
           "phaseNumber": 1,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         },
         {
           "approachId": 1,
           "role": "permissive",
           "phaseNumber": 2,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         },
         {
           "approachId": 1,
           "role": "pedestrian",
           "phaseNumber": 3,
-          "isOverlap": false
+          "isOverlap": false,
+          "permissiveConversion": null
         }
       ],
       "reconciliationWarnings": [],
