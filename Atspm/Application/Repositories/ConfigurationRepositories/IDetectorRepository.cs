@@ -24,9 +24,6 @@ namespace Utah.Udot.Atspm.Repositories.ConfigurationRepositories
     /// </summary>
     public interface IDetectorRepository : IAsyncRepository<Detector>
     {
-        /// <summary>Move an existing detector between approaches in the same location version.</summary>
-        Task<bool> ReassignAsync(int detectorId, int sourceApproachId, int targetApproachId, string modifiedBy, CancellationToken cancellationToken);
-
         #region ExtensionMethods
 
         #endregion

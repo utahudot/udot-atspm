@@ -68,7 +68,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         [AuthorizePermission(AtspmAuthorization.Permissions.LocationConfigurationsEdit)]
         [HttpPost("api/v1/Approach/{sourceApproachId:int}/TransferPermissiveDetectors")]
         public async Task<IActionResult> TransferPermissiveDetectors(int sourceApproachId, [FromBody] PermissiveDetectorTransfer transfer,
-            [FromServices] PermissiveDetectorTransferService transferService,
+            [FromServices] DetectorTransferService transferService,
             [FromServices] ICurrentUserService<JwtUserSession> currentUserService, CancellationToken cancellationToken)
         {
             if (transfer is null || sourceApproachId <= 0 || transfer.TargetApproachId <= 0 ||
@@ -80,9 +80,11 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
 
             var user = currentUserService.GetCurrentUser();
             var name = $"{user?.FirstName} {user?.LastName}".Trim();
-            if (!await transferService.TransferPermissiveDetectorsAsync(sourceApproachId, transfer.SourcePhase,
-                transfer.TargetApproachId, transfer.TargetPhase, transfer.OpposingPhase, transfer.DetectorIds,
-                string.IsNullOrEmpty(name) ? "System" : name, cancellationToken, transfer.DetectorIdsToDelete))
+            var request = new DetectorTransferRequest(sourceApproachId, transfer.TargetApproachId,
+                transfer.DetectorIds, transfer.DetectorIdsToDelete);
+            var phases = new PermissivePhases(transfer.SourcePhase, transfer.TargetPhase, transfer.OpposingPhase);
+            if (!await transferService.ConvertToPermissiveAsync(request, phases,
+                string.IsNullOrEmpty(name) ? "System" : name, cancellationToken))
                 return Conflict("The configuration or opposing phase changed, or the destination has a conflicting detector channel or permissive assignment. Refresh and review the approaches.");
 
             return NoContent();

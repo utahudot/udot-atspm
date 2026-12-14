@@ -16,16 +16,10 @@
 #endregion
 
 using AutoFixture;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data;
 using Utah.Udot.Atspm.Data.Models;
-using Utah.Udot.Atspm.Infrastructure.Repositories.ConfigurationRepositories;
 using Utah.Udot.Atspm.InfrastructureTests.Fixtures;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Xunit;
@@ -33,33 +27,6 @@ using Xunit.Abstractions;
 
 namespace Utah.Udot.Atspm.InfrastructureTests.RepositoryTests
 {
-    public class DetectorReassignmentTests
-    {
-        [Fact]
-        public async Task MoveIsLimitedToTheExpectedSourceAndLocationAndPreservesTheDetector()
-        {
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var options = new DbContextOptionsBuilder<ConfigContext>().UseSqlite(connection).Options;
-            await using var context = new ConfigContext(options);
-            await context.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE Approaches (Id INTEGER PRIMARY KEY, LocationId INTEGER NOT NULL);
-                CREATE TABLE Detectors (Id INTEGER PRIMARY KEY, ApproachId INTEGER NOT NULL, DetectorChannel INTEGER NOT NULL, Modified TEXT, ModifiedBy TEXT);
-                INSERT INTO Approaches VALUES (1, 100), (2, 100), (3, 101), (4, 100);
-                INSERT INTO Detectors (Id, ApproachId, DetectorChannel) VALUES (10, 1, 338), (11, 4, 338);
-                """);
-            var repository = new DetectorEFRepository(context, NullLogger<DetectorEFRepository>.Instance);
-
-            Assert.False(await repository.ReassignAsync(10, 1, 3, "Reviewer", CancellationToken.None));
-            Assert.False(await repository.ReassignAsync(10, 1, 4, "Reviewer", CancellationToken.None));
-            Assert.True(await repository.ReassignAsync(10, 1, 2, "Reviewer", CancellationToken.None));
-            Assert.False(await repository.ReassignAsync(10, 1, 4, "Reviewer", CancellationToken.None));
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT DetectorChannel FROM Detectors WHERE Id = 10 AND ApproachId = 2 AND ModifiedBy = 'Reviewer' AND Modified IS NOT NULL";
-            Assert.Equal(338L, await command.ExecuteScalarAsync());
-        }
-    }
-
     //[TestCaseOrderer("InfrastructureTests.Orderers.TraitValueTestCaseOrderer", "InfrastructureTests")]
     public class IDetectorRepositoryTests : RepositoryTestBase<Detector, IDetectorRepository, ConfigContext, int>
     {
