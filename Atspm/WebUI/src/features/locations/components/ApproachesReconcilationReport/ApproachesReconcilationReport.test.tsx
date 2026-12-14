@@ -94,7 +94,7 @@ it('opens a matched detector with its template identifier and settings and stage
     expect.objectContaining({ detectorChannel: 8, dectectorIdentifier: 'SE', approachId: 42,
       laneType: 'E', movementType: 'T', detectionHardware: 'Video', laneNumber: 1, latencyCorrection: 3 }),
   ])
-  expect(await screen.findByRole('button', { name: '209', exact: true })).toBeVisible()
+  expect(await screen.findByRole('button', { name: '209' })).toBeVisible()
 })
 
 it.each([['phase', false], ['overlap', true]])(
@@ -338,8 +338,8 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
 it('prefills Found detector identifiers and keeps a manual identifier when the channel changes', () => {
   useLocationStore.getState().setLocation({ id: 1, locationIdentifier: '1340', approaches: [mixedApproach()] } as any)
   render(<ApproachesReconcilationReport categories={{ ...categories, foundDetectorChannels: [209, 217] }} />)
-  fireEvent.click(screen.getByRole('button', { name: '209', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: '217', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: '209' }))
+  fireEvent.click(screen.getByRole('button', { name: '217' }))
   fireEvent.click(screen.getByRole('button', { name: /Add selected to/ }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Mixed approach' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Configure detectors before adding' }))
@@ -358,7 +358,7 @@ it('prefills Found detector identifiers and keeps a manual identifier when the c
   expect(dialog.getByText('1340210', { exact: true })).toBeVisible()
   edit('1340210', 'Field zone')
   edit('210', '211')
-  fireEvent.click(dialog.getByRole('button', { name: 'Add detectors', exact: true }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Add detectors' }))
   expect(useLocationStore.getState().approaches[0].detectors).toEqual(expect.arrayContaining([
     expect.objectContaining({ detectorChannel: 211, dectectorIdentifier: 'Field zone' }),
     expect.objectContaining({ detectorChannel: 217, dectectorIdentifier: '1340217' }),
@@ -444,7 +444,7 @@ it('displays server activity and moves a detector only after a successful save',
   expect(useLocationStore.getState().savedApproaches[1].detectors[0].id).toBe(99)
 
   fireEvent.click(await screen.findByRole('button', { name: 'Delete channel 119' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Delete detector', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete detector' }))
   await waitFor(() => expect(useLocationStore.getState().approaches[0].detectors).toHaveLength(0))
 })
 
@@ -462,7 +462,7 @@ it('offers reassign and delete directly on an unobserved detector outside a flag
   fireEvent.click(screen.getByRole('button', { name: 'Reassign detector' }))
   expect(await within(list).findByText('Destination through')).toBeVisible()
   fireEvent.click(await within(list).findByRole('button', { name: 'Delete channel 118' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Delete detector', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete detector' }))
   await waitFor(() => expect(useLocationStore.getState().approaches[1].detectors).toHaveLength(0))
   expect(await within(list).findByText('No unobserved detector channels to review.')).toBeVisible()
 })
@@ -484,11 +484,11 @@ it.each([false, true])('bulk deletes from the top toolbar and retains failed sel
   const toolbar = within(screen.getByRole('group', { name: 'Not Found selection actions' }))
   const list = within(screen.getByRole('region', { name: 'Not Found detector channels' }))
   expect(list.queryByRole('button', { name: 'Select all detector channels' })).not.toBeInTheDocument()
-  expect(list.queryByRole('button', { name: 'Delete selected detectors', exact: true })).not.toBeInTheDocument()
+  expect(list.queryByRole('button', { name: 'Delete selected detectors' })).not.toBeInTheDocument()
   expect(toolbar.getByRole('button', { name: 'Remove selected' })).toBeDisabled()
   fireEvent.click(toolbar.getByRole('button', { name: 'Select all detector channels' }))
-  expect(list.getByRole('button', { name: '118', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  expect(list.getByRole('button', { name: '119', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(list.getByRole('button', { name: '118' })).toHaveAttribute('aria-pressed', 'true')
+  expect(list.getByRole('button', { name: '119' })).toHaveAttribute('aria-pressed', 'true')
   fireEvent.click(toolbar.getByRole('button', { name: 'Remove selected' }))
   expect(screen.getByRole('dialog')).toHaveTextContent('Delete 2 selected detectors?')
   expect(configRequest).not.toHaveBeenCalled()
@@ -498,7 +498,7 @@ it.each([false, true])('bulk deletes from the top toolbar and retains failed sel
   expect(configRequest).toHaveBeenCalledTimes(2)
   expect(useLocationStore.getState().approaches[0].detectors.map((d) => d.detectorChannel))
     .toEqual(failed ? [119, 120] : [120])
-  if (failed) expect(list.getByRole('button', { name: '119', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  if (failed) expect(list.getByRole('button', { name: '119' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('does not offer removal for a stale assignment whose number changed', () => {
@@ -631,7 +631,9 @@ it('removes overlap 3 without removing regular phase 3 on the same approach', ()
 it('mixed removal preserves unsaved assignments and resets only unpersisted edits', async () => {
   ;(configRequest as jest.Mock).mockResolvedValue(undefined)
   const first = mixedApproach()
-  const other = { ...mixedApproach(), id: 12, description: 'Other', detectors: [] }
+  const other = { ...mixedApproach(), id: 12, description: 'Other', detectors: [
+    { id: 100, detectorChannel: 118 },
+  ] }
   useLocationStore.getState().setLocation({ id: 1, approaches: [first, other] } as any)
   useLocationStore.getState().updateApproach({ ...other, description: 'Unsaved other' } as any)
   render(<ApproachesReconcilationReport categories={{
@@ -641,8 +643,10 @@ it('mixed removal preserves unsaved assignments and resets only unpersisted edit
   }} />)
   fireEvent.click(screen.getByRole('button', { name: 'Select All' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Channel 118 on Unsaved other')
   fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
   await act(async () => {})
+  expect(configRequest).toHaveBeenCalledWith(expect.objectContaining({ url: '/Detector/100', method: 'DELETE' }))
   expect(configRequest).toHaveBeenCalledWith(expect.objectContaining({ url: '/Detector/99', method: 'DELETE' }))
   expect(useLocationStore.getState().approaches[0]).toMatchObject({ protectedPhaseNumber: 0, detectors: [] })
   expect(useLocationStore.getState().hasUnsavedChanges()).toBe(true)
@@ -658,10 +662,10 @@ it('reconciliation draft channels participate in subsequent duplicate checks', (
   render(<ApproachesReconcilationReport categories={{
     ...categories, foundPhaseNumbers: [], foundOverlapNumbers: [], foundDetectorChannels: [119],
   }} />)
-  fireEvent.click(screen.getByRole('button', { name: '119', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: '119' }))
   fireEvent.click(screen.getByRole('button', { name: /Add selected to/ }))
-  fireEvent.click(screen.getByRole('menuitem', { name: approach.description, exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Add detectors', exact: true }))
+  fireEvent.click(screen.getByRole('menuitem', { name: approach.description }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add detectors' }))
   const added = useLocationStore.getState().approaches[0].detectors.find(d => d.detectorChannel === 119)!
   expect(added.approachId).toBe(approach.id)
   expect(hasUniqueDetectorChannels(useLocationStore.getState().channelMap).isValid).toBe(true)

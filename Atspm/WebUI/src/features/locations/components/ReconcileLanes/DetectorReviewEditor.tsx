@@ -91,7 +91,6 @@ export function DetectorReviewEditor({
     setDraft({
       id,
       isNew: true,
-      detectorChannel: next,
       dectectorIdentifier: zone,
       detectionTypes: [],
       detectionHardware: 'NA',

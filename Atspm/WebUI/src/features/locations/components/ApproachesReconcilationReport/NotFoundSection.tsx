@@ -272,18 +272,7 @@ export default function NotFoundSection({
       updateStatus(item.id, 'deleted')
     }
     for (const updated of updates.values()) updateApproach(updated)
-    let failed = false
-    for (const item of selectedItems.filter(
-      (i) => i.kind === 'NOT_FOUND_DET'
-    )) {
-      const detector = approaches
-        .flatMap((a) => a.detectors)
-        .find((d) => String(d.detectorChannel) === String(item.label))
-      if (detector) {
-        if (await deleteDetector(detector.id) === false) failed = true
-        else updateStatus(String(item.id), 'deleted')
-      }
-    }
+    const failed = await deleteRows(selectedDetectorRows)
     if (!failed) resolveSelectedWarnings()
     clear()
     setConfirmRemoval(false)
@@ -351,18 +340,17 @@ export default function NotFoundSection({
     }))
   }
 
-  const deleteSelectedDetectors = async () => {
-    if (!bulkDeleteRows?.length || saving) return
-    setSaving(true)
+  const deleteRows = async (rows: MissingDetectorRow[]) => {
+    if (!rows.length) return 0
     const deletedIds = new Set<number>()
-    for (const { detector } of bulkDeleteRows) {
+    for (const { detector } of rows) {
       try {
         if (await deleteDetector(detector.id) !== false) deletedIds.add(detector.id)
       } catch {
         // Keep failed selections available for retry and continue with the remaining rows.
       }
     }
-    const deletedKeys = new Set(bulkDeleteRows.filter(({ detector }) => deletedIds.has(detector.id))
+    const deletedKeys = new Set(rows.filter(({ detector }) => deletedIds.has(detector.id))
       .map(({ item }) => String(item.id)))
     for (const { item, detector } of missingDetectorRows) {
       if (!deletedIds.has(detector.id)) deletedKeys.delete(String(item.id))
@@ -370,9 +358,16 @@ export default function NotFoundSection({
     for (const key of deletedKeys) updateStatus(key, 'deleted')
     setBadDetectors(badDetectors.filter((channel) => !deletedKeys.has(`NOT_FOUND_DET:${channel}`)))
     setSelected((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !deletedKeys.has(key))))
-    const failed = bulkDeleteRows.length - deletedIds.size
+    return rows.length - deletedIds.size
+  }
+
+  const deleteSelectedDetectors = async () => {
+    if (!bulkDeleteRows?.length || saving) return
+    setSaving(true)
+    const failed = await deleteRows(bulkDeleteRows)
+    const deleted = bulkDeleteRows.length - failed
     addNotification({
-      title: failed ? `Deleted ${deletedIds.size} of ${bulkDeleteRows.length} selected detectors` : `Deleted ${deletedIds.size} selected detectors`,
+      title: failed ? `Deleted ${deleted} of ${bulkDeleteRows.length} selected detectors` : `Deleted ${deleted} selected detectors`,
       type: failed ? 'error' : 'success',
     })
     setBulkDeleteRows(null)
@@ -720,8 +715,11 @@ export default function NotFoundSection({
             in the draft until saved.
           </Alert>
           <ul>
-            {selectedItems.map((i) => (
+            {selectedItems.filter((i) => i.kind !== 'NOT_FOUND_DET').map((i) => (
               <li key={i.id}>{i.label}</li>
+            ))}
+            {selectedDetectorRows.map(({ approach, detector }) => (
+              <li key={detector.id}>Channel {detector.detectorChannel} on {approach.description || approach.id}</li>
             ))}
           </ul>
         </DialogContent>

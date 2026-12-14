@@ -37,13 +37,11 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
     [ApiVersion(1.0)]
     public class ApproachController : LocationPolicyControllerBase<Approach, int>
     {
-        private readonly IApproachRepository _repository;
         private readonly IApproachService approachService;
 
         /// <inheritdoc/>
         public ApproachController(IApproachRepository repository, IApproachService approachService) : base(repository)
         {
-            _repository = repository;
             this.approachService = approachService;
         }
 
@@ -70,6 +68,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         [AuthorizePermission(AtspmAuthorization.Permissions.LocationConfigurationsEdit)]
         [HttpPost("api/v1/Approach/{sourceApproachId:int}/TransferPermissiveDetectors")]
         public async Task<IActionResult> TransferPermissiveDetectors(int sourceApproachId, [FromBody] PermissiveDetectorTransfer transfer,
+            [FromServices] PermissiveDetectorTransferService transferService,
             [FromServices] ICurrentUserService<JwtUserSession> currentUserService, CancellationToken cancellationToken)
         {
             if (transfer is null || sourceApproachId <= 0 || transfer.TargetApproachId <= 0 ||
@@ -81,7 +80,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
 
             var user = currentUserService.GetCurrentUser();
             var name = $"{user?.FirstName} {user?.LastName}".Trim();
-            if (!await _repository.TransferPermissiveDetectorsAsync(sourceApproachId, transfer.SourcePhase,
+            if (!await transferService.TransferPermissiveDetectorsAsync(sourceApproachId, transfer.SourcePhase,
                 transfer.TargetApproachId, transfer.TargetPhase, transfer.OpposingPhase, transfer.DetectorIds,
                 string.IsNullOrEmpty(name) ? "System" : name, cancellationToken, transfer.DetectorIdsToDelete))
                 return Conflict("The configuration or opposing phase changed, or the destination has a conflicting detector channel or permissive assignment. Refresh and review the approaches.");

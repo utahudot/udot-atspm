@@ -313,7 +313,7 @@ it.each([false, true])('prefills Add Detector from the unique template zone and 
   })
   fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
   const context = await screen.findByText(/Standard Intersection shows Northbound · channel .*lane 4 · Right/)
-  fireEvent.click(within(context.closest('[role="alert"]')!).getByRole('button', { name: 'Add Detector' }))
+  fireEvent.click(within(context.closest<HTMLElement>('[role="alert"]')!).getByRole('button', { name: 'Add Detector' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Add detector for zone Unused' }))
   expect(dialog.getByRole('combobox', { name: 'Approach' })).toHaveTextContent('(10)')
   expect(dialog.getByText(/Prefilled from Standard Intersection/)).toBeVisible()
@@ -341,7 +341,7 @@ it('prefills template lane details and the observed movement when the template m
   })
   fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
   await screen.findByText('Standard Intersection shows Northbound · channel 301 · lane 2 · Left.')
-  const warning = screen.getByText(/low-volume unassigned movements/).closest('[role="alert"]')!
+  const warning = screen.getByText(/low-volume unassigned movements/).closest<HTMLElement>('[role="alert"]')!
   fireEvent.click(within(warning).getByRole('button', { name: 'Add Detector' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Add detector for zone Lane Alpha' }))
   expect(dialog.getByText(/Prefilled lane details from Standard Intersection/)).toHaveTextContent(
@@ -425,7 +425,7 @@ it.each([
   const client = await openReview([], false, false, 579, 0, [], 'TL', through)
   expect(screen.getByLabelText('Minimum observed count')).toHaveValue(5)
   expect(screen.getByText(/579 Left .*96 returned bins for zone Lane Alpha/)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: label, exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: label }))
   fireEvent.click(screen.getByRole('button', { name: 'Apply detector changes' }))
   await screen.findByRole('table', { name: 'Observed zone counts' })
   expect(useLocationStore.getState().approaches[0].detectors.map(detector => detector.movementType)).toEqual(expected)
@@ -535,7 +535,7 @@ it('lets users change the suggested detector channel and destination in its revi
   act(() => useLocationStore.setState({ approaches: [
     source, { ...source, id: 20, description: 'Destination through', detectors: [] },
   ] }))
-  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
   await screen.findByRole('table', { name: 'Observed zone counts' })
   fireEvent.click(screen.getByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ }))
   changeDraftChannel(65, 118)
@@ -624,21 +624,21 @@ it('blocks Escape, backdrop and Close while lane comparison is pending', async (
   fireEvent.click(document.querySelector('.MuiDialog-container')!)
   expect(dialog).toBeVisible()
   expect(
-    screen.getByRole('button', { name: 'Close', exact: true })
+    screen.getByRole('button', { name: 'Close' })
   ).toBeDisabled()
   fireEvent.click(screen.getByRole('tab', { name: 'Approaches' }))
   expect(
-    screen.getByRole('button', { name: 'Close', exact: true })
+    screen.getByRole('button', { name: 'Close' })
   ).toBeDisabled()
   await act(async () =>
     finish({ zoneEvidence: [], sourceDeviceIds: [7], warnings: [] })
   )
   await waitFor(() =>
     expect(
-      screen.getByRole('button', { name: 'Close', exact: true })
+      screen.getByRole('button', { name: 'Close' })
     ).toBeEnabled()
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
   await waitFor(() =>
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   )

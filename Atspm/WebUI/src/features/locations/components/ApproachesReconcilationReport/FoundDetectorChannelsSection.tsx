@@ -117,8 +117,7 @@ export default function FoundDetectorChannelsSection({
     setOriginalChannels(channels)
     setErrors(null)
     setDraft({
-      ...approach,
-      id: approach?.id ?? 0,
+      ...(approach ?? { id: 0, protectedPhaseNumber: null }),
       detectors: channels.map((channel, index) => {
         const detector = matchFor(channel)?.detector
         return {
