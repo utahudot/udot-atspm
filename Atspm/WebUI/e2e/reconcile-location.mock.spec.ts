@@ -69,6 +69,10 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       })),
     })),
   }
+  const secondLocation = {
+    ...location, id: locationId + 1, locationIdentifier: 'SECOND',
+    devices: [{ ...device, id: 2 }], approaches: [],
+  }
   const writes: any[] = []
   const deletions: { kind: string; id: number }[] = []
   const reports: any[] = []
@@ -120,11 +124,13 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     }
     if (path.endsWith(`/Location/${locationId}`))
       return json(guided ? { value: [location] } : location)
+    if (path.endsWith(`/Location/${secondLocation.id}`))
+      return json(secondLocation)
     if (
       path.endsWith('/GetLatestVersionOfAllLocations') ||
       path.endsWith('/GetLocationsForSearch')
     )
-      return json({ value: [location] })
+      return json({ value: [location, secondLocation] })
     if (path.endsWith('/SyncLocation')) {
       syncs++
       approachDates.push(url.searchParams.get('date'))
@@ -134,12 +140,14 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       return json([device])
     if (path.endsWith('/Detector/retrieveDetectionData')) {
       zoneRequests.push(request.postDataJSON())
-      return json(fixture.inventory[0].names)
+      return json(request.postDataJSON().configurationDeviceId === 2 ? ['Second camera zone'] : fixture.inventory[0].names)
     }
     if (path.endsWith('/TurningMovementCounts/decoders'))
       return json([{ name: decoder, supportsLaneReconciliation: true }])
     if (path.endsWith(`/LaneReconciliation/capabilities/${locationId}`))
       return json([{ id: device.id, deviceIdentifier: device.deviceIdentifier, laneDecoders: lanes ? [decoder] : [], canReadZones: true }])
+    if (path.endsWith(`/LaneReconciliation/capabilities/${secondLocation.id}`))
+      return json([{ id: 2, laneDecoders: [], canReadZones: true }])
     if (path.endsWith('/LaneReconciliation/evidence')) {
       reports.push(request.postDataJSON())
       return json({
@@ -399,10 +407,13 @@ test('Get Zones remains available without a lane decoder', async ({
   page,
 }) => {
   const state = await openScenario(page, 0, false)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const dialog = page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+  await expect(dialog.getByLabel('Reconciliation date')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Compare approaches' })).toBeVisible()
   await expect(
     page.getByRole('tab', { name: 'Lanes', exact: true })
   ).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'Get Zones', exact: true }).click()
   await expect(page.getByText('Found Zones', { exact: true })).toBeVisible()
   expect(state.reports).toEqual([])
@@ -411,12 +422,18 @@ test('Get Zones remains available without a lane decoder', async ({
   expect(state.unexpected).toEqual([])
 })
 
-test('Get Zones queries the saved device with a compatible decoder and provider', async ({ page }) => {
+test('Get Zones refreshes the open panel when switching locations', async ({ page }) => {
   const state = await openScenario(page, 0)
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'Get Zones', exact: true }).click()
-  await expect(page.getByText('Found Zones', { exact: true })).toBeVisible()
-  expect(state.zoneRequests.at(-1)).toEqual({ configurationDeviceId: 1 })
+  const firstZone = page.getByText(state.fixture.inventory[0].names[0], { exact: true })
+  await expect(firstZone.first()).toBeVisible()
+  await page.getByRole('combobox', { name: 'Location', exact: true }).fill('SECOND')
+  await page.getByRole('option', { name: /SECOND -/ }).click()
+  await expect(page.getByText('Second camera zone', { exact: true })).toBeVisible()
+  await expect(firstZone).toHaveCount(0)
+  expect(state.zoneRequests.at(-1)).toEqual({ configurationDeviceId: 2 })
+  expect(state.unexpected).toEqual([])
 })
 
 for (const movement of ['Left', 'Right']) {
@@ -480,10 +497,11 @@ test('reopening the card preserves findings after canceling a draft', async ({
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   expect(state.writes).toHaveLength(0)
   await page.getByRole('button', { name: 'Reconcile Approaches', exact: true }).click()
-  await expect(dialog.getByRole('tab', { name: 'Lanes', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(() => state.approachComparisons).toBe(2)
+  await dialog.getByRole('tab', { name: 'Lanes', exact: true }).click()
   await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Split into through and turn detectors', exact: true })).toBeEnabled()
-  expect(state.approachComparisons).toBe(1)
+  expect(state.approachComparisons).toBe(2)
   expect(state.reports).toHaveLength(1)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'save approach', exact: true }).click()
@@ -593,6 +611,8 @@ for (const scenario of approachScenarios) {
     }
     await expect.poll(() => state.deletions).toEqual(expectedDeletes)
     expect(state.writes).toEqual([])
+    await page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+      .getByRole('button', { name: 'Close', exact: true }).click()
     // Saving all retained/new approaches also checks that warnings and inactive
     // events did not silently change unaffected assignments or detector ownership.
     const saves = page.getByRole('button', { name: 'save approach', exact: true })

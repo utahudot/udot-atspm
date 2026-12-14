@@ -36,7 +36,7 @@ import { format } from 'date-fns'
 import { useMutation, useQuery } from 'react-query'
 import ReconcileConfigurationButton from '../ReconcileLanes/ReconcileConfigurationButton'
 import { useReconciliationTemplate } from '../ReconcileLanes/ReconciliationTemplatePicker'
-import { hasLaneDecoder, readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
+import { readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
 
 const noLaneDevices: LaneDeviceCapability[] = []
 
@@ -90,6 +90,26 @@ const getExternalServiceErrorMessage = (error: unknown) => {
   return 'Failed to retrieve data from the external service.'
 }
 
+async function getZones(devices: LaneDeviceCapability[]) {
+  const grouped: Record<string, ZoneResult> = {}
+
+  for (const device of devices) {
+    const label = device.deviceIdentifier
+      ? `${device.deviceIdentifier} (Device ${device.id})`
+      : `Device ${device.id}`
+
+    try {
+      grouped[label] = { zones: await readDeviceZones(device.id) }
+    } catch (error: unknown) {
+      grouped[label] = {
+        zones: [],
+        error: getExternalServiceErrorMessage(error),
+      }
+    }
+  }
+  return grouped
+}
+
 const ApproachOptions = () => {
   const {
     approachVerificationStatus,
@@ -120,7 +140,11 @@ const ApproachOptions = () => {
   const [showSummary, setShowSummary] = useState(false)
   const [showZones, setShowZones] = useState(false)
   const [showPedsAre1To1Dialog, setShowPedsAre1To1Dialog] = useState(false)
-  const [zones, setZones] = useState<Record<string, ZoneResult>>({})
+  const { data: zones = {}, isFetching: loadingZones, refetch: refreshZones } = useQuery(
+    ['device-zones', location?.id, zoneDevices.map(device => device.id)],
+    () => getZones(zoneDevices),
+    { enabled: showZones && zoneDevices.length > 0, cacheTime: 0 }
+  )
   const [wizardReviewLocationId, setWizardReviewLocationId] = useState<number>()
   const [reconciliationDate, setReconciliationDate] = useState(() =>
     format(new Date(), 'yyyy-MM-dd')
@@ -188,28 +212,6 @@ const ApproachOptions = () => {
       ),
     [approaches]
   )
-
-  const handleGetZones = useCallback(async () => {
-    const grouped: Record<string, ZoneResult> = {}
-
-    for (const device of zoneDevices) {
-      const label = device.deviceIdentifier
-        ? `${device.deviceIdentifier} (Device ${device.id})`
-        : `Device ${device.id}`
-
-      try {
-        grouped[label] = { zones: await readDeviceZones(device.id) }
-      } catch (error: unknown) {
-        grouped[label] = {
-          zones: [],
-          error: getExternalServiceErrorMessage(error),
-        }
-      }
-    }
-
-    setZones(grouped)
-    setShowZones(true)
-  }, [zoneDevices])
 
   const handleSyncLocation = useCallback(async () => {
     if (!location?.id) return
@@ -422,7 +424,11 @@ const ApproachOptions = () => {
           />
 
           {zoneDevices.length > 0 && (
-            <Button variant="outlined" onClick={handleGetZones}>
+            <Button
+              variant="outlined"
+              disabled={loadingZones}
+              onClick={() => showZones ? void refreshZones() : setShowZones(true)}
+            >
               Get Zones
             </Button>
           )}
@@ -452,7 +458,9 @@ const ApproachOptions = () => {
           <Collapse in={showZones}>
             <Divider sx={{ mx: 1 }} />
             <Box sx={{ p: 2 }}>
-              {Object.keys(zones).length > 0 ? (
+              {loadingZones ? (
+                <Typography role="status">Loading zones…</Typography>
+              ) : Object.keys(zones).length > 0 ? (
                 <Grid container spacing={2}>
                   {Object.entries(zones).map(([label, result]) => (
                     <Grid item xs={12} sm={6} md={4} key={label}>
@@ -505,7 +513,6 @@ const ApproachOptions = () => {
         </Paper>
       )}
 
-      {!laneDevices.some(hasLaneDecoder) && !wizardReviewOpen && approachReport}
 
       {showSummary && (
         <Paper sx={{ mb: 2 }}>

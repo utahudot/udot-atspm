@@ -573,7 +573,7 @@ it.each([
   { devices: [{ id: 8, laneDecoders: [], canReadZones: false }] },
   { devices: [{ id: 8, laneDecoders: [], canReadZones: true }] },
 ])(
-  'keeps approaches available when there is no compatible lane decoder',
+  'opens the approach dialog without a Lanes tab when no compatible decoder exists',
   ({ devices }) => {
     jest.clearAllMocks()
     const reconcile = jest.fn().mockResolvedValue(undefined)
@@ -584,7 +584,7 @@ it.each([
         devices={devices}
         onReconcileApproaches={reconcile}
         approachesBusy={false}
-        approachReport={null}
+        approachReport={<div>Approach results</div>}
       />
     )
     fireEvent.click(
@@ -592,7 +592,10 @@ it.each([
     )
     expect(reconcile).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('tab', { name: 'Lanes' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const dialog = within(screen.getByRole('dialog', { name: 'Reconcile Approaches' }))
+    expect(dialog.getByLabelText('Reconciliation date')).toBeVisible()
+    expect(dialog.getByRole('button', { name: 'Compare approaches' })).toBeVisible()
+    expect(dialog.getByText('Approach results')).toBeVisible()
     expect(reportsRequest).not.toHaveBeenCalled()
   }
 )
