@@ -108,36 +108,40 @@ export default function NotFoundSection({
   const canDeleteInactive = allEvaluated && inactiveDetectors.length > 0 &&
     inactiveDetectors.length < conversionDetectors.length
   const availableDestinations = (assignment: MissingPhaseAssignment | null) =>
-    assignment?.permissiveConversion?.options.filter(option => {
-      const target = approaches.find(approach => approach.id === option.approachId)
-      if (!target || target.isNew || target.isProtectedPhaseOverlap ||
-          Number(target.protectedPhaseNumber) !== option.phaseNumber) return false
-
-      const phase = Number(target.permissivePhaseNumber ?? 0)
-      return phase === 0 || (!target.isPermissivePhaseOverlap && phase === option.opposingPhaseNumber)
-    }) ?? []
+    assignment?.permissiveConversion?.options.filter(option =>
+      approaches.some(target => target.id === option.approachId && !target.isNew &&
+        !target.isProtectedPhaseOverlap && Number(target.protectedPhaseNumber) === option.phaseNumber)
+    ) ?? []
   const conversionOptions = availableDestinations(conversion)
   const selectedPermissive = conversionOptions.find(option =>
     String(option.approachId) === permissiveApproachId
   )
   const opposingPhase = selectedPermissive?.opposingPhaseNumber
+  const target = approaches.find(approach => approach.id === selectedPermissive?.approachId)
+  const existingPhase = Number(target?.permissivePhaseNumber ?? 0)
+  const keepPermissive = existingPhase > 0
+    ? { number: existingPhase, isOverlap: !!target?.isPermissivePhaseOverlap }
+    : null
+  const assignment = keepPermissive
+    ? { keepPermissive }
+    : opposingPhase && opposingPhase !== selectedPermissive?.phaseNumber ? { opposingPhase } : null
   const canConvert = !!(conversion && conversionApproach && selectedPermissive && transferPermissiveDetectors &&
-    opposingPhase && opposingPhase !== selectedPermissive.phaseNumber &&
+    assignment &&
     conversionApproach.detectors.length > 0 &&
     (!deleteInactiveDetectors || canDeleteInactive) &&
     Number(conversionApproach.protectedPhaseNumber) === conversion.phaseNumber &&
     !conversionApproach.isProtectedPhaseOverlap)
   const applyPermissiveConversion = async () => {
-    if (!canConvert || !conversion || !selectedPermissive || !opposingPhase || !transferPermissiveDetectors || saving) return
+    if (!canConvert || !conversion || !selectedPermissive || !assignment || !transferPermissiveDetectors || saving) return
 
     setSaving(true)
     setConversionError('')
     try {
       await transferPermissiveDetectors(conversion.approachId, conversion.phaseNumber,
-        selectedPermissive.approachId, selectedPermissive.phaseNumber, opposingPhase,
+        selectedPermissive.approachId, selectedPermissive.phaseNumber, assignment,
         deleteInactiveDetectors ? inactiveDetectors.map(detector => detector.id) : [])
       setConversion(null)
-      addNotification({ title: 'Converted to permissive. Detectors moved and the old approach was removed.', type: 'success' })
+      addNotification({ title: 'Detectors moved and the old approach was removed.', type: 'success' })
     } catch (error) {
       const message = isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : undefined
       setConversionError(typeof message === 'string' && message.trim()
@@ -657,7 +661,7 @@ export default function NotFoundSection({
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography>
-              Move detectors from {conversionApproach?.description || 'this left turn'} to the selected through approach. Its opposing through phase will be saved as the permissive phase.
+              Move detectors from {conversionApproach?.description || 'this left turn'} to the selected through approach.
             </Typography>
             <TextField
               select
@@ -673,7 +677,9 @@ export default function NotFoundSection({
               ))}
             </TextField>
             <Typography>
-              {opposingPhase && opposingPhase !== selectedPermissive?.phaseNumber
+              {keepPermissive
+                ? `Existing permissive ${keepPermissive.isOverlap ? 'overlap' : 'phase'} ${keepPermissive.number} will stay unchanged.`
+                : assignment
                 ? `Permissive phase to save: ${opposingPhase} (opposing through phase)`
                 : selectedPermissive
                   ? 'The opposing through phase could not be determined for this destination.'
@@ -705,7 +711,7 @@ export default function NotFoundSection({
         <DialogActions>
           <Button disabled={saving} onClick={() => setConversion(null)}>Cancel</Button>
           <Button variant="contained" disabled={!canConvert || saving} onClick={() => void applyPermissiveConversion()}>
-            Convert to permissive
+            {keepPermissive ? 'Transfer detectors' : 'Convert to permissive'}
           </Button>
         </DialogActions>
       </Dialog>

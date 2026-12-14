@@ -96,7 +96,9 @@ interface ApproachSlice {
   updateDetector: (detectorId: number, name: string, val: unknown) => void
   deleteDetector: (detectorId: number) => Promise<boolean>
   reassignDetector: (detectorId: number, sourceApproachId: number, targetApproachId: number) => Promise<void>
-  transferPermissiveDetectors: (sourceId: number, sourcePhase: number, targetId: number, targetPhase: number, opposingPhase: number, detectorIdsToDelete: number[]) => Promise<void>
+  transferPermissiveDetectors: (sourceId: number, sourcePhase: number, targetId: number, targetPhase: number,
+    assignment: { opposingPhase: number } | { keepPermissive: { number: number; isOverlap: boolean } },
+    detectorIdsToDelete: number[]) => Promise<void>
 }
 
 export type LocationStore = LocationSlice & ApproachSlice
@@ -430,7 +432,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       }))
     },
 
-    transferPermissiveDetectors: async (sourceId, sourcePhase, targetId, targetPhase, opposingPhase, detectorIdsToDelete) => {
+    transferPermissiveDetectors: async (sourceId, sourcePhase, targetId, targetPhase, assignment, detectorIdsToDelete) => {
       const { location, approaches, savedApproaches } = get()
       const source = approaches.find(approach => approach.id === sourceId)
       const target = approaches.find(approach => approach.id === targetId)
@@ -446,7 +448,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       await configRequest<void>({
         method: 'POST',
         url: `/Approach/${sourceId}/TransferPermissiveDetectors`,
-        data: { sourcePhase, targetApproachId: targetId, targetPhase, opposingPhase,
+        data: { sourcePhase, targetApproachId: targetId, targetPhase, ...assignment,
           detectorIds: moving.map(detector => detector.id), detectorIdsToDelete },
       })
       if (get().location?.id !== location?.id) return
@@ -455,8 +457,10 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
         if (approach.id !== targetId) return approach
         return {
           ...approach,
-          permissivePhaseNumber: opposingPhase,
-          isPermissivePhaseOverlap: false,
+          ...('opposingPhase' in assignment && {
+            permissivePhaseNumber: assignment.opposingPhase,
+            isPermissivePhaseOverlap: false,
+          }),
           detectors: [...approach.detectors, ...moving.map(detector => ({
             ...detector,
             approachId: targetId,

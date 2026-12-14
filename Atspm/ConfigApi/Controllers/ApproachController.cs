@@ -72,17 +72,19 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
             [FromServices] ICurrentUserService<JwtUserSession> currentUserService, CancellationToken cancellationToken)
         {
             if (transfer is null || sourceApproachId <= 0 || transfer.TargetApproachId <= 0 ||
-                transfer.TargetApproachId == sourceApproachId || transfer.SourcePhase <= 0 || transfer.TargetPhase <= 0 ||
-                transfer.OpposingPhase <= 0 || transfer.OpposingPhase == transfer.TargetPhase ||
+                transfer.TargetApproachId == sourceApproachId ||
                 transfer.DetectorIds is not { Length: > 0 } || transfer.DetectorIds.Any(id => id <= 0) ||
                 transfer.DetectorIdsToDelete?.Any(id => id <= 0) == true)
                 return BadRequest("Select a different saved through approach and review the detectors to move.");
+
+            var phases = new PermissivePhases(transfer.SourcePhase, transfer.TargetPhase, transfer.OpposingPhase, transfer.KeepPermissive);
+            if (!phases.IsValid)
+                return BadRequest("Review the source and destination phase assignments.");
 
             var user = currentUserService.GetCurrentUser();
             var name = $"{user?.FirstName} {user?.LastName}".Trim();
             var request = new DetectorTransferRequest(sourceApproachId, transfer.TargetApproachId,
                 transfer.DetectorIds, transfer.DetectorIdsToDelete);
-            var phases = new PermissivePhases(transfer.SourcePhase, transfer.TargetPhase, transfer.OpposingPhase);
             if (!await transferService.ConvertToPermissiveAsync(request, phases,
                 string.IsNullOrEmpty(name) ? "System" : name, cancellationToken))
                 return Conflict("The configuration or opposing phase changed, or the destination has a conflicting detector channel or permissive assignment. Refresh and review the approaches.");
@@ -90,8 +92,8 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
             return NoContent();
         }
 
-        public record PermissiveDetectorTransfer(int SourcePhase, int TargetApproachId, int TargetPhase, int OpposingPhase, int[] DetectorIds,
-            int[]? DetectorIdsToDelete = null);
+        public record PermissiveDetectorTransfer(int SourcePhase, int TargetApproachId, int TargetPhase, int? OpposingPhase, int[] DetectorIds,
+            int[]? DetectorIdsToDelete = null, ExistingPermissive? KeepPermissive = null);
 
         #endregion
 

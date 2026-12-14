@@ -274,7 +274,12 @@ const missing = [
   },
 ]
 
-it.each([false, true, undefined])('saves the selected transfer with selective deletion set to %s', async (selective) => {
+it.each([
+  { selective: false, existing: 3, overlap: false },
+  { selective: true, existing: 4, overlap: true },
+  { selective: false, existing: 4, overlap: false },
+  { selective: undefined, existing: null, overlap: false },
+])('transfers detectors with permissive $existing, overlap $overlap and selective deletion $selective', async ({ selective, existing, overlap }) => {
   const left = { ...mixedApproach(), description: 'EBL PH7', protectedPhaseNumber: 7 }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
   useLocationStore.getState().setLocation({
@@ -282,9 +287,8 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
     approaches: [
       left,
       { id: 12, description: 'EBT PH4', protectedPhaseNumber: 4, detectors: [] },
-      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, permissivePhaseNumber: 4, detectors: [] },
-      { id: 14, protectedPhaseNumber: 2, permissivePhaseNumber: 3, detectors: [] },
-      { id: 15, protectedPhaseNumber: 6, permissivePhaseNumber: 2, isPermissivePhaseOverlap: true, detectors: [] },
+      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, permissivePhaseNumber: existing,
+        isPermissivePhaseOverlap: overlap, detectors: [] },
     ],
   } as any)
   render(<ApproachesReconcilationReport categories={{
@@ -295,9 +299,7 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
       permissiveConversion: {
         options: [
           { approachId: 12, phaseNumber: 4, description: 'EBT PH4', opposingPhaseNumber: 8 },
-          { approachId: 13, phaseNumber: 8, description: 'WBT PH8', opposingPhaseNumber: 4 },
-          { approachId: 14, phaseNumber: 2, description: 'NBT', opposingPhaseNumber: 6 },
-          { approachId: 15, phaseNumber: 6, description: 'SBT', opposingPhaseNumber: 2 },
+          { approachId: 13, phaseNumber: 8, description: 'WBT PH8', opposingPhaseNumber: overlap ? null : 4 },
         ],
         defaultApproachId: 12,
       },
@@ -319,13 +321,15 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
   fireEvent.mouseDown(phase)
   expect(screen.getAllByRole('option')).toHaveLength(2)
   fireEvent.click(screen.getByRole('option', { name: 'Phase 8 · WBT PH8' }))
-  expect(dialog.getByText('Permissive phase to save: 4 (opposing through phase)')).toBeVisible()
-  fireEvent.click(dialog.getByRole('button', { name: 'Convert to permissive' }))
+  expect(dialog.getByText(existing
+    ? `Existing permissive ${overlap ? 'overlap' : 'phase'} ${existing} will stay unchanged.`
+    : 'Permissive phase to save: 4 (opposing through phase)')).toBeVisible()
+  fireEvent.click(dialog.getByRole('button', { name: existing ? 'Transfer detectors' : 'Convert to permissive' }))
 
   await waitFor(() => expect(useLocationStore.getState().approaches.find(approach => approach.id === 13)).toMatchObject({
     protectedPhaseNumber: 8,
-    permissivePhaseNumber: 4,
-    isPermissivePhaseOverlap: false,
+    permissivePhaseNumber: existing ?? 4,
+    isPermissivePhaseOverlap: overlap,
     detectors: (selective ? left.detectors.slice(0, 1) : left.detectors)
       .map(detector => ({ ...detector, approachId: 13 })),
   }))
@@ -335,7 +339,8 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
   expect(configRequest).toHaveBeenCalledWith({
     method: 'POST',
     url: '/Approach/11/TransferPermissiveDetectors',
-    data: { sourcePhase: 7, targetApproachId: 13, targetPhase: 8, opposingPhase: 4,
+    data: { sourcePhase: 7, targetApproachId: 13, targetPhase: 8,
+      ...(existing ? { keepPermissive: { number: existing, isOverlap: overlap } } : { opposingPhase: 4 }),
       detectorIds: selective ? [99] : [99, 100], detectorIdsToDelete: selective ? [100] : [] },
   })
 })

@@ -107,6 +107,27 @@ public class DetectorTransferServiceTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task TransferPreservesReviewedPermissiveAssignment(bool overlap)
+    {
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE Approaches SET IsPermissivePhaseOverlap = {overlap} WHERE Id = 4");
+        var request = new DetectorTransferRequest(1, 4, [10, 11]);
+        Task<bool> Move(PermissivePhases phases) =>
+            service.ConvertToPermissiveAsync(request, phases, "Reviewer", CancellationToken.None);
+
+        Assert.IsFalse(await Move(new(1, 2, null, new(6, overlap))));
+        Assert.IsFalse(await Move(new(1, 2, null, new(4, !overlap))));
+        Assert.IsFalse(await Move(new(1, 2, 6, new(4, overlap))));
+        Assert.IsTrue(await Move(new(1, 2, null, new(4, overlap))));
+        Assert.AreEqual(3, await context.Set<Detector>().CountAsync(d => d.ApproachId == 4));
+        Assert.IsFalse(await context.Set<Approach>().AnyAsync(a => a.Id == 1));
+        Assert.IsTrue(await context.Set<Approach>().AnyAsync(a => a.Id == 4 &&
+            a.PermissivePhaseNumber == 4 && a.IsPermissivePhaseOverlap == overlap && a.ModifiedBy == null));
+    }
+
+    [TestMethod]
     public async Task ConversionRejectsStaleOrConflictingAssignments()
     {
         var request = new DetectorTransferRequest(1, 2, [10, 11]);

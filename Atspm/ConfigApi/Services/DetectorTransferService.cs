@@ -10,7 +10,15 @@ namespace Utah.Udot.Atspm.ConfigApi.Services;
 public sealed record DetectorTransferRequest(int SourceApproachId, int TargetApproachId,
     int[] DetectorIds, int[]? DetectorIdsToDelete = null, bool RemoveSource = false);
 
-public readonly record struct PermissivePhases(int SourcePhase, int TargetPhase, int OpposingPhase);
+public sealed record ExistingPermissive(int Number, bool IsOverlap);
+
+public readonly record struct PermissivePhases(int SourcePhase, int TargetPhase, int? OpposingPhase,
+    ExistingPermissive? KeepPermissive = null)
+{
+    public bool IsValid => SourcePhase > 0 && TargetPhase > 0 && (KeepPermissive is null
+        ? OpposingPhase > 0 && OpposingPhase != TargetPhase
+        : KeepPermissive.Number > 0 && OpposingPhase is null);
+}
 
 public sealed class DetectorTransferService(ConfigContext db)
 {
@@ -56,7 +64,7 @@ public sealed class DetectorTransferService(ConfigContext db)
 
         var modified = DateTimeOffset.UtcNow;
         if (phases is { } conversion &&
-            !await SetPermissivePhaseAsync(request, conversion, locationId.Value, modified, modifiedBy, cancellationToken))
+            !await EnsurePermissivePhaseAsync(request, conversion, locationId.Value, modified, modifiedBy, cancellationToken))
             return false;
 
         var moved = await source.Where(d => moving.Contains(d.Id))
@@ -79,11 +87,11 @@ public sealed class DetectorTransferService(ConfigContext db)
         return true;
     }
 
-    private async Task<bool> SetPermissivePhaseAsync(DetectorTransferRequest request, PermissivePhases phases,
+    private async Task<bool> EnsurePermissivePhaseAsync(DetectorTransferRequest request, PermissivePhases phases,
         int locationId, DateTimeOffset modified, string modifiedBy, CancellationToken cancellationToken)
     {
-        var (sourcePhase, targetPhase, opposingPhase) = phases;
-        if (sourcePhase <= 0 || targetPhase <= 0 || opposingPhase <= 0 || opposingPhase == targetPhase)
+        var (sourcePhase, targetPhase, opposingPhase, keep) = phases;
+        if (!phases.IsValid)
             return false;
 
         var approaches = db.Set<Approach>().Where(a => a.LocationId == locationId &&
@@ -98,6 +106,10 @@ public sealed class DetectorTransferService(ConfigContext db)
             return false;
 
         var target = through.Where(a => a.Id == request.TargetApproachId && a.ProtectedPhaseNumber == targetPhase);
+        if (keep is not null)
+            return await target.AnyAsync(a => a.PermissivePhaseNumber == keep.Number &&
+                a.IsPermissivePhaseOverlap == keep.IsOverlap, cancellationToken);
+
         var direction = await target.Select(a => (DirectionTypes?)a.DirectionTypeId).SingleOrDefaultAsync(cancellationToken);
         var opposite = direction?.GetOpposingDirection() ?? DirectionTypes.NA;
         if (opposite == DirectionTypes.NA)
