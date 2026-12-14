@@ -140,6 +140,16 @@ export function ApproachesReconciliationView({
     [categories.notFoundDetectorChannels]
   )
 
+  // Older Config API images return only the warning for an empty day.
+  const noEvents = 'No controller events were found for the selected date.'
+  if (categories.noControllerEvents || categories.warnings?.includes(noEvents)) {
+    return (
+      <Alert severity="warning" sx={{ my: 2 }}>
+        {noEvents} No comparison was performed. Choose another date and try again.
+      </Alert>
+    )
+  }
+
   return (
     <Paper sx={{ p: 2, my: 2 }}>
       <ButtonBase

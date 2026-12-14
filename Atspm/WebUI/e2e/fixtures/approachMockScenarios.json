@@ -209,11 +209,18 @@
         }
       ]
     },
-    "events": [],
+    "events": [
+      {
+        "eventCode": 1,
+        "eventParam": 6
+      }
+    ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
-      "loggedButUnusedProtectedOrPermissivePhases": [],
+      "loggedButUnusedProtectedOrPermissivePhases": [
+        6
+      ],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
@@ -1783,7 +1790,7 @@
   },
   {
     "name": "No events returned",
-    "explanation": "With an empty event window, all configured approaches are unobserved. Verify logging and the observation window before choosing removal.",
+    "explanation": "No controller events means no comparison and no suggested removals.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1822,27 +1829,12 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "protected",
-          "phaseNumber": 2,
-          "isOverlap": false,
-          "permissiveConversion": null
-        },
-        {
-          "approachId": 2,
-          "role": "protected",
-          "phaseNumber": 4,
-          "isOverlap": false,
-          "permissiveConversion": null
-        }
+      "missingPhaseAssignments": [],
+      "reconciliationWarnings": [
+        "No controller events were found for the selected date."
       ],
-      "reconciliationWarnings": [],
-      "removedApproachIds": [
-        1,
-        2
-      ]
+      "removedApproachIds": [],
+      "noControllerEvents": true
     }
   },
   {
@@ -2186,11 +2178,18 @@
         }
       ]
     },
-    "events": [],
+    "events": [
+      {
+        "eventCode": 1,
+        "eventParam": 6
+      }
+    ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
-      "loggedButUnusedProtectedOrPermissivePhases": [],
+      "loggedButUnusedProtectedOrPermissivePhases": [
+        6
+      ],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],

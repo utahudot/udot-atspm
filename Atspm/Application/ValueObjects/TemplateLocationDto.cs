@@ -15,6 +15,8 @@
 // limitations under the License.
 #endregion
 
+using System.Text.Json.Serialization;
+
 namespace Utah.Udot.Atspm.ValueObjects
 {
     /// <summary>
@@ -82,6 +84,10 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// Location
         /// </summary>
         public int LocationId { get; set; }
+
+        /// <summary>True when there were no controller events to compare.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool NoControllerEvents { get; set; }
 
         ///// <summary>
         ///// Location

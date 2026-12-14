@@ -59,17 +59,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     .ToListAsync();
                 var indianaEvents = compressedLocationsEvents.SelectMany(s => s.Data);
                 if (date.HasValue)
-                {
-                    var eventsInDay = indianaEvents.Where(item => item.Timestamp >= start && item.Timestamp < end).ToList();
-                    if (eventsInDay.Count == 0)
-                        return new TemplateLocationModifiedDto
-                        {
-                            Id = sourceLocation.Id.ToString(),
-                            LocationId = sourceLocation.Id,
-                            ReconciliationWarnings = new() { "No controller events were found for the selected date." }
-                        };
-                    indianaEvents = eventsInDay;
-                }
+                    indianaEvents = indianaEvents.Where(item => item.Timestamp >= start && item.Timestamp < end);
                 return ModifyLocationWithEvents(sourceLocation, indianaEvents);
             }
             else
@@ -80,9 +70,18 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
 
         public static TemplateLocationModifiedDto ModifyLocationWithEvents(Location sourceLocation, IEnumerable<IndianaEvent> indianaEvents)
         {
+            var events = indianaEvents.ToList();
+            if (events.Count == 0)
+                return new TemplateLocationModifiedDto
+                {
+                    Id = sourceLocation.Id.ToString(),
+                    LocationId = sourceLocation.Id,
+                    NoControllerEvents = true,
+                    ReconciliationWarnings = new() { "No controller events were found for the selected date." }
+                };
+
             // Phase and overlap identifiers are separate namespaces. A matching number
             // in the other namespace must never validate a configured assignment.
-            var events = indianaEvents.ToList();
             var protectedOrPermissivePhasesInUse = events.Where(e => e.EventCode is 1 or 8 or 11)
                 .Select(e => e.EventParam).ToHashSet();
             var overlapPhasesInUse = events.Where(e => e.EventCode >= 61 && e.EventCode <= 64)

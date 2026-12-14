@@ -41,6 +41,20 @@ beforeEach(() => {
   useLocationStore.setState({ location: { id: 1 } as any })
 })
 
+it.each([
+  { noControllerEvents: true },
+  { warnings: ['No controller events were found for the selected date.'] },
+])('distinguishes missing data from a successful comparison with no discrepancies', (emptyDay) => {
+  const matched = { ...categories, foundPhaseNumbers: [], foundOverlapNumbers: [] }
+  const { rerender } = render(<ApproachesReconcilationReport categories={matched} />)
+  expect(screen.getByRole('heading', { name: 'Found' })).toBeVisible()
+  rerender(<ApproachesReconcilationReport categories={{ ...matched, ...emptyDay }} />)
+  expect(screen.getByRole('alert')).toHaveTextContent('No comparison was performed.')
+  expect(screen.queryByRole('heading', { name: 'Found' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Not Found' })).not.toBeInTheDocument()
+  expect(screen.queryByTestId('CheckCircleIcon')).not.toBeInTheDocument()
+})
+
 it('uses exact template assignments for found vehicle phases, overlaps, and detector channels', () => {
   const response = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() }
   const through = { protectedPhaseNumber: 2, directionTypeId: 'SB' }

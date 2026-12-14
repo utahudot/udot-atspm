@@ -526,6 +526,16 @@ for (const scenario of approachScenarios) {
     const expectedApproaches: any[] = structuredClone(state.fixture.approaches)
     const expectedDeletes: { kind: string; id: number }[] = []
     const result = scenario.expected
+    if (result.noControllerEvents) {
+      const dialog = page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+      await expect(dialog.getByRole('alert')).toContainText('No comparison was performed.')
+      await expect(dialog.getByRole('heading', { name: /^(Found|Not Found)$/ })).toHaveCount(0)
+      await expect(dialog.getByTestId('CheckCircleIcon')).toHaveCount(0)
+      await expect(dialog.getByRole('button', { name: 'Compare approaches' })).toBeEnabled()
+      expect(state.writes).toEqual([])
+      expect(state.deletions).toEqual([])
+      return
+    }
     for (const warning of result.reconciliationWarnings)
       await expect(page.getByText(warning, { exact: true })).toBeVisible()
     expect(state.writes).toEqual([])

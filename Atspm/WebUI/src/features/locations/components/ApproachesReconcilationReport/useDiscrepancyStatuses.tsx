@@ -20,6 +20,7 @@ export const assignmentFields = {
   pedestrian: ['pedestrianPhaseNumber', 'isPedestrianPhaseOverlap'],
 } as const
 export interface LocationDiscrepancyReport {
+  noControllerEvents?: boolean
   detectorActivationCounts?: Record<string, number>
   missingPhaseAssignments?: MissingPhaseAssignment[]
   notFoundApproaches: { id: number; description?: string }[]
