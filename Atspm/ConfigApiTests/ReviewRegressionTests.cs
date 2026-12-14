@@ -1,6 +1,5 @@
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
 using Utah.Udot.Atspm.Common;
@@ -42,9 +41,10 @@ public class ReviewRegressionTests
         var counts = new Mock<ITurningMovementCountSource>();
         counts.Setup(s => s.ReadAsync(It.IsAny<TmcCountSourceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TmcCountSourceResult("Indiana", Array.Empty<MovementCount>(), Array.Empty<string>()));
-        var services = new ServiceCollection().AddKeyedSingleton("atspm", counts.Object).BuildServiceProvider();
-        var resolver = new TmcCountSourceResolver(Mock.Of<IDeviceRepository>(), services, new ConfigurationBuilder().Build());
-        var result = await new TurningMovementCountReportService(locations.Object, resolver, new TmcResultBuilder()).ExecuteAsync(options, null, default);
+        var registry = Mock.Of<ITmcSourceRegistry>(r => r.FindSource("atspm") == counts.Object);
+        var resolver = new TmcCountSourceResolver(Mock.Of<IDeviceRepository>(), registry);
+        var service = new TurningMovementCountReportService(locations.Object, resolver, new TmcResultBuilder(), new ConfigurationBuilder().Build());
+        var result = await service.ExecuteAsync(options, null, default);
         Assert.AreEqual("Indiana", result.Source);
         counts.Verify(s => s.ReadAsync(It.IsAny<TmcCountSourceRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -56,7 +56,7 @@ public class ReviewRegressionTests
     [DataRow(15, 0)]
     public async Task DeviceRequestsRetainLimits(int bin, int days)
     {
-        var service = new TurningMovementCountReportService(Mock.Of<ILocationRepository>(), null!, new TmcResultBuilder());
+        var service = new TurningMovementCountReportService(Mock.Of<ILocationRepository>(), null!, new TmcResultBuilder(), new ConfigurationBuilder().Build());
         await Assert.ThrowsExceptionAsync<ReportException>(() => service.ExecuteAsync(new TurningMovementCountsOptions
         { Source = "devices", BinSize = bin, Start = new DateTime(2026, 1, 1), End = new DateTime(2026, 1, 1).AddDays(days) }, null, default));
     }

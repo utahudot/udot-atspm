@@ -1,7 +1,7 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
+using Utah.Udot.Atspm.Business.LaneReconciliation;
 using Utah.Udot.Atspm.Exceptions;
-using Utah.Udot.Atspm.ReportApi.ReportServices;
 
 namespace Utah.Udot.Atspm.ReportApi.Controllers;
 
@@ -12,7 +12,7 @@ public sealed class LaneReconciliationController(LaneReconciliationService servi
 {
     /// <summary>Lists the active devices and lane capabilities of a saved location version.</summary>
     [HttpGet("capabilities/{locationId:int}")]
-    public IReadOnlyList<TmcCountSourceResolver.LaneDeviceCapability> Capabilities(int locationId) =>
+    public IReadOnlyList<LaneDeviceCapability> Capabilities(int locationId) =>
         service.GetCapabilities(locationId);
 
     /// <summary>Reads unfiltered zone counts for the configuration under review.</summary>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Utah.Udot.Atspm.Business.Common;
+using Utah.Udot.Atspm.Business.LaneReconciliation;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
@@ -76,7 +77,7 @@ public class TmcEndToEndTests
                     s.AddHttpClient("TmcCamera").ConfigurePrimaryHttpMessageHandler(() => Camera);
                     if (statistics != null) s.AddSingleton(statistics);
                     s.AddSingleton(repo.Object); s.AddSingleton(locations.Object); s.AddSingleton(events.Object);
-                    s.AddScoped<LaneReconciliationService>(); s.AddScoped<TmcCountSourceResolver>(); s.AddScoped<TurningMovementCountsService>(); s.AddScoped<PlanService>();
+                    s.AddScoped<TurningMovementCountsService>(); s.AddScoped<PlanService>();
                     s.AddScoped<IReportService<TurningMovementCountsOptions,TurningMovementCountsResult>,TurningMovementCountReportService>();
                     configure?.Invoke(s);
                 }).Configure(app=>{app.UseRouting();app.UseEndpoints(e=>e.MapControllers());}));
@@ -103,7 +104,7 @@ public class TmcEndToEndTests
     public async Task LegacyDecoderOnlySupportsCharts(string decoder)
     {
         using var f = new Fixture();
-        var devices = await f.Client.GetFromJsonAsync<TmcCountSourceResolver.LaneDeviceCapability[]>(
+        var devices = await f.Client.GetFromJsonAsync<LaneDeviceCapability[]>(
             "/api/v1/LaneReconciliation/capabilities/1");
         var device = Assert.Single(devices);
         Assert.Empty(device.LaneDecoders);
@@ -128,7 +129,7 @@ public class TmcEndToEndTests
         f.Devices[4].DeviceConfiguration.Decoders = new[] { nameof(FutureLaneDecoder) };
         f.Devices[4].DeviceConfiguration.Product.Manufacturer = "Another vendor";
 
-        var result = await f.Client.GetFromJsonAsync<TmcCountSourceResolver.LaneDeviceCapability[]>(
+        var result = await f.Client.GetFromJsonAsync<LaneDeviceCapability[]>(
             "/api/v1/LaneReconciliation/capabilities/1");
         Assert.NotNull(result);
         Assert.Collection(result,

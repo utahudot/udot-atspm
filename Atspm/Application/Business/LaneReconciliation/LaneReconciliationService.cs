@@ -1,20 +1,30 @@
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Exceptions;
+using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Services;
 
-namespace Utah.Udot.Atspm.ReportApi.ReportServices;
+namespace Utah.Udot.Atspm.Business.LaneReconciliation;
 
-public sealed record LaneReconciliationOptions(int LocationId, string LocationIdentifier,
-    int[] DeviceIds, DateTime Start, DateTime End, int BinSize, string? Decoder = null);
-
-public sealed record LaneReconciliationResult(IReadOnlyList<TmcZoneEvidence> ZoneEvidence,
-    IReadOnlyList<int> SourceDeviceIds, IReadOnlyList<string> Warnings);
-
-public sealed class LaneReconciliationService(ILocationRepository locations, TmcCountSourceResolver resolver,
-    IEnumerable<IDeviceZoneProvider> zoneProviders)
+public sealed class LaneReconciliationService(ILocationRepository locations, IDeviceRepository deviceRepository,
+    TmcCountSourceResolver resolver, IEnumerable<IDeviceZoneProvider> zoneProviders)
 {
-    public IReadOnlyList<TmcCountSourceResolver.LaneDeviceCapability> GetCapabilities(int locationId) =>
-        resolver.GetLaneCapabilities(locationId, zoneProviders);
+    public IReadOnlyList<LaneDeviceCapability> GetCapabilities(int locationId) =>
+        deviceRepository.GetList()
+            .Where(device => device.LocationId == locationId && device.DeviceStatus == DeviceStatus.Active)
+            .OrderBy(device => device.Id)
+            .AsEnumerable()
+            .Select(GetCapability)
+            .ToArray();
+
+    private LaneDeviceCapability GetCapability(Device device)
+    {
+        var decoders = resolver.GetConfiguredDecoders(device, decoder =>
+            decoder.SupportsLaneReconciliation && decoder.CanDecode(device));
+        var canReadZones = decoders.Length > 0 && zoneProviders.Count(provider => provider.CanRead(device)) == 1;
+        return new LaneDeviceCapability(device.Id, device.DeviceIdentifier, decoders, canReadZones,
+            TmcCountSourceResolver.GetDeviceNames(device, "LaneMonitoringZones"));
+    }
 
     public async Task<LaneReconciliationResult> GetEvidenceAsync(LaneReconciliationOptions options, CancellationToken token)
     {
