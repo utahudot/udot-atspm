@@ -3,7 +3,7 @@ using System.Data;
 using Utah.Udot.Atspm.Data;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
-using Utah.Udot.Atspm.TempExtensions;
+using Utah.Udot.Atspm.Extensions;
 
 namespace Utah.Udot.Atspm.ConfigApi.Services;
 
