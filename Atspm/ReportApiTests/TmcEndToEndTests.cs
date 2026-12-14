@@ -108,7 +108,7 @@ public class TmcEndToEndTests
             "/api/v1/LaneReconciliation/capabilities/1");
         var device = Assert.Single(devices);
         Assert.Empty(device.LaneDecoders);
-        Assert.False(device.CanReadZones);
+        Assert.True(device.CanReadZones);
 
         using var evidence = await LaneEvidence(f, decoder);
         Assert.Equal(HttpStatusCode.BadRequest, evidence.StatusCode);
@@ -119,7 +119,7 @@ public class TmcEndToEndTests
     }
 
     [Fact]
-    public async Task CapabilitiesRequireAnActiveCompatibleDeviceAndConfiguredLaneDecoder()
+    public async Task ActiveDevicesAdvertiseZoneAndLaneSupportIndependently()
     {
         using var f = LaneFixture(count: 5, enabled: false);
         f.Devices[0].DeviceProperties["LaneMonitoringZones"] = "RR1, Agency Monitor, RR1";
@@ -134,7 +134,7 @@ public class TmcEndToEndTests
         Assert.NotNull(result);
         Assert.Collection(result,
             camera => { Assert.Equal(new[] { nameof(VisionCameraAPI) }, camera.LaneDecoders); Assert.True(camera.CanReadZones); Assert.Equal(new[] { "RR1", "Agency Monitor" }, camera.MonitoringZoneNames); },
-            stored => { Assert.Empty(stored.LaneDecoders); Assert.False(stored.CanReadZones); },
+            stored => { Assert.Empty(stored.LaneDecoders); Assert.True(stored.CanReadZones); },
             controller => { Assert.Empty(controller.LaneDecoders); Assert.False(controller.CanReadZones); },
             future => { Assert.Equal(new[] { nameof(FutureLaneDecoder) }, future.LaneDecoders); Assert.False(future.CanReadZones); });
         Assert.Empty(f.Camera.Paths);

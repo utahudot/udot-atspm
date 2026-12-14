@@ -46,7 +46,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     ipaddress: '192.0.2.1',
     deviceConfiguration: {
       port: 80,
-      decoders: ['JsonToVisionCameraStatisticEventDecoder', decoder],
+      decoders: ['JsonToVisionCameraStatisticEventDecoder', ...(lanes ? [decoder] : [])],
     },
   }
   const location = {
@@ -139,7 +139,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     if (path.endsWith('/TurningMovementCounts/decoders'))
       return json([{ name: decoder, supportsLaneReconciliation: true }])
     if (path.endsWith(`/LaneReconciliation/capabilities/${locationId}`))
-      return json([{ id: device.id, deviceIdentifier: device.deviceIdentifier, laneDecoders: lanes ? [decoder] : [], canReadZones: lanes }])
+      return json([{ id: device.id, deviceIdentifier: device.deviceIdentifier, laneDecoders: lanes ? [decoder] : [], canReadZones: true }])
     if (path.endsWith('/LaneReconciliation/evidence')) {
       reports.push(request.postDataJSON())
       return json({
@@ -395,7 +395,7 @@ for (const [index, scenario] of mockScenarios.entries()) {
   })
 }
 
-test('location without a supported decoder retains approaches without lanes or zones', async ({
+test('Get Zones remains available without a lane decoder', async ({
   page,
 }) => {
   const state = await openScenario(page, 0, false)
@@ -403,9 +403,10 @@ test('location without a supported decoder retains approaches without lanes or z
   await expect(
     page.getByRole('tab', { name: 'Lanes', exact: true })
   ).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Get Zones', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Get Zones', exact: true }).click()
+  await expect(page.getByText('Found Zones', { exact: true })).toBeVisible()
   expect(state.reports).toEqual([])
-  expect(state.zoneRequests).toEqual([])
+  expect(state.zoneRequests).toEqual([{ configurationDeviceId: 1 }])
   expect(state.writes).toEqual([])
   expect(state.unexpected).toEqual([])
 })
