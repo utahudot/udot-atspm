@@ -195,6 +195,7 @@ builder.Host
         //Common Services
         s.AddScoped<PlanService>();
         s.AddScoped<TmcCountSourceResolver>();
+        s.AddScoped<LaneReconciliationService>();
         s.AddScoped<PedActuationService>();
         s.AddScoped<LocationPhaseService>();
         s.AddScoped<CycleService>();

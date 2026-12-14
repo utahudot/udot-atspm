@@ -15,6 +15,7 @@ public interface IDeviceCountSource : ITurningMovementCountSource { }
 
 public record TmcCountSourceRequest(Location Location, TurningMovementCountsOptions Options)
 {
+    public bool IncludeZoneEvidence { get; init; }
     public IReadOnlyList<Device> Devices { get; init; } = Array.Empty<Device>();
 }
 

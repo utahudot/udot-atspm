@@ -138,9 +138,9 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     }
     if (path.endsWith('/TurningMovementCounts/decoders'))
       return json([{ name: decoder, supportsLaneReconciliation: true }])
-    if (path.endsWith(`/TurningMovementCounts/laneCapabilities/${locationId}`))
+    if (path.endsWith(`/LaneReconciliation/capabilities/${locationId}`))
       return json([{ id: device.id, deviceIdentifier: device.deviceIdentifier, laneDecoders: lanes ? [decoder] : [], canReadZones: lanes }])
-    if (path.endsWith('/TurningMovementCounts/getReportData')) {
+    if (path.endsWith('/LaneReconciliation/evidence')) {
       reports.push(request.postDataJSON())
       return json({
         zoneEvidence: fixture.evidence,
@@ -214,10 +214,9 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
     expect(reports).toHaveLength(1)
     expect(reports[0]).toMatchObject({
       locationIdentifier: 'MOCK',
-      reconciliationLocationId: locationId,
+      locationId,
       decoder,
       deviceIds: [1],
-      reconcileLanes: true,
       start: '2026-10-01T00:00',
       end: '2026-10-02T00:00',
     })
@@ -246,7 +245,7 @@ test('changing the shared reconciliation date invalidates both reports and queri
   expect(state.reports[1]).toMatchObject({
     start: '2026-09-30T00:00',
     end: '2026-10-01T00:00',
-    reconciliationLocationId: locationId,
+    locationId,
   })
 })
 

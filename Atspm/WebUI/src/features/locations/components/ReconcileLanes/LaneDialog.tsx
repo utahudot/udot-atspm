@@ -196,18 +196,16 @@ export function LaneDialog({
         sourceDeviceIds: number[]
         warnings: string[]
       }>({
-        url: '/api/v1/TurningMovementCounts/getReportData',
+        url: '/api/v1/LaneReconciliation/evidence',
         method: 'POST',
         data: {
           locationIdentifier: location.locationIdentifier,
-          reconciliationLocationId: location.id,
-          source: 'devices',
+          locationId: location.id,
           deviceIds: chosen.map((d) => d.id),
           decoder,
           start,
           end,
           binSize: 15,
-          reconcileLanes: true,
         },
       })
       if (
@@ -217,7 +215,7 @@ export function LaneDialog({
         result.sourceDeviceIds.some((id) => !chosen.some((d) => d.id === id))
       )
         throw new Error(
-          'The report API must be updated to support zone evidence.'
+          'The lane evidence response is incomplete or contains unexpected devices.'
         )
       // The decoder resolves index/serial aliases. Use its selection for inventory too,
       // including cameras with no returned bins; evidence alone is not an inventory.

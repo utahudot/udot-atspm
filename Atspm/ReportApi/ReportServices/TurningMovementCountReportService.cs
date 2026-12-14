@@ -17,7 +17,6 @@
 
 using Utah.Udot.Atspm.Exceptions;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
-using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.ReportServices;
 
@@ -31,18 +30,10 @@ public sealed class TurningMovementCountReportService(ILocationRepository locati
             throw new ReportException(400, "Choose a positive bin size and an end time after the start time.");
         if (options.Source == "devices" && (options.BinSize > 1440 || (options.End - options.Start).TotalDays > 31))
             throw new ReportException(400, "Choose a bin size from 1 to 1440 minutes and a date range of up to 31 days.");
-        var location = options.ReconcileLanes && options.ReconciliationLocationId is int locationId
-            ? locations.GetList().FirstOrDefault(site => site.Id == locationId &&
-                site.LocationIdentifier == options.LocationIdentifier &&
-                site.VersionAction != LocationVersionActions.Delete)
-            : locations.GetLatestVersionOfLocation(options.LocationIdentifier, options.Start);
-        if (location == null)
-            throw new ReportException(400, "Location not found");
+        var location = locations.GetLatestVersionOfLocation(options.LocationIdentifier, options.Start)
+            ?? throw new ReportException(400, "Location not found");
         var (source, request) = resolver.Resolve(location, options);
         var data = await source.ReadAsync(request, cancelToken);
-        if (options.ReconcileLanes)
-            return new TurningMovementCountsResult { Source = data.Label, Warnings = data.Warnings,
-                ZoneEvidence = data.ZoneEvidence, SourceDeviceIds = data.SourceDeviceIds, Charts = new(), Table = new() };
         var plans = data.Plans.Count > 0 ? data.Plans : new[] { new Plan("0", options.Start, options.End) };
         return builder.Build(location, options, data.Counts, plans, data.Label, data.Warnings, data.BinOrigin);
     }

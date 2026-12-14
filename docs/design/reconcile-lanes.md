@@ -6,7 +6,7 @@ Updated December 8, 2026. This document describes the location-editor workflow. 
 
 The location toolbar has one **Reconcile Approaches** action. Controller-event approach reconciliation and the shared approach and detector editors remain available at locations without a compatible camera.
 
-The Report API evaluates the active devices at the location using their saved decoder selections. The **Lanes** tab is available when a configured decoder can supply lane evidence for a device. **Get Zones** is available when at least one of those devices also has a unique compatible zone provider. Capability discovery uses saved configuration and does not contact the device. Camera TMC reporting and manual test downloads retain their own feature settings.
+The editor calls `GET /api/v1/LaneReconciliation/capabilities/{locationId}` in Report API to discover active devices and their saved decoder selections. The **Lanes** tab is available when a configured decoder can supply lane evidence for a device. **Get Zones** is available when at least one of those devices also has a unique compatible zone provider. Capability discovery uses saved configuration and does not contact the device. Camera TMC reporting and manual test downloads retain their own feature settings.
 
 The combined dialog starts approach comparison when there is no saved result in the editor session. Lane comparison starts after selecting **Lanes** and clicking **Compare lanes**. Reopening the dialog restores both reports and the active tab. Use the compare buttons to refresh either report. Closing through Escape, the backdrop, or Close is blocked while either comparison is busy. Changed configuration or lane inputs invalidate the previous lane review before it can be applied.
 
@@ -51,7 +51,7 @@ The optional **Reference template location** provides context beside each findin
 Use the optional per-device `LaneMonitoringZones` property to enter a comma-separated list of exact camera zone names used exclusively for monitoring. Lane review shows their observed counts and skips detector edits for those zones.
 
 1. Choose a supported decoder and reconciliation date. The shared date defaults to today. Lane comparison uses the full day in the location’s time, 15-minute bins, and a minimum count of **5** for unassigned movements.
-2. Query the existing TMC report endpoint with `source=devices`, selected device IDs, decoder, and `reconcileLanes=true`. The decoder resolves physical-camera aliases; `sourceDeviceIds` identifies the devices whose inventories must be read, including devices returning no bins.
+2. Send `locationId`, `locationIdentifier`, `deviceIds`, `decoder`, `start`, `end`, and `binSize` to `POST /api/v1/LaneReconciliation/evidence` in Report API. Use the saved version being edited even when the counts predate it. The response contains `zoneEvidence`, `warnings`, and `sourceDeviceIds`. Those IDs identify the devices whose inventories must be read after resolving physical-camera aliases, including devices returning no bins.
 3. Read complete zone names through the existing **Get Zones** API for those devices. Compare exact zone names with active configured detectors above channel 64. No automatic change is inferred from an unavailable or ambiguous inventory.
 4. Open a recommendation or warning action to review its detector form. For a new detector, review the prefilled channel, approach, and settings. Channels must be unique and above 64, and disabled entries still occupy their channels.
 5. Confirm the form to stage that change. A split stages its related detector entries together. Save the affected approaches to persist the configuration.
@@ -86,6 +86,8 @@ Counts do not establish permitted turns, physical lane geometry, protected/permi
 Finding percentages use the sum of Through, Left, and Right observations for that zone and comparison period. Camera chart CSVs can merge direction totals across zones and omit some zone layers. Use the reconciliation response's per-device zone evidence for a complete lane replay. A chart export can support a focused replay of exact zone labels that can be matched to a camera inventory.
 
 ## Decoder contract and reuse
+
+Clients that previously sent `reconcileLanes=true` to the TMC report endpoint must use the evidence endpoint. The lane service always requests device evidence. Chart requests still use the configuration in effect at the start of the report. Both paths share device selection, alias resolution, and decoders.
 
 `ITurningMovementCountDecoder.SupportsLaneReconciliation` defaults to false. Supporting decoders return `TmcZoneEvidence` containing device ID, exact zone name, optional source zone ID, T/L/R totals, and distinct bin count. `DeviceCountSource` preserves evidence by device and returns selected device IDs after alias resolution; it does not aggregate lane evidence into chart approaches.
 

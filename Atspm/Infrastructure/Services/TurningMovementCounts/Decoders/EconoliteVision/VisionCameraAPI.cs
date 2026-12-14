@@ -129,7 +129,7 @@ public sealed class VisionCameraAPI(IHttpClientFactory clientFactory, TmcCameraC
             }
         }
         if (rows.Count == 0) warnings.Add($"Camera {device.DeviceIdentifier}: no bins in the requested range.");
-        if (request.Options.ReconcileLanes)
+        if (request.IncludeZoneEvidence)
         {
             // Reconciliation must see every zone, including zones absent from the location configuration.
             // Chart layer/name conventions and closest-advance filtering would hide the very errors being reviewed.

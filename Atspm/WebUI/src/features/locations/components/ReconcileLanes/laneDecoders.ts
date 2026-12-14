@@ -13,7 +13,7 @@ export function useLaneCapabilities(locationId?: number) {
   return useQuery(
     ['lane-capabilities', locationId],
     () => reportsRequest<LaneDeviceCapability[]>({
-      url: `/api/v1/TurningMovementCounts/laneCapabilities/${locationId}`,
+      url: `/api/v1/LaneReconciliation/capabilities/${locationId}`,
       method: 'GET',
     }),
     { enabled: !!locationId, staleTime: 30000, retry: false }

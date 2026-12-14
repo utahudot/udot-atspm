@@ -17,7 +17,6 @@
 
 using Asp.Versioning;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
-using Utah.Udot.Atspm.ReportApi.ReportServices;
 
 namespace Utah.Udot.Atspm.ReportApi.Controllers
 {
@@ -41,13 +40,6 @@ namespace Utah.Udot.Atspm.ReportApi.Controllers
         public IEnumerable<TmcDecoderInfo> Decoders([Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<ITurningMovementCountDecoder> decoders) =>
             decoders.Select(decoder => new TmcDecoderInfo(decoder.GetType().Name, decoder.SupportsLaneReconciliation))
                 .Distinct().OrderBy(decoder => decoder.Name, StringComparer.Ordinal);
-
-        /// <summary>Lists active devices and their configured lane and zone capabilities for a location version.</summary>
-        [Microsoft.AspNetCore.Mvc.HttpGet("laneCapabilities/{locationId:int}")]
-        public IReadOnlyList<TmcCountSourceResolver.LaneDeviceCapability> LaneCapabilities(int locationId,
-            [Microsoft.AspNetCore.Mvc.FromServices] TmcCountSourceResolver resolver,
-            [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<IDeviceZoneProvider> zoneProviders) =>
-            resolver.GetLaneCapabilities(locationId, zoneProviders);
 
         /// <inheritdoc/>
         public TurningMovementCountsController(IReportService<TurningMovementCountsOptions, TurningMovementCountsResult> reportService, ILogger<TurningMovementCountsController> logger) : base(reportService, logger) { }

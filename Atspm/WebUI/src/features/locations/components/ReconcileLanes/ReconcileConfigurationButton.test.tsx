@@ -367,8 +367,9 @@ it('reads independent zones and report evidence, separates warnings, and stages 
   )
   expect(reportsRequest).toHaveBeenCalledWith(
     expect.objectContaining({
+      url: '/api/v1/LaneReconciliation/evidence',
       data: expect.objectContaining({
-        reconcileLanes: true,
+        locationId: 1,
         decoder: 'VisionCameraAPI',
         deviceIds: [7],
       }),

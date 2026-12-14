@@ -76,7 +76,7 @@ public class TmcEndToEndTests
                     s.AddHttpClient("TmcCamera").ConfigurePrimaryHttpMessageHandler(() => Camera);
                     if (statistics != null) s.AddSingleton(statistics);
                     s.AddSingleton(repo.Object); s.AddSingleton(locations.Object); s.AddSingleton(events.Object);
-                    s.AddScoped<TmcCountSourceResolver>(); s.AddScoped<TurningMovementCountsService>(); s.AddScoped<PlanService>();
+                    s.AddScoped<LaneReconciliationService>(); s.AddScoped<TmcCountSourceResolver>(); s.AddScoped<TurningMovementCountsService>(); s.AddScoped<PlanService>();
                     s.AddScoped<IReportService<TurningMovementCountsOptions,TurningMovementCountsResult>,TurningMovementCountReportService>();
                     configure?.Invoke(s);
                 }).Configure(app=>{app.UseRouting();app.UseEndpoints(e=>e.MapControllers());}));
@@ -98,7 +98,7 @@ public class TmcEndToEndTests
         f.Devices[4].DeviceConfiguration.Product.Manufacturer = "Another vendor";
 
         var result = await f.Client.GetFromJsonAsync<TmcCountSourceResolver.LaneDeviceCapability[]>(
-            "/api/v1/TurningMovementCounts/laneCapabilities/1");
+            "/api/v1/LaneReconciliation/capabilities/1");
         Assert.NotNull(result);
         Assert.Collection(result,
             camera => { Assert.Equal(new[] { nameof(VisionCameraAPI) }, camera.LaneDecoders); Assert.True(camera.CanReadZones); Assert.Equal(new[] { "RR1", "Agency Monitor" }, camera.MonitoringZoneNames); },
@@ -108,19 +108,18 @@ public class TmcEndToEndTests
         Assert.Empty(f.Camera.Paths);
     }
 
-    private static Task<HttpResponseMessage> LaneReport(Fixture f, string decoder = "VisionCameraAPI") =>
-        f.Client.PostAsJsonAsync("/api/v1/TurningMovementCounts/getReportData", new {
-            source="devices", decoder, deviceIds=f.Devices.Select(d => d.Id).ToArray(), locationIdentifier="1", reconcileLanes=true,
+    private static Task<HttpResponseMessage> LaneEvidence(Fixture f, string decoder = "VisionCameraAPI") =>
+        f.Client.PostAsJsonAsync("/api/v1/LaneReconciliation/evidence", new {
+            locationId=1, decoder, deviceIds=f.Devices.Select(d => d.Id).ToArray(), locationIdentifier="1",
             start="2026-09-25T10:00:00", end="2026-09-25T11:00:00", binSize=15 });
 
     [Fact]
     public async Task LaneReconciliationUsesTheEditedVersionForAFullDayOfOlderCounts()
     {
         using var fixture = new Fixture(historicalVersionAvailable: false);
-        using var response = await fixture.Client.PostAsJsonAsync("/api/v1/TurningMovementCounts/getReportData", new
+        using var response = await fixture.Client.PostAsJsonAsync("/api/v1/LaneReconciliation/evidence", new
         {
-            source = "devices", deviceIds = new[] { 1 }, locationIdentifier = "1",
-            reconcileLanes = true, reconciliationLocationId = 1, binSize = 15,
+            deviceIds = new[] { 1 }, locationIdentifier = "1", locationId = 1, binSize = 15,
             start = "2026-09-25T00:00:00", end = "2026-09-26T00:00:00"
         });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
@@ -128,12 +127,54 @@ public class TmcEndToEndTests
         Assert.Single(result.RootElement.GetProperty("zoneEvidence").EnumerateArray());
     }
 
+    [Theory]
+    [InlineData(2, "1", 1, 15, 1)]
+    [InlineData(1, "other", 1, 15, 1)]
+    [InlineData(1, "1", 99, 15, 1)]
+    [InlineData(1, "1", 1, 0, 1)]
+    [InlineData(1, "1", 1, 1441, 1)]
+    [InlineData(1, "1", 1, 15, 0)]
+    [InlineData(1, "1", 1, 15, 32)]
+    public async Task InvalidLaneRequestNeverReadsCamera(int locationId, string locationIdentifier, int deviceId, int binSize, int days)
+    {
+        using var f = new Fixture();
+        var start = new DateTime(2026, 9, 25);
+        using var response = await f.Client.PostAsJsonAsync("/api/v1/LaneReconciliation/evidence", new
+        {
+            locationId, locationIdentifier, deviceIds = new[] { deviceId }, binSize, start, end = start.AddDays(days)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(f.Camera.Paths);
+    }
+
+    [Fact]
+    public async Task InactiveDevicesCannotSupplyLaneEvidence()
+    {
+        using var f = new Fixture();
+        f.Devices[0].DeviceStatus = DeviceStatus.Inactive;
+        using var response = await LaneEvidence(f);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(f.Camera.Paths);
+    }
+
+    [Fact]
+    public async Task ChartsDoNotReturnLaneEvidence()
+    {
+        using var f = new Fixture();
+        using var response = await f.Report(1);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.TryGetProperty("charts", out _));
+        Assert.False(json.RootElement.TryGetProperty("zoneEvidence", out _));
+        Assert.False(json.RootElement.TryGetProperty("sourceDeviceIds", out _));
+    }
+
     [Fact]
     public async Task LaneAliasesUseOneInventoryOwnerWithoutBlockingWarning()
     {
         using var f = new Fixture(count: 2);
         f.Devices[1].DeviceIdentifier = "523648495";
-        using var response = await LaneReport(f);
+        using var response = await LaneEvidence(f);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(new[] { 1 }, json.RootElement.GetProperty("sourceDeviceIds").EnumerateArray().Select(v => v.GetInt32()));
@@ -151,7 +192,7 @@ public class TmcEndToEndTests
               {"zoneId":101,"zoneName":null,"time":"2026-09-25T17:15:00Z","throughCount":4},
               {"zoneId":102,"zoneName":null,"time":"2026-09-25T17:15:00Z","throughCount":9}]}
             """;
-        using var response = await LaneReport(f);
+        using var response = await LaneEvidence(f);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var rows = json.RootElement.GetProperty("zoneEvidence").EnumerateArray().ToArray();
@@ -168,7 +209,7 @@ public class TmcEndToEndTests
         f.Camera.StatisticsJson = """
             {"statistics":[{"zoneId":101,"zoneName":"Lane","time":"2026-09-25T17:15:00Z","throughCount":-1}]}
             """;
-        using var response = await LaneReport(f);
+        using var response = await LaneEvidence(f);
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Contains("Camera 523648495 (device 1): negative movement counts", await response.Content.ReadAsStringAsync());
     }
@@ -185,7 +226,7 @@ public class TmcEndToEndTests
               {"zoneId":1,"zoneName":"NB","time":"2026-09-25T17:00:00Z","throughCount":4},
               {"zoneId":1,"zoneName":"NB","time":"2026-09-25T18:00:00Z","throughCount":200}]}
             """;
-        using var response = reconcileLanes ? await LaneReport(f) : await f.Report(1);
+        using var response = reconcileLanes ? await LaneEvidence(f) : await f.Report(1);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(4, reconcileLanes
@@ -203,7 +244,7 @@ public class TmcEndToEndTests
         f.Devices[0].DeviceProperties.Clear();
         f.Devices[0].DeviceConfiguration.Decoders = new[] { "VisionCameraJsonToIndianaEventDecoder", nameof(VisionCameraAPI) };
         f.Camera.ZoneName = zone;
-        using var response = await LaneReport(f);
+        using var response = await LaneEvidence(f);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var evidence = json.RootElement.GetProperty("zoneEvidence")[0];
@@ -212,7 +253,8 @@ public class TmcEndToEndTests
         Assert.Equal(2, evidence.GetProperty("left").GetInt64());
         Assert.Equal(1, evidence.GetProperty("right").GetInt64());
         Assert.Equal(1, evidence.GetProperty("deviceId").GetInt32());
-        Assert.Empty(json.RootElement.GetProperty("charts").EnumerateArray());
+        Assert.False(json.RootElement.TryGetProperty("charts", out _));
+        Assert.False(json.RootElement.TryGetProperty("table", out _));
         Assert.Contains(f.Camera.Paths, p => p.Contains("start-time=2026-09-25T17:00:00Z"));
     }
 
@@ -221,7 +263,7 @@ public class TmcEndToEndTests
     {
         using var f = new Fixture();
         f.Devices[0].DeviceProperties["TmcDecoder"] = nameof(AutomaticallyDiscoveredDecoder);
-        using var response = await LaneReport(f, nameof(AutomaticallyDiscoveredDecoder));
+        using var response = await LaneEvidence(f, nameof(AutomaticallyDiscoveredDecoder));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(f.Camera.Paths);
     }
@@ -242,7 +284,7 @@ public class TmcEndToEndTests
     {
         using var f = new Fixture();
         f.Devices[0].DeviceConfiguration.Decoders = new[] { "VisionCameraJsonToIndianaEventDecoder", nameof(FutureLaneDecoder) };
-        using var response = await LaneReport(f, nameof(FutureLaneDecoder));
+        using var response = await LaneEvidence(f, nameof(FutureLaneDecoder));
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("Vendor-independent zone", result.RootElement.GetProperty("zoneEvidence")[0].GetProperty("zoneName").GetString());
