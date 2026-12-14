@@ -17,7 +17,7 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
         {
             if (!configuration.GetValue<bool>("Features:TmcDeviceSources"))
                 throw new ReportException(400, "Device TMC sources are disabled.");
-            var (deviceSource, selected) = ResolveDevices(location, options.DeviceIds, options.Decoder);
+            var (deviceSource, selected) = ResolveDevices(location, options.DeviceIds, options.Decoder, allowLegacyDecoder: true);
             return (deviceSource, request with { Devices = selected });
         }
 
@@ -29,7 +29,7 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
     }
 
     internal (IDeviceCountSource Source, IReadOnlyList<Device> Devices) ResolveDevices(
-        Location location, int[] deviceIds, string? decoder)
+        Location location, int[] deviceIds, string? decoder, bool allowLegacyDecoder = false)
     {
         var ids = deviceIds?.Distinct().ToArray() ?? Array.Empty<int>();
         if (ids.Length == 0) throw new ReportException(400, "Select at least one device.");
@@ -37,7 +37,7 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
         if (selected.Count != ids.Length || selected.Any(d => d.LocationId != location.Id))
             throw new ReportException(400, "Every requested device must belong to the requested location version.");
         // Infer only an unambiguous common decoder so old single-decoder requests still work.
-        var configured = selected.Select(GetConfiguredDecoders).ToArray();
+        var configured = selected.Select(device => GetConfiguredDecoders(device, allowLegacyDecoder)).ToArray();
         var common = configured.Skip(1).Aggregate(configured[0].AsEnumerable(),
             (names, next) => names.Intersect(next, StringComparer.Ordinal)).ToArray();
         var key = decoder?.Trim();
@@ -73,7 +73,7 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
     public record LaneDeviceCapability(int Id, string DeviceIdentifier, string[] LaneDecoders, bool CanReadZones,
         string[] MonitoringZoneNames);
 
-    private string[] GetConfiguredDecoders(Device device)
+    private string[] GetConfiguredDecoders(Device device, bool allowLegacyDecoder = false)
     {
         var configured = (device.DeviceConfiguration?.Decoders ?? Array.Empty<string>())
             .Select(name => name?.Trim() ?? string.Empty)
@@ -81,10 +81,9 @@ public sealed class TmcCountSourceResolver(IDeviceRepository devices, IServicePr
             .Distinct(StringComparer.Ordinal)
             .Where(name => services.GetKeyedService<ITurningMovementCountDecoder>(name) != null)
             .ToArray();
-        if (configured.Length > 0)
-            return configured;
-
-        return GetDeviceNames(device, "TmcDecoder");
+        return allowLegacyDecoder && configured.Length == 0
+            ? GetDeviceNames(device, "TmcDecoder")
+            : configured;
     }
 
     private static string[] GetDeviceNames(Device device, string property)

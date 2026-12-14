@@ -86,10 +86,41 @@ public class TmcEndToEndTests
             source="devices",deviceIds=ids,locationIdentifier="1",start="2026-09-25T10:00:00",end="2026-09-25T11:00:00",binSize=15 });
         public void Dispose(){Client.Dispose();Server.Dispose();}
     }
+    private static Fixture LaneFixture(int count = 1, bool enabled = true, bool historicalVersionAvailable = true)
+    {
+        var fixture = new Fixture(count, enabled, historicalVersionAvailable: historicalVersionAvailable);
+        foreach (var device in fixture.Devices)
+        {
+            device.DeviceProperties.Remove("TmcDecoder");
+            device.DeviceConfiguration.Decoders = new[] { nameof(VisionCameraAPI) };
+        }
+        return fixture;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(nameof(VisionCameraAPI))]
+    public async Task LegacyDecoderOnlySupportsCharts(string decoder)
+    {
+        using var f = new Fixture();
+        var devices = await f.Client.GetFromJsonAsync<TmcCountSourceResolver.LaneDeviceCapability[]>(
+            "/api/v1/LaneReconciliation/capabilities/1");
+        var device = Assert.Single(devices);
+        Assert.Empty(device.LaneDecoders);
+        Assert.False(device.CanReadZones);
+
+        using var evidence = await LaneEvidence(f, decoder);
+        Assert.Equal(HttpStatusCode.BadRequest, evidence.StatusCode);
+        Assert.Empty(f.Camera.Paths);
+
+        using var chart = await f.Report(1);
+        Assert.True(chart.IsSuccessStatusCode, await chart.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task CapabilitiesRequireAnActiveCompatibleDeviceAndConfiguredLaneDecoder()
     {
-        using var f = new Fixture(count: 5, enabled: false);
+        using var f = LaneFixture(count: 5, enabled: false);
         f.Devices[0].DeviceProperties["LaneMonitoringZones"] = "RR1, Agency Monitor, RR1";
         f.Devices[1].DeviceConfiguration.Decoders = new[] { nameof(VisionBinStatisticsStored) };
         f.Devices[2].DeviceType = DeviceTypes.SignalController;
@@ -116,7 +147,7 @@ public class TmcEndToEndTests
     [Fact]
     public async Task LaneReconciliationUsesTheEditedVersionForAFullDayOfOlderCounts()
     {
-        using var fixture = new Fixture(historicalVersionAvailable: false);
+        using var fixture = LaneFixture(historicalVersionAvailable: false);
         using var response = await fixture.Client.PostAsJsonAsync("/api/v1/LaneReconciliation/evidence", new
         {
             deviceIds = new[] { 1 }, locationIdentifier = "1", locationId = 1, binSize = 15,
@@ -137,7 +168,7 @@ public class TmcEndToEndTests
     [InlineData(1, "1", 1, 15, 32)]
     public async Task InvalidLaneRequestNeverReadsCamera(int locationId, string locationIdentifier, int deviceId, int binSize, int days)
     {
-        using var f = new Fixture();
+        using var f = LaneFixture();
         var start = new DateTime(2026, 9, 25);
         using var response = await f.Client.PostAsJsonAsync("/api/v1/LaneReconciliation/evidence", new
         {
@@ -150,7 +181,7 @@ public class TmcEndToEndTests
     [Fact]
     public async Task InactiveDevicesCannotSupplyLaneEvidence()
     {
-        using var f = new Fixture();
+        using var f = LaneFixture();
         f.Devices[0].DeviceStatus = DeviceStatus.Inactive;
         using var response = await LaneEvidence(f);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -172,7 +203,7 @@ public class TmcEndToEndTests
     [Fact]
     public async Task LaneAliasesUseOneInventoryOwnerWithoutBlockingWarning()
     {
-        using var f = new Fixture(count: 2);
+        using var f = LaneFixture(count: 2);
         f.Devices[1].DeviceIdentifier = "523648495";
         using var response = await LaneEvidence(f);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
@@ -186,7 +217,7 @@ public class TmcEndToEndTests
     [Fact]
     public async Task UnnamedLaneZonesRemainSeparateWithSourceIds()
     {
-        using var f = new Fixture();
+        using var f = LaneFixture();
         f.Camera.StatisticsJson = """
             {"statistics":[
               {"zoneId":101,"zoneName":null,"time":"2026-09-25T17:15:00Z","throughCount":4},
@@ -204,7 +235,7 @@ public class TmcEndToEndTests
     [Fact]
     public async Task NegativeLaneCountsIdentifyTheCamera()
     {
-        using var f = new Fixture();
+        using var f = LaneFixture();
         f.Devices[0].DeviceIdentifier = "523648495";
         f.Camera.StatisticsJson = """
             {"statistics":[{"zoneId":101,"zoneName":"Lane","time":"2026-09-25T17:15:00Z","throughCount":-1}]}
@@ -219,7 +250,7 @@ public class TmcEndToEndTests
     [InlineData(true)]
     public async Task ChartAndLaneEvidenceShareExclusiveTimeRange(bool reconcileLanes)
     {
-        using var f = new Fixture();
+        using var f = LaneFixture();
         f.Camera.StatisticsJson = """
             {"statistics":[
               {"zoneId":1,"zoneName":"NB","time":"2026-09-25T16:45:00Z","throughCount":100},
@@ -262,7 +293,7 @@ public class TmcEndToEndTests
     public async Task DecoderWithoutLaneCapabilityIsRejectedBeforeCameraRead()
     {
         using var f = new Fixture();
-        f.Devices[0].DeviceProperties["TmcDecoder"] = nameof(AutomaticallyDiscoveredDecoder);
+        f.Devices[0].DeviceConfiguration.Decoders = new[] { nameof(AutomaticallyDiscoveredDecoder) };
         using var response = await LaneEvidence(f, nameof(AutomaticallyDiscoveredDecoder));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(f.Camera.Paths);
