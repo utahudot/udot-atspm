@@ -38,6 +38,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -84,6 +91,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -130,6 +144,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -176,6 +197,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -218,6 +246,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         6
       ],
@@ -242,8 +277,8 @@
     }
   },
   {
-    "name": "Configured detector not observed",
-    "explanation": "Retain the observed approach; offer ignore or deletion of channel 118.",
+    "name": "Phase activity without detector data",
+    "explanation": "Confirm the recorded phase and leave channel 118 unevaluated.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -276,16 +311,19 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
-      "removedDetectors": [
-        "118"
-      ],
-      "detectorActivationCounts": {
-        "118": 0
-      },
+      "removedDetectors": [],
+      "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
@@ -334,6 +372,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Discrepancies"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -384,6 +429,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -392,15 +444,7 @@
       "detectorActivationCounts": {
         "118": 1
       },
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "protected",
-          "phaseNumber": 2,
-          "isOverlap": false,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
     }
@@ -459,6 +503,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Discrepancies"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -525,6 +576,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -583,6 +641,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -645,6 +710,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -691,6 +763,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -737,6 +816,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -783,6 +869,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -829,6 +922,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -875,6 +975,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -919,6 +1026,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -959,6 +1073,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "Matched",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -999,6 +1120,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "Matched",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1047,6 +1175,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -1103,6 +1238,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         2
       ],
@@ -1120,7 +1262,7 @@
   },
   {
     "name": "Protected assignment \u2014 phase absent, overlap observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1147,6 +1289,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -1155,24 +1304,14 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "protected",
-          "phaseNumber": 3,
-          "isOverlap": false,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
     "name": "Protected assignment \u2014 overlap absent, phase observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1199,6 +1338,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -1207,24 +1353,14 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "protected",
-          "phaseNumber": 3,
-          "isOverlap": true,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
     "name": "Permissive assignment \u2014 phase absent, overlap observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1251,6 +1387,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         3
@@ -1259,24 +1402,14 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "permissive",
-          "phaseNumber": 3,
-          "isOverlap": false,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
     "name": "Permissive assignment \u2014 overlap absent, phase observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1303,6 +1436,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         3
       ],
@@ -1311,24 +1451,14 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "permissive",
-          "phaseNumber": 3,
-          "isOverlap": true,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
     "name": "Pedestrian assignment \u2014 phase absent, overlap observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1355,32 +1485,29 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Discrepancies",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "pedestrian",
-          "phaseNumber": 3,
-          "isOverlap": false,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian overlap 3 was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase."
       ],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
     "name": "Pedestrian assignment \u2014 overlap absent, phase observed",
-    "explanation": "Phase and overlap identifiers are independent even when their numbers match. Report the missing configured assignment separately from the unconfigured observed output; do not infer an incorrect overlap setting.",
+    "explanation": "Report the observed output separately. The other category has no data to validate its assignment.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -1407,6 +1534,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Discrepancies",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [
@@ -1415,21 +1549,11 @@
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "pedestrian",
-          "phaseNumber": 3,
-          "isOverlap": true,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [
         "Pedestrian phase 3 was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase."
       ],
-      "removedApproachIds": [
-        1
-      ]
+      "removedApproachIds": []
     }
   },
   {
@@ -1465,6 +1589,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Discrepancies",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1511,6 +1642,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Discrepancies",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1557,6 +1695,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Discrepancies",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1603,6 +1748,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1643,6 +1795,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Matched",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1687,6 +1846,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Matched",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [
         4
@@ -1729,6 +1895,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Matched",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1773,6 +1946,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Discrepancies",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "NoData"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [
@@ -1823,6 +2003,7 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "noControllerEvents": true,
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1833,8 +2014,7 @@
       "reconciliationWarnings": [
         "No controller events were found for the selected date."
       ],
-      "removedApproachIds": [],
-      "noControllerEvents": true
+      "removedApproachIds": []
     }
   },
   {
@@ -1880,6 +2060,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Matched",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -1939,13 +2126,26 @@
       {
         "eventCode": 82,
         "eventParam": 118
+      },
+      {
+        "eventCode": 61,
+        "eventParam": 5
       }
     ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "Discrepancies",
+        "pedestrianPhases": "Matched",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
-      "loggedButUnusedOverlapPhases": [],
+      "loggedButUnusedOverlapPhases": [
+        5
+      ],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
@@ -2003,11 +2203,22 @@
       {
         "eventCode": 82,
         "eventParam": 118
+      },
+      {
+        "eventCode": 67,
+        "eventParam": 5
       }
     ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Matched",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "Discrepancies",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -2025,13 +2236,15 @@
           "permissiveConversion": null
         }
       ],
-      "reconciliationWarnings": [],
+      "reconciliationWarnings": [
+        "Pedestrian overlap 5 was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase."
+      ],
       "removedApproachIds": []
     }
   },
   {
-    "name": "Remove multiple assignments; keep remaining phase",
-    "explanation": "Remove protected phase 1 and permissive overlap 2 together, retaining pedestrian phase 3 and detector 118.",
+    "name": "Missing vehicle evidence",
+    "explanation": "Keep both vehicle assignments when only pedestrian and detector events are available.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -2068,6 +2281,13 @@
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "NoData",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Matched",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
@@ -2076,29 +2296,14 @@
       "detectorActivationCounts": {
         "118": 1
       },
-      "missingPhaseAssignments": [
-        {
-          "approachId": 1,
-          "role": "protected",
-          "phaseNumber": 1,
-          "isOverlap": false,
-          "permissiveConversion": null
-        },
-        {
-          "approachId": 1,
-          "role": "permissive",
-          "phaseNumber": 2,
-          "isOverlap": true,
-          "permissiveConversion": null
-        }
-      ],
+      "missingPhaseAssignments": [],
       "reconciliationWarnings": [],
       "removedApproachIds": []
     }
   },
   {
-    "name": "Remove last assignment; keep approach and detectors",
-    "explanation": "Removing the last assignment leaves an unassigned approach with its detector. Deleting the whole approach is a separate action.",
+    "name": "Missing phase with active detector",
+    "explanation": "Preserve the approach and its active detector even though the phase was not observed.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -2126,12 +2331,25 @@
       {
         "eventCode": 82,
         "eventParam": 118
+      },
+      {
+        "eventCode": 1,
+        "eventParam": 6
       }
     ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
-      "loggedButUnusedProtectedOrPermissivePhases": [],
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "NoData",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Matched"
+      },
+      "loggedButUnusedProtectedOrPermissivePhases": [
+        6
+      ],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
       "loggedButUnusedDetectorChannels": [],
@@ -2154,7 +2372,7 @@
   },
   {
     "name": "Delete entire unobserved approach explicitly",
-    "explanation": "No assignments were observed. Clearing them preserves the approach; the separate whole-approach delete removes its detectors too.",
+    "explanation": "Each category has evidence, but none of the configured assignments or channels were observed. Allow explicit deletion.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -2182,17 +2400,36 @@
       {
         "eventCode": 1,
         "eventParam": 6
+      },
+      {
+        "eventCode": 21,
+        "eventParam": 5
+      },
+      {
+        "eventCode": 82,
+        "eventParam": 119
       }
     ],
     "expected": {
       "id": "990001",
       "locationId": 990001,
+      "categoryStatus": {
+        "vehiclePhases": "Discrepancies",
+        "vehicleOverlaps": "NoData",
+        "pedestrianPhases": "Discrepancies",
+        "pedestrianOverlaps": "NoData",
+        "detectorChannels": "Discrepancies"
+      },
       "loggedButUnusedProtectedOrPermissivePhases": [
         6
       ],
       "loggedButUnusedOverlapPhases": [],
-      "loggedButUnusedPedestrianPhases": [],
-      "loggedButUnusedDetectorChannels": [],
+      "loggedButUnusedPedestrianPhases": [
+        5
+      ],
+      "loggedButUnusedDetectorChannels": [
+        119
+      ],
       "removedDetectors": [],
       "detectorActivationCounts": {
         "118": 0
@@ -2220,7 +2457,9 @@
           "permissiveConversion": null
         }
       ],
-      "reconciliationWarnings": [],
+      "reconciliationWarnings": [
+        "Pedestrian phase 5 was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase."
+      ],
       "removedApproachIds": [
         1
       ]

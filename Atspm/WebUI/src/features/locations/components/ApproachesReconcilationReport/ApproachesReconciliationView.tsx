@@ -8,6 +8,7 @@ import {
   Alert,
   Box,
   ButtonBase,
+  Chip,
   Collapse,
   Divider,
   Paper,
@@ -21,6 +22,20 @@ import NotFoundSection from './NotFoundSection'
 import useDiscrepancyStatuses, {
   LocationDiscrepancyReport,
 } from './useDiscrepancyStatuses'
+
+const categoryLabels = {
+  vehiclePhases: 'Vehicle phases',
+  vehicleOverlaps: 'Vehicle overlaps',
+  pedestrianPhases: 'Pedestrian phases',
+  pedestrianOverlaps: 'Pedestrian overlaps',
+  detectorChannels: 'Detector channels',
+} as const
+
+const statusColors = {
+  Matched: 'success',
+  NoData: 'default',
+  Discrepancies: 'warning',
+} as const
 
 interface ApproachesReconcilationReportProps {
   categories: LocationDiscrepancyReport
@@ -150,6 +165,11 @@ export function ApproachesReconciliationView({
     )
   }
 
+  const status = categories.categoryStatus
+  const hasFound = foundPhases.length + foundOverlaps.length + foundDetectors.length > 0
+  const hasMissing = notFoundApproaches.length + notFoundDetectors.length +
+    (categories.missingPhaseAssignments?.length ?? 0) > 0
+
   return (
     <Paper sx={{ p: 2, my: 2 }}>
       <ButtonBase
@@ -173,89 +193,114 @@ export function ApproachesReconciliationView({
           Compare recorded phase, overlap, and detector-channel events with the
           saved approach configuration.
         </Typography>
+        {status && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+            {(Object.keys(categoryLabels) as Array<keyof typeof categoryLabels>).map((key) => {
+              const result = status[key]
+              return result && (
+                <Chip
+                  key={key}
+                  variant="outlined"
+                  color={statusColors[result]}
+                  label={`${categoryLabels[key]} — ${result === 'NoData' ? 'No data' : result}`}
+                />
+              )
+            })}
+          </Box>
+        )}
         {categories.warnings?.map((warning) => (
           <Alert severity="warning" key={warning} sx={{ mb: 2 }}>
             {warning}
           </Alert>
         ))}
 
-        <Box sx={{ mb: 2 }}>
-          <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>
-            Found
-          </Typography>
-          <Typography variant="body2" color="textSecondary">
-            The event log contains activity for items without a matching assignment.
-          </Typography>
-        </Box>
+        {(!status || hasFound) && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>
+              Found
+            </Typography>
+            <Typography variant="body2" color="textSecondary">
+              The event log contains activity for items without a matching assignment.
+            </Typography>
+          </Box>
+        )}
 
-        <FoundPhasesSection
-          approaches={approaches}
-          updateApproach={updateApproach}
-          items={foundPhases}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundPhases}
-          setSelected={setSelectedFoundPhases}
-          pedsAre1to1={pedsAre1to1}
-          reference={reference}
-          addApproach={(phase, properties) =>
-            addApproach(phase, false, properties)
-          }
-        />
+        {(!status || foundPhases.length > 0) && (
+          <FoundPhasesSection
+            approaches={approaches}
+            updateApproach={updateApproach}
+            items={foundPhases}
+            itemStatuses={itemStatuses}
+            updateStatus={updateStatus}
+            selected={selectedFoundPhases}
+            setSelected={setSelectedFoundPhases}
+            pedsAre1to1={pedsAre1to1}
+            reference={reference}
+            addApproach={(phase, properties) =>
+              addApproach(phase, false, properties)
+            }
+          />
+        )}
 
-        <FoundPhasesSection
-          title="Overlaps"
-          approaches={approaches}
-          updateApproach={updateApproach}
-          items={foundOverlaps}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundOverlaps}
-          setSelected={setSelectedFoundOverlaps}
-          isOverlap
-          pedsAre1to1={pedsAre1to1}
-          reference={reference}
-          addApproach={(phase, properties) =>
-            addApproach(phase, true, properties)
-          }
-        />
+        {(!status || foundOverlaps.length > 0) && (
+          <FoundPhasesSection
+            title="Overlaps"
+            approaches={approaches}
+            updateApproach={updateApproach}
+            items={foundOverlaps}
+            itemStatuses={itemStatuses}
+            updateStatus={updateStatus}
+            selected={selectedFoundOverlaps}
+            setSelected={setSelectedFoundOverlaps}
+            isOverlap
+            pedsAre1to1={pedsAre1to1}
+            reference={reference}
+            addApproach={(phase, properties) =>
+              addApproach(phase, true, properties)
+            }
+          />
+        )}
 
-        <FoundDetectorChannelsSection
-          key={foundDetectors.map((d) => d.id).join('-')}
-          items={foundDetectors}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundDetectors}
-          setSelected={setSelectedFoundDetectors}
-          approaches={approaches}
-          addDetector={addDetector}
-          detectionTypes={detectionTypes}
-          locationTypeName={locationTypeName}
-          locationIdentifier={locationIdentifier}
-          reference={reference}
-        />
+        {(!status || foundDetectors.length > 0) && (
+          <FoundDetectorChannelsSection
+            key={foundDetectors.map((d) => d.id).join('-')}
+            items={foundDetectors}
+            itemStatuses={itemStatuses}
+            updateStatus={updateStatus}
+            selected={selectedFoundDetectors}
+            setSelected={setSelectedFoundDetectors}
+            approaches={approaches}
+            addDetector={addDetector}
+            detectionTypes={detectionTypes}
+            locationTypeName={locationTypeName}
+            locationIdentifier={locationIdentifier}
+            reference={reference}
+          />
+        )}
 
-        <Divider sx={{ my: 2 }} />
-
-        <NotFoundSection
-          errors={errors}
-          pedsAre1to1={pedsAre1to1}
-          approaches={approaches}
-          notFoundApproaches={notFoundApproaches}
-          missingAssignments={categories.missingPhaseAssignments ?? []}
-          updateApproach={updateApproach}
-          notFoundDetectors={notFoundDetectors}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedNotFound}
-          setSelected={setSelectedNotFound}
-          deleteApproach={deleteApproach}
-          deleteDetector={deleteDetector}
-          reassignDetector={reassignDetector}
-          transferPermissiveDetectors={transferPermissiveDetectors}
-          detectorActivationCounts={categories.detectorActivationCounts}
-          onIgnore={onIgnore}
-        />
+        {(!status || hasMissing) && (
+          <NotFoundSection
+            requireRemovalCandidate={!!status}
+            hasDetectorEvidence={status?.detectorChannels !== 'NoData'}
+            errors={errors}
+            pedsAre1to1={pedsAre1to1}
+            approaches={approaches}
+            notFoundApproaches={notFoundApproaches}
+            missingAssignments={categories.missingPhaseAssignments ?? []}
+            updateApproach={updateApproach}
+            notFoundDetectors={notFoundDetectors}
+            itemStatuses={itemStatuses}
+            updateStatus={updateStatus}
+            selected={selectedNotFound}
+            setSelected={setSelectedNotFound}
+            deleteApproach={deleteApproach}
+            deleteDetector={deleteDetector}
+            reassignDetector={reassignDetector}
+            transferPermissiveDetectors={transferPermissiveDetectors}
+            detectorActivationCounts={categories.detectorActivationCounts}
+            onIgnore={onIgnore}
+          />
+        )}
       </Collapse>
     </Paper>
   )

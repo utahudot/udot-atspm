@@ -76,6 +76,14 @@ namespace Utah.Udot.Atspm.ValueObjects
     public record PermissiveConversionDto(
         IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId);
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum ComparisonStatus { NoData, Matched, Discrepancies }
+
+    public sealed record ReconciliationStatus(
+        ComparisonStatus VehiclePhases, ComparisonStatus VehicleOverlaps,
+        ComparisonStatus? PedestrianPhases, ComparisonStatus? PedestrianOverlaps,
+        ComparisonStatus DetectorChannels);
+
     public class TemplateLocationModifiedDto
     {
         public string Id { get; set; }
@@ -88,6 +96,9 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// <summary>True when there were no controller events to compare.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool NoControllerEvents { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ReconciliationStatus CategoryStatus { get; set; }
 
         ///// <summary>
         ///// Location

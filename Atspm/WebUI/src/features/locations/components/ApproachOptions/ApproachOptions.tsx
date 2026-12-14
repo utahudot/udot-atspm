@@ -41,6 +41,7 @@ import { readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from 
 const noLaneDevices: LaneDeviceCapability[] = []
 
 type SyncLocationResponse = {
+  categoryStatus?: LocationDiscrepancyReport['categoryStatus']
   noControllerEvents?: boolean
   detectorActivationCounts?: LocationDiscrepancyReport['detectorActivationCounts']
   loggedButUnusedProtectedOrPermissivePhases?: number[] | null
@@ -246,6 +247,7 @@ const ApproachOptions = () => {
         locationId: location.id,
         date: reconciliationDate,
         categories: {
+          categoryStatus: response.categoryStatus,
           noControllerEvents: response.noControllerEvents,
           detectorActivationCounts: response.detectorActivationCounts,
           foundPhaseNumbers,

@@ -19,7 +19,16 @@ export const assignmentFields = {
   permissive: ['permissivePhaseNumber', 'isPermissivePhaseOverlap'],
   pedestrian: ['pedestrianPhaseNumber', 'isPedestrianPhaseOverlap'],
 } as const
+type ComparisonStatus = 'Matched' | 'NoData' | 'Discrepancies'
+
 export interface LocationDiscrepancyReport {
+  categoryStatus?: {
+    vehiclePhases: ComparisonStatus
+    vehicleOverlaps: ComparisonStatus
+    pedestrianPhases?: ComparisonStatus | null
+    pedestrianOverlaps?: ComparisonStatus | null
+    detectorChannels: ComparisonStatus
+  }
   noControllerEvents?: boolean
   detectorActivationCounts?: Record<string, number>
   missingPhaseAssignments?: MissingPhaseAssignment[]

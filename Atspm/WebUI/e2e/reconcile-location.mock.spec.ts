@@ -536,6 +536,16 @@ for (const scenario of approachScenarios) {
       expect(state.deletions).toEqual([])
       return
     }
+    const status = result.categoryStatus!
+    for (const [category, value] of [
+      ['Vehicle phases', status.vehiclePhases],
+      ['Vehicle overlaps', status.vehicleOverlaps],
+      ['Pedestrian phases', status.pedestrianPhases],
+      ['Pedestrian overlaps', status.pedestrianOverlaps],
+      ['Detector channels', status.detectorChannels],
+    ]) {
+      if (value) await expect(page.getByText(`${category} — ${value === 'NoData' ? 'No data' : value}`, { exact: true })).toBeVisible()
+    }
     for (const warning of result.reconciliationWarnings)
       await expect(page.getByText(warning, { exact: true })).toBeVisible()
     expect(state.writes).toEqual([])
@@ -548,11 +558,11 @@ for (const scenario of approachScenarios) {
       ['Phases', result.loggedButUnusedProtectedOrPermissivePhases, false],
       ['Overlaps', result.loggedButUnusedOverlapPhases, true],
     ] as const) {
+      if (!numbers.length) continue
       const card = foundCard(title)
       await expect(card.getByRole('button', { name: /^Add Selected/ })).toBeDisabled()
       for (const number of numbers)
         await card.getByRole('button', { name: String(number), exact: true }).click()
-      if (!numbers.length) continue
       await card.getByRole('button', { name: /^Add Selected/ }).click()
       const draftDialog = page.getByRole('dialog', { name: 'Configure approaches before adding' })
       for (const [index, number] of numbers.entries()) {
@@ -606,7 +616,12 @@ for (const scenario of approachScenarios) {
         // deletion is a different action, including its owned detectors.
         if (missing.filter(a => a.role !== 'pedestrian').length === 1)
           await expect(card.getByRole('button', { name: /^Remove (protected|permissive)/ })).toHaveCount(0)
-        await card.getByRole('button', { name: /^Delete entire approach:/ }).click()
+        const deleteApproach = card.getByRole('button', { name: /^Delete entire approach:/ })
+        if (!result.removedApproachIds.includes(before.id)) {
+          await expect(deleteApproach).toHaveCount(0)
+          continue
+        }
+        await deleteApproach.click()
         await page.getByRole('button', { name: 'Delete entire approach', exact: true }).click()
         expectedDeletes.push({ kind: 'Approach', id: before.id })
         expectedApproaches.splice(expectedApproaches.indexOf(target), 1)

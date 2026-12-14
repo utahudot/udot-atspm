@@ -55,6 +55,27 @@ it.each([
   expect(screen.queryByTestId('CheckCircleIcon')).not.toBeInTheDocument()
 })
 
+it('distinguishes a phase match from categories without activity', () => {
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    foundPhaseNumbers: [],
+    foundOverlapNumbers: [],
+    categoryStatus: {
+      vehiclePhases: 'Matched',
+      vehicleOverlaps: 'NoData',
+      pedestrianPhases: 'Discrepancies',
+      pedestrianOverlaps: 'NoData',
+      detectorChannels: 'NoData',
+    },
+  }} />)
+  expect(screen.getByText('Vehicle phases — Matched')).toBeVisible()
+  expect(screen.getByText('Vehicle overlaps — No data')).toBeVisible()
+  expect(screen.getByText('Pedestrian phases — Discrepancies')).toBeVisible()
+  expect(screen.getByText('Detector channels — No data')).toBeVisible()
+  expect(screen.queryByTestId('CheckCircleIcon')).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: /^(Found|Not Found)$/ })).not.toBeInTheDocument()
+})
+
 it('uses exact template assignments for found vehicle phases, overlaps, and detector channels', () => {
   const response = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() }
   const through = { protectedPhaseNumber: 2, directionTypeId: 'SB' }
@@ -420,6 +441,24 @@ it('blocks bulk removal of all vehicle assignments even when a pedestrian phase 
   expect(screen.getByRole('button', { name: 'Remove selected' })).toBeDisabled()
   expect(useLocationStore.getState().approaches[0]).toEqual(approach)
 })
+it('keeps phase findings visible without offering deletion when detector data is missing', () => {
+  useLocationStore.setState({ approaches: [mixedApproach()] as any })
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    foundPhaseNumbers: [],
+    foundOverlapNumbers: [],
+    missingPhaseAssignments: missing.filter(a => a.role === 'protected'),
+    categoryStatus: {
+      vehiclePhases: 'Discrepancies',
+      vehicleOverlaps: 'NoData',
+      detectorChannels: 'NoData',
+    },
+  }} />)
+  expect(screen.getByText('Not observed: protected phase 3.')).toBeVisible()
+  expect(screen.getByText('Not evaluated')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument()
+})
+
 it('only deletes an entire approach through the separate confirmed action', async () => {
   useLocationStore.setState({ approaches: [mixedApproach()] as any })
   render(

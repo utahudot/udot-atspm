@@ -28,6 +28,14 @@ public class SignalTemplateServiceTests
             ApproachFor(16, DirectionTypes.SB, MovementTypes.T));
         var report = SignalTemplateService.ModifyLocationWithEvents(site,
             new[] { E(1, 10), E(1, 12), E(1, 14), E(82, 7), E(82, 10), E(82, 12), E(82, 14) });
+        var partial = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(1, 10) });
+        Assert.AreEqual(ComparisonStatus.Discrepancies, partial.CategoryStatus.VehiclePhases);
+        Assert.AreEqual(ComparisonStatus.NoData, partial.CategoryStatus.DetectorChannels);
+        Assert.AreEqual(0, partial.DetectorActivationCounts.Count);
+        Assert.AreEqual(0, partial.RemovedDetectors.Count);
+        Assert.AreEqual(0, partial.RemovedApproachIds.Count);
+        Assert.IsNull(partial.MissingPhaseAssignments.Single(a => a.ApproachId == 7).PermissiveConversion);
+
         var conversion = report.MissingPhaseAssignments.Single(item => item.ApproachId == 7).PermissiveConversion!;
 
         Assert.AreEqual(10, conversion.DefaultApproachId);
@@ -111,6 +119,21 @@ public class SignalTemplateServiceTests
         Assert.AreEqual(identifier, template.Approaches.Single().Detectors.Single().DectectorIdentifier);
     }
 
+    [TestMethod]
+    public void FyaAloneCannotEstablishMatchesOrRemovals()
+    {
+        var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2,
+            Detectors = new List<Detector> { new() { DetectorChannel = 118 } } });
+        var report = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(32, 2) });
+
+        const ComparisonStatus none = ComparisonStatus.NoData;
+        Assert.AreEqual(new ReconciliationStatus(none, none, none, none, none), report.CategoryStatus);
+        Assert.AreEqual(1, report.ReconciliationWarnings.Count);
+        Assert.AreEqual(0, report.MissingPhaseAssignments.Count);
+        Assert.AreEqual(0, report.RemovedApproachIds.Count);
+        Assert.AreEqual(0, report.RemovedDetectors.Count);
+    }
+
     [DataTestMethod]
     [DataRow((short)32)] [DataRow((short)33)]
     public void FyaWarnsWithoutInferringProtectedService(short code)
@@ -138,7 +161,7 @@ public class SignalTemplateServiceTests
     [DataRow(false, (short)61)] [DataRow(true, (short)1)]
     public void OppositeNamespaceDoesNotValidateAssignment(bool overlap, short code)
     {
-        var r = SignalTemplateService.ModifyLocationWithEvents(Site(new Approach { Id = 10, ProtectedPhaseNumber = 3, IsProtectedPhaseOverlap = overlap }), new[] { E(code, 3) });
+        var r = SignalTemplateService.ModifyLocationWithEvents(Site(new Approach { Id = 10, ProtectedPhaseNumber = 3, IsProtectedPhaseOverlap = overlap }), new[] { E(code, 3), E((short)(overlap ? 61 : 1), 4) });
         CollectionAssert.AreEqual(new[] { 10 }, r.RemovedApproachIds);
         Assert.AreEqual(0, r.ReconciliationWarnings.Count);
         Assert.IsTrue(r.MissingPhaseAssignments.Any(a => a.PhaseNumber == 3 && a.IsOverlap == overlap));
@@ -185,7 +208,9 @@ public class SignalTemplateServiceTests
         Assert.AreEqual(0, r.LoggedButUnusedDetectorChannels.Count);
         Assert.AreEqual(2, r.DetectorActivationCounts[118]);
         Assert.AreEqual(0, r.DetectorActivationCounts[119]);
-        Assert.AreEqual(2, r.MissingPhaseAssignments.Single().PhaseNumber);
+        Assert.AreEqual(0, r.MissingPhaseAssignments.Count);
+        Assert.AreEqual(ComparisonStatus.NoData, r.CategoryStatus.VehiclePhases);
+        Assert.AreEqual(ComparisonStatus.Discrepancies, r.CategoryStatus.DetectorChannels);
     }
 
     [TestMethod]
@@ -195,7 +220,7 @@ public class SignalTemplateServiceTests
             PermissivePhaseNumber = 2, IsPermissivePhaseOverlap = true,
             PedestrianPhaseNumber = 3, IsPedestrianPhaseOverlap = true,
             Detectors = new List<Detector> { new() { Id = 1, DetectorChannel = 118 } } };
-        var result = SignalTemplateService.ModifyLocationWithEvents(Site(approach), new[] { E(1, 1), E(82, 118) });
+        var result = SignalTemplateService.ModifyLocationWithEvents(Site(approach), new[] { E(1, 1), E(82, 118), E(61, 5), E(67, 5) });
         Assert.AreEqual(0, result.RemovedApproachIds.Count);
         Assert.AreEqual(2, result.MissingPhaseAssignments.Count);
         Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.ApproachId == 1 && a.Role == "permissive" && a.PhaseNumber == 2 && a.IsOverlap));
@@ -218,7 +243,9 @@ public class SignalTemplateServiceTests
         var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 4, PedestrianPhaseNumber = 4 });
         var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(code, 4) });
         Assert.IsFalse(result.MissingPhaseAssignments.Any(a => a.Role == "pedestrian"));
-        Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "protected"));
+        Assert.AreEqual(ComparisonStatus.Matched, result.CategoryStatus.PedestrianPhases);
+        Assert.AreEqual(ComparisonStatus.NoData, result.CategoryStatus.VehiclePhases);
+        Assert.AreEqual(0, result.MissingPhaseAssignments.Count);
     }
     [DataTestMethod]
     [DataRow(true)]
@@ -244,7 +271,8 @@ public class SignalTemplateServiceTests
     public void PedestrianDetectorDoesNotValidatePedestrianPhase()
     {
         var result = SignalTemplateService.ModifyLocationWithEvents(Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, PedestrianPhaseNumber = 4 }), new[] { E(90, 4), E(1, 2) });
-        Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "pedestrian"));
+        Assert.AreEqual(ComparisonStatus.NoData, result.CategoryStatus.PedestrianPhases);
+        Assert.AreEqual(0, result.MissingPhaseAssignments.Count);
         Assert.AreEqual(0, result.LoggedButUnusedPedestrianPhases.Count);
     }
 
@@ -258,7 +286,10 @@ public class SignalTemplateServiceTests
         var configured = Site(new Approach { Id = 1, ProtectedPhaseNumber = 3, IsProtectedPhaseOverlap = true,
             PedestrianPhaseNumber = 3, IsPedestrianPhaseOverlap = true });
         result = SignalTemplateService.ModifyLocationWithEvents(configured, new[] { E(code, 3) });
-        Assert.AreEqual(2, result.MissingPhaseAssignments.Count);
+        Assert.AreEqual(0, result.MissingPhaseAssignments.Count);
+        Assert.AreEqual(0, result.RemovedApproachIds.Count);
+        Assert.AreEqual(ComparisonStatus.NoData, result.CategoryStatus.VehicleOverlaps);
+        Assert.AreEqual(ComparisonStatus.NoData, result.CategoryStatus.PedestrianOverlaps);
     }
     [TestMethod]
     public void OneToOneNullPedestrianPhaseUsesProtectedFallback()
@@ -278,7 +309,7 @@ public class SignalTemplateServiceTests
         var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, IsProtectedPhaseOverlap = protectedOverlap });
         site.PedsAre1to1 = oneToOne;
         // Pedestrian-only evidence must also retain the approach when inherited.
-        var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(21, 2) });
+        var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(21, 2), E(1, 6), E(61, 6) });
         var inherited = oneToOne && !protectedOverlap;
         Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
         Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.Contains("without a configured pedestrian")));

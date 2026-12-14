@@ -46,6 +46,8 @@ type MissingDetectorRow = {
 
 export default function NotFoundSection({
   approaches,
+  requireRemovalCandidate,
+  hasDetectorEvidence,
   notFoundApproaches,
   notFoundDetectors,
   missingAssignments,
@@ -64,6 +66,8 @@ export default function NotFoundSection({
   errors,
 }: {
   approaches: ConfigApproach[]
+  requireRemovalCandidate: boolean
+  hasDetectorEvidence: boolean
   notFoundApproaches: DiscrepancyItem[]
   notFoundDetectors: DiscrepancyItem[]
   missingAssignments: MissingPhaseAssignment[]
@@ -244,12 +248,10 @@ export default function NotFoundSection({
   const clear = () => setSelected({})
   const toggle = (id: string) =>
     setSelected((previous) => ({ ...previous, [id]: !previous[id] }))
+  const isRemovalCandidate = (id: number) =>
+    notFoundApproaches.some((item) => parseApproachIdFromKey(String(item.id)) === id)
   const candidates = approaches.filter(
-    (a) =>
-      missingAssignments.some((m) => m.approachId === a.id) ||
-      notFoundApproaches.some(
-        (i) => parseApproachIdFromKey(i.id.toString()) === a.id
-      )
+    (a) => missingAssignments.some((m) => m.approachId === a.id) || isRemovalCandidate(a.id)
   )
 
   const removeSelected = async () => {
@@ -384,6 +386,7 @@ export default function NotFoundSection({
   }
 
   const detectorActions = (approach: ConfigApproach, detector: ConfigDetector) => {
+    if (!hasDetectorEvidence) return null
     const channel = detector.detectorChannel
     return (
       <Stack direction="row" spacing={1}>
@@ -462,7 +465,7 @@ export default function NotFoundSection({
           {!validSelection && (
             <Alert severity="warning">
               This selection would leave an approach without a vehicle phase or
-              overlap. Keep an assignment or use Delete entire approach.
+              overlap. Keep at least one vehicle assignment.
             </Alert>
           )}
           {candidates.map((approach) => (
@@ -608,52 +611,56 @@ export default function NotFoundSection({
                   No detectors configured.
                 </Typography>
               )}
-              <Stack spacing={1} alignItems="flex-start" sx={{ mt: 2 }}>
-                <Typography variant="body2">
-                  Removing a phase or overlap keeps this approach and its
-                  detectors. Deleting the entire approach also deletes all
-                  detectors shown above.
-                </Typography>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  onClick={() => setDeleteTarget(approach)}
-                >
-                  Delete entire approach: {approach.description || approach.id}
-                </Button>
-              </Stack>
+              {(!requireRemovalCandidate || isRemovalCandidate(approach.id)) && (
+                <Stack spacing={1} alignItems="flex-start" sx={{ mt: 2 }}>
+                  <Typography variant="body2">
+                    Removing a phase or overlap keeps this approach and its
+                    detectors. Deleting the entire approach also deletes all
+                    detectors shown above.
+                  </Typography>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    onClick={() => setDeleteTarget(approach)}
+                  >
+                    Delete entire approach: {approach.description || approach.id}
+                  </Button>
+                </Stack>
+              )}
             </Paper>
           ))}
-          <Box component="section" aria-label="Not Found detector channels">
-            <DiscrepancySectionCard title="Detector Channels">
-              {missingDetectorRows.length ? (
-                <Table size="small" aria-label="Detector channels with no recorded activations">
-                  <caption>No activations were recorded for these channels during the comparison.</caption>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Channel</TableCell>
-                      <TableCell>Current approach</TableCell>
-                      <TableCell>Detector Identifier / Zone</TableCell>
-                      <TableCell>Actions</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {missingDetectorRows.map(({ item, approach, detector }) => (
-                      <TableRow key={detector.id}>
-                        <TableCell>
-                          <DiscrepancyButton item={item} selected={!!selected[String(item.id)]}
-                            onToggle={() => toggle(String(item.id))} />
-                        </TableCell>
-                        <TableCell>{approach.description || approach.id}</TableCell>
-                        <TableCell>{detector.dectectorIdentifier || 'Not configured'}</TableCell>
-                        <TableCell>{detectorActions(approach, detector)}</TableCell>
+          {hasDetectorEvidence && (
+            <Box component="section" aria-label="Not Found detector channels">
+              <DiscrepancySectionCard title="Detector Channels">
+                {missingDetectorRows.length ? (
+                  <Table size="small" aria-label="Detector channels with no recorded activations">
+                    <caption>No activations were recorded for these channels during the comparison.</caption>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Channel</TableCell>
+                        <TableCell>Current approach</TableCell>
+                        <TableCell>Detector Identifier / Zone</TableCell>
+                        <TableCell>Actions</TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
-            </DiscrepancySectionCard>
-          </Box>
+                    </TableHead>
+                    <TableBody>
+                      {missingDetectorRows.map(({ item, approach, detector }) => (
+                        <TableRow key={detector.id}>
+                          <TableCell>
+                            <DiscrepancyButton item={item} selected={!!selected[String(item.id)]}
+                              onToggle={() => toggle(String(item.id))} />
+                          </TableCell>
+                          <TableCell>{approach.description || approach.id}</TableCell>
+                          <TableCell>{detector.dectectorIdentifier || 'Not configured'}</TableCell>
+                          <TableCell>{detectorActions(approach, detector)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
+              </DiscrepancySectionCard>
+            </Box>
+          )}
         </Stack>
       </Paper>
       <Dialog open={!!conversion} onClose={() => { if (!saving) setConversion(null) }} aria-labelledby="permissive-conversion-title">
