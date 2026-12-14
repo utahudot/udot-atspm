@@ -9,6 +9,10 @@ export interface LaneDeviceCapability {
   monitoringZoneNames?: string[]
 }
 
+export function hasLaneDecoder(device: LaneDeviceCapability) {
+  return device.laneDecoders.length > 0
+}
+
 export function useLaneCapabilities(locationId?: number) {
   return useQuery(
     ['lane-capabilities', locationId],

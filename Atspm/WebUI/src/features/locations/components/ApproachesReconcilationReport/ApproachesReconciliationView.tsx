@@ -161,8 +161,7 @@ export function ApproachesReconciliationView({
         <Divider sx={{ my: 2 }} />
         <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
           Compare recorded phase, overlap, and detector-channel events with the
-          saved approach configuration. The detector details show the current
-          configuration. Camera movement counts are reviewed on the Lanes tab.
+          saved approach configuration.
         </Typography>
         {categories.warnings?.map((warning) => (
           <Alert severity="warning" key={warning} sx={{ mb: 2 }}>

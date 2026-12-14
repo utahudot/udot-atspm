@@ -36,7 +36,7 @@ import { format } from 'date-fns'
 import { useMutation, useQuery } from 'react-query'
 import ReconcileConfigurationButton from '../ReconcileLanes/ReconcileConfigurationButton'
 import { useReconciliationTemplate } from '../ReconcileLanes/ReconciliationTemplatePicker'
-import { readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
+import { hasLaneDecoder, readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
 
 const noLaneDevices: LaneDeviceCapability[] = []
 
@@ -116,7 +116,6 @@ const ApproachOptions = () => {
   const { mutateAsync: updateLocation } = usePatchLocationFromKey()
   const { mutateAsync: updateApproach } = usePatchApproachFromKey()
   const { data: laneDevices = noLaneDevices, isLoading: capabilitiesLoading } = useLaneCapabilities(location?.id)
-  const hasLaneDecoder = laneDevices.some((device) => device.laneDecoders.length > 0)
   const zoneDevices = useMemo(() => laneDevices.filter((device) => device.canReadZones), [laneDevices])
   const [showSummary, setShowSummary] = useState(false)
   const [showZones, setShowZones] = useState(false)
@@ -501,7 +500,7 @@ const ApproachOptions = () => {
         </Paper>
       )}
 
-      {!hasLaneDecoder && !wizardReviewOpen && approachReport}
+      {!laneDevices.some(hasLaneDecoder) && !wizardReviewOpen && approachReport}
 
       {showSummary && (
         <Paper sx={{ mb: 2 }}>

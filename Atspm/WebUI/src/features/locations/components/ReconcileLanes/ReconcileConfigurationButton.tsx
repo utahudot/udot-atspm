@@ -13,7 +13,7 @@ import {
 } from '@mui/material'
 import { ReactNode, useEffect, useState } from 'react'
 import { LaneDialog } from './LaneDialog'
-import { LaneDeviceCapability } from './laneDecoders'
+import { hasLaneDecoder, type LaneDeviceCapability } from './laneDecoders'
 import ReconciliationTemplatePicker, { type useReconciliationTemplate } from './ReconciliationTemplatePicker'
 
 export default function ReconcileConfigurationButton({
@@ -39,7 +39,7 @@ export default function ReconcileConfigurationButton({
   onCloseWizardReview?: () => void
   templatePicker?: ReturnType<typeof useReconciliationTemplate>
 }) {
-  const lanesEnabled = devices.some((device) => device.laneDecoders.length > 0)
+  const lanesEnabled = devices.some(hasLaneDecoder)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('approaches')
   const [lanesVisited, setLanesVisited] = useState(false)

@@ -92,7 +92,7 @@ export default function ReconciliationTemplatePicker({
           <TextField
             {...params}
             label="Reference template location"
-            helperText="Optional. Suggests matching assignments in Approaches and Lanes."
+            helperText="Optional. Suggests matching assignments from another location."
           />
         )}
       />

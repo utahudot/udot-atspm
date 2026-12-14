@@ -571,6 +571,7 @@ it('stages suggestions individually and refreshes the remaining findings from th
 it.each([
   { devices: [] },
   { devices: [{ id: 8, laneDecoders: [], canReadZones: false }] },
+  { devices: [{ id: 8, laneDecoders: [], canReadZones: true }] },
 ])(
   'keeps approaches available when there is no compatible lane decoder',
   ({ devices }) => {
