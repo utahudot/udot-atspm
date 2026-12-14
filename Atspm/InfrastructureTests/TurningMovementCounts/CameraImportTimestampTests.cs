@@ -13,6 +13,7 @@ using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Infrastructure.Configuration;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters;
 using Utah.Udot.Atspm.Infrastructure.Services.EventLogDecoders;
+using Utah.Udot.Atspm.Infrastructure.Services.TurningMovementCounts.Decoders.EconoliteVision;
 using Utah.Udot.Atspm.Services;
 using Utah.Udot.ATSPM.Infrastructure.Services.EventLogDecoders;
 using Xunit;
@@ -118,6 +119,25 @@ public class CameraImportTimestampTests
         Assert.Contains("location coordinates", error.Message);
     }
 
+    [Fact]
+    public void VisionImporterRoutesEachMovementToOnlyItsMatchingDetectorWhenTheyShareAZone()
+    {
+        var device = IndianaDevice(39.32, -111.09);
+        device.Location.Approaches.Single().Detectors.Add(new Detector
+        {
+            DectectorIdentifier = "NB-18", DetectorChannel = 65,
+            MovementType = Utah.Udot.Atspm.Data.Enums.MovementTypes.L
+        });
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""
+            {"detections":[
+                {"zoneName":"NB-18","direction":"Through","time":"2026-09-25T13:45:00"},
+                {"zoneName":"NB-18","direction":"LeftTurn","time":"2026-09-25T13:45:01"}
+            ]}
+            """));
+        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream);
+        Assert.Equal(new short[] { 18, 65 }, rows.Select(row => row.EventParam).ToArray());
+    }
+
     private static Device IndianaDevice(double latitude, double longitude)
     {
         var device = VisionCameraAPITests.Request().Device;
@@ -191,7 +211,7 @@ public class CameraImportTimestampTests
         var options = new Mock<IOptionsSnapshot<EventLogImporterConfiguration>>();
         options.Setup(o => o.Get(It.IsAny<string>())).Returns(new EventLogImporterConfiguration {
             EarliestAcceptableDate = new DateTime(2026, 1, 1) });
-        device.DeviceConfiguration.Decoders = new[] { decoder.GetType().Name };
+        device.DeviceConfiguration.Decoders = new[] { decoder.GetType().Name, nameof(VisionCameraAPI), nameof(VisionBinStatisticsStored) };
         var file = Path.GetTempFileName();
         try
         {

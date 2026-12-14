@@ -1,12 +1,113 @@
+using Moq;
 using Utah.Udot.Atspm.ConfigApi.Services;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Extensions;
+using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Repositories.EventLogRepositories;
+using Utah.Udot.Atspm.ValueObjects;
 namespace ConfigApiTests.Services;
 [TestClass]
 public class SignalTemplateServiceTests
 {
     private static Location Site(params Approach[] approaches) => new() { Id = 1, LocationIdentifier = "Mock", Approaches = approaches.ToList() };
     private static IndianaEvent E(short code, short number) => new() { EventCode = code, EventParam = number };
+
+    [TestMethod]
+    public void MissingLeftTurnDefaultsToItsObservedThroughPhaseAndFindsOppositionByDirection()
+    {
+        static Approach ApproachFor(int phase, DirectionTypes direction, MovementTypes movement) =>
+            new() { Id = phase, ProtectedPhaseNumber = phase, DirectionTypeId = direction,
+                Detectors = new List<Detector> { new() { DetectorChannel = phase, MovementType = movement } } };
+
+        var turn = ApproachFor(7, DirectionTypes.EB, MovementTypes.L);
+        var site = Site(turn, ApproachFor(10, DirectionTypes.EB, MovementTypes.T),
+            ApproachFor(12, DirectionTypes.WB, MovementTypes.TR),
+            ApproachFor(14, DirectionTypes.NB, MovementTypes.T),
+            ApproachFor(16, DirectionTypes.SB, MovementTypes.T));
+        var report = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 10), E(1, 12), E(1, 14), E(82, 7), E(82, 10), E(82, 12), E(82, 14) });
+        var conversion = report.MissingPhaseAssignments.Single(item => item.ApproachId == 7).PermissiveConversion!;
+
+        Assert.AreEqual(10, conversion.DefaultApproachId);
+        Assert.AreEqual(12, conversion.Options.Single(option => option.PhaseNumber == 10).OpposingPhaseNumber);
+        Assert.AreEqual(10, conversion.Options.Single(option => option.PhaseNumber == 12).OpposingPhaseNumber);
+        CollectionAssert.AreEqual(new[] { 10, 12, 14 }, conversion.Options.Select(option => option.PhaseNumber).ToArray());
+        Assert.IsNull(report.MissingPhaseAssignments.Single(item => item.ApproachId == 16).PermissiveConversion);
+    }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task SelectedDateFiltersControllerEventsToTheDay(bool hasData)
+    {
+        var start = new DateTime(2026, 12, 12);
+        var end = start.AddDays(1);
+        var location = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2 });
+        var locations = new Mock<ILocationRepository>();
+        locations.Setup(r => r.GetVersionByIdDetached(location.Id)).Returns(location);
+        var events = new Mock<IEventLogRepository>(MockBehavior.Strict);
+        var block = new CompressedEventLogs<IndianaEvent>
+        {
+            Data = new List<IndianaEvent>
+            {
+                new() { Timestamp = start.AddSeconds(-1), EventCode = 82, EventParam = 10 },
+                new() { Timestamp = end, EventCode = 82, EventParam = 12 },
+            }
+        };
+        if (hasData)
+            block.Data = block.Data.Append(new IndianaEvent { Timestamp = start, EventCode = 82, EventParam = 11 }).ToList();
+        events.Setup(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end))
+            .Returns(new[] { block }.ToAsyncEnumerable());
+        var service = new SignalTemplateService(locations.Object, Mock.Of<IApproachRepository>(),
+            Mock.Of<IDetectionTypeRepository>(), events.Object);
+
+        var report = await service.SyncNewLocationDetectorsAndApproaches(location.Id, DateOnly.FromDateTime(start));
+        events.Verify(r => r.GetData<IndianaEvent>(location.LocationIdentifier, start, end), Times.Once);
+
+        CollectionAssert.AreEqual(hasData ? new short[] { 11 } : Array.Empty<short>(),
+            report.LoggedButUnusedDetectorChannels);
+        if (!hasData)
+        {
+            Assert.AreEqual(0, report.RemovedApproachIds.Count);
+            StringAssert.Contains(report.ReconciliationWarnings.Single(), "No controller events");
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow(1, "Mock1", "New01")]
+    [DataRow(9, "Mock09", "New09")]
+    [DataRow(10, "Mock10", "New10")]
+    [DataRow(63, " ", "New63")]
+    [DataRow(64, "Mock64", "New64")]
+    [DataRow(7, "NB-Through", "NB-Through")]
+    [DataRow(8, "Mock09", "Mock09")]
+    [DataRow(65, "Mock65", "Mock65")]
+    [DataRow(338, "L11", "L11")]
+    public async Task TemplateCopyUpdatesOnlyDefaultControllerIdentifiers(int channel, string identifier, string expected)
+    {
+        var template = Site(new Approach
+        {
+            Id = 12,
+            Detectors = new List<Detector> { new() { Id = 42, DetectorChannel = channel, DectectorIdentifier = identifier } }
+        });
+        var repository = new Mock<ILocationRepository>();
+        repository.Setup(r => r.GetVersionByIdDetached(template.Id)).Returns(template);
+
+        var created = await repository.Object.SaveTemplatedLocation(template.Id,
+            new TemplateLocationDto { LocationIdentifier = "New" });
+
+        var detector = created.Approaches.Single().Detectors.Single();
+        Assert.AreSame(created, detector.Approach.Location);
+        Assert.AreEqual(0, detector.Id);
+        Assert.AreEqual(channel, detector.DetectorChannel);
+        Assert.AreEqual(expected, detector.DectectorIdentifier);
+        Assert.AreEqual(12, template.Approaches.Single().Id);
+        Assert.AreEqual(42, template.Approaches.Single().Detectors.Single().Id);
+        Assert.AreEqual(identifier, template.Approaches.Single().Detectors.Single().DectectorIdentifier);
+    }
+
     [DataTestMethod]
     [DataRow((short)32)] [DataRow((short)33)]
     public void FyaWarnsWithoutInferringProtectedService(short code)
@@ -74,11 +175,14 @@ public class SignalTemplateServiceTests
         var r = SignalTemplateService.ModifyLocationWithEvents(Site(new Approach
         {
             Id = 1, ProtectedPhaseNumber = 2,
-            Detectors = new List<Detector> { new() { Id = 1, DetectorChannel = 118 } }
-        }), new[] { E(82, 118) });
+            Detectors = new List<Detector> { new() { Id = 1, DetectorChannel = 118 }, new() { Id = 2, DetectorChannel = 119 } }
+        }), new[] { E(82, 118), E(82, 118), E(81, 119) });
         Assert.AreEqual(0, r.RemovedApproachIds.Count);
-        Assert.AreEqual(0, r.RemovedDetectors.Count);
+        CollectionAssert.AreEqual(new[] { "119" }, r.RemovedDetectors);
         Assert.AreEqual(0, r.LoggedButUnusedDetectorChannels.Count);
+        Assert.AreEqual(2, r.DetectorActivationCounts[118]);
+        Assert.AreEqual(0, r.DetectorActivationCounts[119]);
+        Assert.AreEqual(2, r.MissingPhaseAssignments.Single().PhaseNumber);
     }
 
     [TestMethod]
@@ -113,13 +217,23 @@ public class SignalTemplateServiceTests
         Assert.IsFalse(result.MissingPhaseAssignments.Any(a => a.Role == "pedestrian"));
         Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "protected"));
     }
-    [TestMethod]
-    public void OneToOnePedestrianMismatchIsFlaggedWithoutChangingConfiguration()
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void OneToOneModeControlsPedestrianFindingsAndRetainsVehicleFindings(bool oneToOne)
     {
-        var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, PedestrianPhaseNumber = 4 });
-        site.PedsAre1to1 = true;
-        var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(1, 2), E(21, 4) });
-        Assert.IsTrue(result.ReconciliationWarnings.Any(w => w.Contains("one-to-one")));
+        var site = Site(
+            new Approach { Id = 1, ProtectedPhaseNumber = 2, PermissivePhaseNumber = 3, PedestrianPhaseNumber = 4 },
+            new Approach { Id = 2, ProtectedPhaseNumber = 6, PedestrianPhaseNumber = 5, IsPedestrianPhaseOverlap = true });
+        site.PedsAre1to1 = oneToOne;
+        var result = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 2), E(1, 6), E(21, 7), E(67, 8) });
+
+        Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "permissive" && a.PhaseNumber == 3));
+        Assert.AreEqual(oneToOne ? 0 : 2, result.MissingPhaseAssignments.Count(a => a.Role == "pedestrian"));
+        Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian phase 7")));
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian overlap 8")));
         Assert.AreEqual(4, site.Approaches.First().PedestrianPhaseNumber);
     }
 
@@ -156,15 +270,15 @@ public class SignalTemplateServiceTests
     [DataRow(true, false)]
     [DataRow(false, false)]
     [DataRow(true, true)]
-    public void NullPedestrianAssignmentOnlyConsumesInheritedRegularPhase(bool oneToOne, bool protectedOverlap)
+    public void OneToOneRegularPhaseInheritanceStillRetainsAnApproach(bool oneToOne, bool protectedOverlap)
     {
         var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 2, IsProtectedPhaseOverlap = protectedOverlap });
         site.PedsAre1to1 = oneToOne;
         // Pedestrian-only evidence must also retain the approach when inherited.
         var result = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(21, 2) });
         var inherited = oneToOne && !protectedOverlap;
-        Assert.AreEqual(inherited ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
-        Assert.AreEqual(!inherited, result.ReconciliationWarnings.Any(w => w.Contains("without a configured pedestrian")));
+        Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
+        Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.Contains("without a configured pedestrian")));
         Assert.AreEqual(inherited ? 0 : 1, result.RemovedApproachIds.Count);
     }
 }

@@ -287,18 +287,19 @@ function EditApproach({ approach }: ApproachAdminProps) {
     updateSavedApproach,
   ])
 
-  const confirmDeleteSelected = useCallback(() => {
-    selectedDetectorIds.forEach((id) => deleteDetector(id))
+  const confirmDeleteSelected = useCallback(async () => {
+    const results = await Promise.all(selectedDetectorIds.map((id) => deleteDetector(id)))
     setConfirmDelete(false)
     setDeleteMode(false)
     setSelectedDetectorIds([])
-    addNotification({ title: 'Selected detectors deleted', type: 'success' })
+    const succeeded = results.every(Boolean)
+    addNotification({ title: succeeded ? 'Selected detectors deleted' : 'Some detectors could not be deleted', type: succeeded ? 'success' : 'error' })
   }, [selectedDetectorIds, deleteDetector, addNotification])
 
-  const handleDeleteApproach = useCallback(() => {
+  const handleDeleteApproach = useCallback(async () => {
     try {
-      deleteApproachInStore(approach)
-      addNotification({ title: 'Approach deleted', type: 'success' })
+      const deleted = await deleteApproachInStore(approach)
+      addNotification({ title: deleted ? 'Approach deleted' : 'Approach could not be deleted', type: deleted ? 'success' : 'error' })
     } catch (error) {
       console.error('Failed to delete:', error)
       addNotification({

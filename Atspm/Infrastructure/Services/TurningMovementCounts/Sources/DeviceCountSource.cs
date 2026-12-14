@@ -11,7 +11,7 @@ public sealed class DeviceCountSource<TDecoder>(TDecoder decoder) : IDeviceCount
     public async Task<TmcCountSourceResult> ReadAsync(TmcCountSourceRequest request, CancellationToken token)
     {
         var selected = request.Devices.OrderBy(d => d.Id).ToList();
-        if (request.Options.ReconcileLanes && !decoder.SupportsLaneReconciliation)
+        if (request.IncludeZoneEvidence && !decoder.SupportsLaneReconciliation)
             throw new ReportException(400, $"Decoder {typeof(TDecoder).Name} does not provide lane reconciliation evidence.");
         if (selected.Count == 0) throw new ReportException(400, "Select at least one device.");
         foreach (var device in selected)
@@ -25,11 +25,11 @@ public sealed class DeviceCountSource<TDecoder>(TDecoder decoder) : IDeviceCount
         var identities = await Task.WhenAll(selected.Select(async d => (Device: d, Key: await decoder.IdentityAsync(d, token))));
         selected = identities.GroupBy(x => x.Key).Select(g => {
             // Lane review reads inventory only for SourceDeviceIds, so a resolved alias is not an incomplete-data warning.
-            if (g.Count() > 1 && !request.Options.ReconcileLanes) warnings.Add($"Duplicate {decoder.DeviceLabel} {g.Key}; using device {g.First().Device.Id} only.");
+            if (g.Count() > 1 && !request.IncludeZoneEvidence) warnings.Add($"Duplicate {decoder.DeviceLabel} {g.Key}; using device {g.First().Device.Id} only.");
             return g.First().Device;
         }).ToList();
         var results = await Task.WhenAll(selected.Select(device => decoder.DecodeAsync(new TmcDecodeRequest(request.Location, device,
-            device.DeviceProperties ?? new(), request.Options) { Cameras = selected }, token)));
+            device.DeviceProperties ?? new(), request.Options) { Cameras = selected, IncludeZoneEvidence = request.IncludeZoneEvidence }, token)));
         var responded = results.Count(r => r.Responded);
         // One line per device: its first failure explains it without repeating every day.
         if (responded == 0) throw new ReportException(503, string.Join("\n", results.Select(r => r.Warnings.FirstOrDefault())

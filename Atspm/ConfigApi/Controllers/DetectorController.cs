@@ -17,6 +17,7 @@
 
 using Asp.Versioning;
 using Utah.Udot.Atspm.Common;
+using Utah.Udot.Atspm.ConfigApi.Services;
 using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Microsoft.EntityFrameworkCore;
 using Utah.Udot.Atspm.Services;
@@ -27,6 +28,8 @@ using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Utah.Udot.ATSPM.ConfigApi.Models;
+using Utah.Udot.NetStandardToolkit.Authentication;
+using Utah.Udot.NetStandardToolkit.Services;
 using static Microsoft.AspNetCore.Http.StatusCodes;
 using static Microsoft.AspNetCore.OData.Query.AllowedQueryOptions;
 
@@ -38,7 +41,27 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
     [ApiVersion(1.0)]
     public class DetectorController(IDetectorRepository repository, IDeviceRepository devices, IEnumerable<IDeviceZoneProvider> zoneProviders) : LocationPolicyControllerBase<Detector, int>(repository)
     {
-        private readonly IDetectorRepository _repository = repository;
+        [AuthorizePermission(AtspmAuthorization.Permissions.LocationConfigurationsEdit)]
+        [HttpPost("api/v1/Detector/{detectorId:int}/Reassign")]
+        public async Task<IActionResult> Reassign(int detectorId, [FromBody] DetectorReassignment assignment,
+            [FromServices] DetectorTransferService transferService,
+            [FromServices] ICurrentUserService<JwtUserSession> currentUserService, CancellationToken cancellationToken)
+        {
+            if (assignment is null || detectorId <= 0 || assignment.SourceApproachId <= 0 || assignment.TargetApproachId <= 0 ||
+                assignment.SourceApproachId == assignment.TargetApproachId)
+                return BadRequest("Select two different saved approaches and a saved detector.");
+
+            var user = currentUserService.GetCurrentUser();
+            var name = $"{user?.FirstName} {user?.LastName}".Trim();
+            var request = new DetectorTransferRequest(assignment.SourceApproachId, assignment.TargetApproachId, [detectorId]);
+            if (!await transferService.TransferDetectorsAsync(request,
+                string.IsNullOrEmpty(name) ? "System" : name, cancellationToken))
+                return Conflict("The detector must still belong to its original approach, and the destination must be in the same location without that channel.");
+
+            return NoContent();
+        }
+
+        public record DetectorReassignment(int SourceApproachId, int TargetApproachId);
 
         #region NavigationProperties
 

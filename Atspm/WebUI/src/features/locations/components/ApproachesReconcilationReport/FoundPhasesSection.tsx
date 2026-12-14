@@ -19,6 +19,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
 import type { ConfigApproach } from '../editLocation/locationStore'
+import type { FoundItemReference } from './ApproachesReconciliationView'
 import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
 import type { ItemStatus } from './useDiscrepancyStatuses'
 
@@ -34,6 +35,7 @@ export default function FoundPhasesSection({
   pedsAre1to1 = false,
   approaches = [],
   updateApproach,
+  reference,
 }: {
   items: DiscrepancyItem[]
   itemStatuses: Record<string, ItemStatus>
@@ -46,8 +48,10 @@ export default function FoundPhasesSection({
   approaches?: ConfigApproach[]
   updateApproach?: (approach: ConfigApproach) => void
   title?: string
+  reference?: FoundItemReference
 }) {
   const [drafts, setDrafts] = useState<ConfigApproach[]>([])
+  const [reviewedItems, setReviewedItems] = useState<DiscrepancyItem[]>([])
   const [targets, setTargets] = useState<Record<number, number>>({})
   const normalizePhase = (value: unknown) =>
     value === '' || value == null ? null : Number(value)
@@ -82,44 +86,87 @@ export default function FoundPhasesSection({
     () => availableItems.filter((it) => !!selected[it.id.toString()]),
     [availableItems, selected]
   )
+  const matches = isOverlap ? reference?.matches.overlaps : reference?.matches.phases
+  const matchedItems = availableItems.flatMap((item) => {
+    const phase = Number(item.label)
+    if (approaches.some((approach) => validDraft(approach, phase))) return []
+    const match = matches?.[phase]
+    const approach = match && reference?.approaches[match.approachIndex]
+    return approach ? [{ item, approach }] : []
+  })
 
-  const addSelected = () => {
-    if (!selectedItems.length) return
+  const newDraft = (phase: number, index: number): ConfigApproach => {
+    const match = matches?.[phase]
+    const approach = match && reference?.approaches[match.approachIndex]
+    const protectedPhaseNumber = approach?.protectedPhaseNumber ?? (match?.permissive ? 0 : phase)
+    const isProtectedPhaseOverlap = approach?.isProtectedPhaseOverlap ??
+      (!match?.permissive && isOverlap)
+    const lockPeds = pedsAre1to1 && !isProtectedPhaseOverlap && protectedPhaseNumber > 0
+    return {
+      id: index + 1,
+      description: approach?.description || 'New Approach',
+      isNew: true,
+      detectors: [],
+      protectedPhaseNumber,
+      isProtectedPhaseOverlap,
+      permissivePhaseNumber: approach?.permissivePhaseNumber ?? (match?.permissive ? phase : null),
+      isPermissivePhaseOverlap: approach?.isPermissivePhaseOverlap ?? Boolean(match?.permissive && isOverlap),
+      pedestrianPhaseNumber: lockPeds ? protectedPhaseNumber : approach?.pedestrianPhaseNumber ?? null,
+      pedestrianDetectors: lockPeds ? String(protectedPhaseNumber) : approach?.pedestrianDetectors ?? '',
+      isPedestrianPhaseOverlap: lockPeds ? false : approach?.isPedestrianPhaseOverlap ?? false,
+      directionTypeId: approach?.directionTypeId ?? ('NA' as unknown as ConfigApproach['directionTypeId']),
+      mph: approach?.mph ?? null,
+      transitSignalPriorityNumber: approach?.transitSignalPriorityNumber ?? null,
+    }
+  }
 
-    setTargets({})
-    setDrafts(
-      selectedItems.map(
-        (item, index) =>
-          ({
-            id: index + 1,
-            description: 'New Approach',
-            isNew: true,
-            detectors: [],
-            protectedPhaseNumber: Number(item.label),
-            isProtectedPhaseOverlap: isOverlap,
-            permissivePhaseNumber: null,
-            pedestrianPhaseNumber: null,
-            pedestrianDetectors: '',
-            isPermissivePhaseOverlap: false,
-            isPedestrianPhaseOverlap: false,
-            directionTypeId: 'NA',
-          }) as unknown as ConfigApproach
-      )
-    )
+  const attachPhase = (existing: ConfigApproach, phase: number) => {
+    if (!existing.protectedPhaseNumber && matches?.[phase]?.permissive === false)
+      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
+    if (!existing.permissivePhaseNumber)
+      return { ...existing, permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
+    if (!existing.protectedPhaseNumber)
+      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
+    return existing
+  }
+
+  const reviewPhases = (itemsToReview: DiscrepancyItem[]) => {
+    if (!itemsToReview.length) return
+    const reviewedTemplates = new Set<number>()
+    const uniqueItems = itemsToReview.filter(({ label }) => {
+      const match = matches?.[Number(label)]
+      if (!match) return true
+      if (reviewedTemplates.has(match.approachIndex)) return false
+      reviewedTemplates.add(match.approachIndex)
+      return true
+    })
+    const nextTargets: Record<number, number> = {}
+    setReviewedItems(uniqueItems)
+    setDrafts(uniqueItems.map((item, index) => {
+      const phase = Number(item.label)
+      const destinationId = matches?.[phase]?.destinationId
+      const existing = updateApproach && approaches.find((a) => a.id === destinationId)
+      if (existing && !Object.values(nextTargets).includes(existing.id)) {
+        nextTargets[index] = existing.id
+        return attachPhase(existing, phase)
+      }
+      return newDraft(phase, index)
+    }))
+    setTargets(nextTargets)
   }
 
   const applyDrafts = () => {
     if (
       !drafts.length ||
       drafts.some(
-        (draft, index) => !validDraft(draft, Number(selectedItems[index].label))
+        (draft, index) => !validDraft(draft, Number(reviewedItems[index]?.label))
       )
     )
       return
     try {
       const phasesAdded: number[] = []
 
-      for (const [index, it] of selectedItems.entries()) {
+      for (const [index, it] of reviewedItems.entries()) {
         const phase = Number(it.label)
         if (!Number.isFinite(phase)) continue
 
@@ -161,7 +208,7 @@ export default function FoundPhasesSection({
       }
 
       addNotification({
-        title: `Staged ${selectedItems.length} approach change(s)`,
+        title: `Staged ${reviewedItems.length} approach change(s)`,
         type: 'success',
       })
       clear()
@@ -186,7 +233,7 @@ export default function FoundPhasesSection({
                 size="small"
                 variant="outlined"
                 disabled={selectedItems.length === 0}
-                onClick={addSelected}
+                onClick={() => reviewPhases(selectedItems)}
                 sx={{ height: 28 }}
               >
                 Add Selected ({selectedItems.length})
@@ -203,6 +250,24 @@ export default function FoundPhasesSection({
             </>
           }
         >
+          {matchedItems.length > 0 && (
+            <Stack spacing={0.5} sx={{ mb: 1 }}>
+              {matchedItems.map(({ item, approach }) => (
+                <Button
+                  key={item.id}
+                  sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                  onClick={() => reviewPhases([item])}
+                >
+                  Review {isOverlap ? 'overlap' : 'phase'} {item.label} · {approach.description || 'Template approach'}
+                </Button>
+              ))}
+            </Stack>
+          )}
+          {reference && availableItems.length > 0 && matchedItems.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              No unique phase assignments in the selected template.
+            </Typography>
+          )}
           <DiscrepancyRow
             items={availableItems}
             itemStatuses={itemStatuses}
@@ -228,12 +293,12 @@ export default function FoundPhasesSection({
                 <Box key={index}>
                   <Typography variant="subtitle1">
                     {isOverlap ? 'Overlap' : 'Phase'}{' '}
-                    {selectedItems[index]?.label}
+                    {reviewedItems[index]?.label}
                   </Typography>
-                  {isOverlap && updateApproach && (
+                  {(isOverlap || matches?.[Number(reviewedItems[index]?.label)]) && updateApproach && (
                     <TextField
                       select
-                      label="Add overlap to"
+                      label={isOverlap ? 'Add overlap to' : 'Add phase to'}
                       fullWidth
                       sx={{ my: 1 }}
                       value={targets[index] ?? 0}
@@ -243,36 +308,14 @@ export default function FoundPhasesSection({
                           setTargets((current) => ({ ...current, [index]: 0 }))
                           setDrafts((current) =>
                             current.map((a, i) =>
-                              i === index
-                                ? ({
-                                    id: index + 1,
-                                    description: 'New Approach',
-                                    isNew: true,
-                                    detectors: [],
-                                    protectedPhaseNumber: Number(
-                                      selectedItems[index].label
-                                    ),
-                                    isProtectedPhaseOverlap: true,
-                                    permissivePhaseNumber: null,
-                                    pedestrianPhaseNumber: null,
-                                    directionTypeId: 'NA',
-                                  } as unknown as ConfigApproach)
-                                : a
+                              i === index ? newDraft(Number(reviewedItems[index].label), index) : a
                             )
                           )
                           return
                         }
                         const existing = approaches.find((a) => a.id === id)
                         if (!existing) return
-                        const next = { ...existing }
-                        const overlap = Number(selectedItems[index].label)
-                        if (!next.permissivePhaseNumber) {
-                          next.permissivePhaseNumber = overlap
-                          next.isPermissivePhaseOverlap = true
-                        } else if (!next.protectedPhaseNumber) {
-                          next.protectedPhaseNumber = overlap
-                          next.isProtectedPhaseOverlap = true
-                        }
+                        const next = attachPhase(existing, Number(reviewedItems[index].label))
                         setTargets((current) => ({ ...current, [index]: id }))
                         setDrafts((current) =>
                           current.map((a, i) => (i === index ? next : a))
@@ -293,7 +336,7 @@ export default function FoundPhasesSection({
                       ))}
                     </TextField>
                   )}
-                  {!validDraft(draft, Number(selectedItems[index]?.label)) && (
+                  {!validDraft(draft, Number(reviewedItems[index]?.label)) && (
                     <Alert severity="error">
                       Enter a protected phase number (zero is allowed) and
                       retain the observed {isOverlap ? 'overlap' : 'phase'} as
@@ -325,7 +368,7 @@ export default function FoundPhasesSection({
             variant="contained"
             disabled={drafts.some(
               (draft, index) =>
-                !validDraft(draft, Number(selectedItems[index]?.label))
+                !validDraft(draft, Number(reviewedItems[index]?.label))
             )}
             onClick={applyDrafts}
           >

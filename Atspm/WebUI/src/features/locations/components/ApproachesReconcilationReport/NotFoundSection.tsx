@@ -9,6 +9,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -16,15 +18,18 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from '@mui/material'
+import { isAxiosError } from 'axios'
 import React, { useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
-import type { ConfigApproach } from '../editLocation/locationStore'
+import type { ConfigApproach, ConfigDetector } from '../editLocation/locationStore'
 import { useLocationWizardStore } from '../LocationSetupWizard/locationSetupWizardStore'
 import { parseApproachIdFromKey } from './discrepancyKeys'
-import DiscrepancyRow, { type DiscrepancyItem } from './DiscrepancyRow'
+import DiscrepancyButton from './DiscrepancyButton'
+import type { DiscrepancyItem } from './DiscrepancyRow'
 import DiscrepancySectionCard from './DiscrepancySectionCard'
 import {
   assignmentFields,
@@ -32,6 +37,12 @@ import {
   type ItemStatus,
   type MissingPhaseAssignment,
 } from './useDiscrepancyStatuses'
+
+type MissingDetectorRow = {
+  item: DiscrepancyItem
+  approach: ConfigApproach
+  detector: ConfigDetector
+}
 
 export default function NotFoundSection({
   approaches,
@@ -45,6 +56,9 @@ export default function NotFoundSection({
   updateApproach,
   deleteApproach,
   deleteDetector,
+  reassignDetector,
+  transferPermissiveDetectors,
+  detectorActivationCounts,
   onIgnore,
   pedsAre1to1 = false,
   errors,
@@ -58,8 +72,11 @@ export default function NotFoundSection({
   selected: Record<string, boolean>
   setSelected: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   updateApproach: (approach: ConfigApproach) => void
-  deleteApproach: (approach: ConfigApproach) => void
-  deleteDetector: (id: number) => void
+  deleteApproach: (approach: ConfigApproach) => void | Promise<boolean>
+  deleteDetector: (id: number) => void | Promise<boolean>
+  reassignDetector?: (id: number, sourceId: number, targetId: number) => Promise<void>
+  transferPermissiveDetectors?: import('../editLocation/locationStore').LocationStore['transferPermissiveDetectors']
+  detectorActivationCounts?: Record<string, number>
   errors?: import('../editLocation/locationStore').LocationStore['errors']
   pedsAre1to1?: boolean
   onIgnore?: () => void
@@ -69,6 +86,115 @@ export default function NotFoundSection({
     useLocationWizardStore()
   const [confirmRemoval, setConfirmRemoval] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ConfigApproach | null>(null)
+  const [conversion, setConversion] = useState<MissingPhaseAssignment | null>(null)
+  const [permissiveApproachId, setPermissiveApproachId] = useState('')
+  const [conversionError, setConversionError] = useState('')
+  const [deleteInactiveDetectors, setDeleteInactiveDetectors] = useState(false)
+  const [detectorAction, setDetectorAction] = useState<{
+    action: 'reassign' | 'delete'
+    detectorId: number
+    channel: number | undefined
+    sourceId: number
+  } | null>(null)
+  const [destination, setDestination] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [bulkDeleteRows, setBulkDeleteRows] = useState<MissingDetectorRow[] | null>(null)
+  const conversionApproach = approaches.find(approach => approach.id === conversion?.approachId)
+  const conversionDetectors = conversionApproach?.detectors ?? []
+  const countFor = (detector: ConfigDetector) => detectorActivationCounts?.[String(detector.detectorChannel)]
+  const inactiveDetectors = conversionDetectors.filter(detector => countFor(detector) === 0)
+  const allEvaluated = conversionDetectors.every(detector => countFor(detector) !== undefined)
+  const canDeleteInactive = allEvaluated && inactiveDetectors.length > 0 &&
+    inactiveDetectors.length < conversionDetectors.length
+  const availableDestinations = (assignment: MissingPhaseAssignment | null) =>
+    assignment?.permissiveConversion?.options.filter(option =>
+      approaches.some(target => target.id === option.approachId && !target.isNew &&
+        !target.isProtectedPhaseOverlap && Number(target.protectedPhaseNumber) === option.phaseNumber)
+    ) ?? []
+  const conversionOptions = availableDestinations(conversion)
+  const selectedPermissive = conversionOptions.find(option =>
+    String(option.approachId) === permissiveApproachId
+  )
+  const opposingPhase = selectedPermissive?.opposingPhaseNumber
+  const target = approaches.find(approach => approach.id === selectedPermissive?.approachId)
+  const existingPhase = Number(target?.permissivePhaseNumber ?? 0)
+  const keepPermissive = existingPhase > 0
+    ? { number: existingPhase, isOverlap: !!target?.isPermissivePhaseOverlap }
+    : null
+  const assignment = keepPermissive
+    ? { keepPermissive }
+    : opposingPhase && opposingPhase !== selectedPermissive?.phaseNumber ? { opposingPhase } : null
+  const canConvert = !!(conversion && conversionApproach && selectedPermissive && transferPermissiveDetectors &&
+    assignment &&
+    conversionApproach.detectors.length > 0 &&
+    (!deleteInactiveDetectors || canDeleteInactive) &&
+    Number(conversionApproach.protectedPhaseNumber) === conversion.phaseNumber &&
+    !conversionApproach.isProtectedPhaseOverlap)
+  const applyPermissiveConversion = async () => {
+    if (!canConvert || !conversion || !selectedPermissive || !assignment || !transferPermissiveDetectors || saving) return
+
+    setSaving(true)
+    setConversionError('')
+    try {
+      await transferPermissiveDetectors(conversion.approachId, conversion.phaseNumber,
+        selectedPermissive.approachId, selectedPermissive.phaseNumber, assignment,
+        deleteInactiveDetectors ? inactiveDetectors.map(detector => detector.id) : [])
+      setConversion(null)
+      addNotification({ title: 'Detectors moved and the old approach was removed.', type: 'success' })
+    } catch (error) {
+      const message = isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : undefined
+      setConversionError(typeof message === 'string' && message.trim()
+        ? message : 'The transfer could not be saved. Refresh and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  const closeDetectorAction = () => {
+    setDetectorAction(null)
+    setDestination('')
+    setActionError('')
+  }
+  const destinations = detectorAction ? approaches.filter((approach) =>
+    !approach.isNew && approach.id !== detectorAction.sourceId &&
+    !approach.detectors.some((detector) => detector.detectorChannel === detectorAction.channel)
+  ) : []
+
+  const confirmDetectorAction = async () => {
+    if (!detectorAction || saving) return
+    setSaving(true)
+    setActionError('')
+    const { action, detectorId, sourceId, channel } = detectorAction
+    try {
+      if (action === 'reassign') {
+        if (!reassignDetector || !destinations.some((approach) => approach.id === Number(destination))) return
+        await reassignDetector(detectorId, sourceId, Number(destination))
+      } else {
+        if (await deleteDetector(detectorId) === false) {
+          setActionError('The detector could not be deleted. Refresh the comparison and try again.')
+          return
+        }
+        const stillAssigned = approaches.some((approach) => approach.detectors.some((detector) =>
+          detector.id !== detectorId && detector.detectorChannel === channel
+        ))
+        if (!stillAssigned) {
+          updateStatus(`NOT_FOUND_DET:${channel}`, 'deleted')
+          setBadDetectors(badDetectors.filter((item) => String(item) !== String(channel)))
+        }
+      }
+      closeDetectorAction()
+    } catch (error) {
+      const response = isAxiosError<string | { message?: string }>(error) ? error.response : undefined
+      const message = typeof response?.data === 'string' ? response.data : response?.data?.message
+      setActionError(
+        response && [400, 403, 405, 409].includes(response.status) && message?.trim()
+          ? message.trim()
+          : 'The move could not be saved. Try again or refresh the comparison.'
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
   const assignments = useMemo(
     () =>
       missingAssignments
@@ -126,8 +252,9 @@ export default function NotFoundSection({
       )
   )
 
-  const removeSelected = () => {
-    if (!validSelection) return
+  const removeSelected = async () => {
+    if (!validSelection || saving) return
+    setSaving(true)
     // Build one update per approach so selecting multiple missing fields cannot
     // overwrite an earlier removal. Verify the evidence still matches the draft.
     const updates = new Map<number, ConfigApproach>()
@@ -154,20 +281,15 @@ export default function NotFoundSection({
       updateStatus(item.id, 'deleted')
     }
     for (const updated of updates.values()) updateApproach(updated)
-    for (const item of selectedItems.filter(
-      (i) => i.kind === 'NOT_FOUND_DET'
-    )) {
-      const detector = approaches
-        .flatMap((a) => a.detectors)
-        .find((d) => String(d.detectorChannel) === String(item.label))
-      if (detector) {
-        deleteDetector(detector.id)
-        updateStatus(String(item.id), 'deleted')
-      }
-    }
-    resolveSelectedWarnings()
+    const failed = await deleteRows(selectedDetectorRows)
+    if (!failed) resolveSelectedWarnings()
     clear()
     setConfirmRemoval(false)
+    setSaving(false)
+    if (failed) {
+      addNotification({ title: 'Some detectors could not be deleted', type: 'error' })
+      return
+    }
     addNotification({
       title: selectedItems.some((i) => i.kind === 'NOT_FOUND_DET')
         ? 'Detector deletions requested. Save any phase or overlap changes separately.'
@@ -208,23 +330,76 @@ export default function NotFoundSection({
     resolveSelectedWarnings()
     clear()
   }
-  const renderGroup = (
-    title: string,
-    items: DiscrepancyItem[],
-    label: string
-  ) => (
-    <Box component="section" aria-label={label}>
-      <DiscrepancySectionCard title={title}>
-        <DiscrepancyRow
-          items={items}
-          itemStatuses={itemStatuses}
-          isSelected={(i) => !!selected[String(i.id)]}
-          onToggleSelected={(i) => toggle(String(i.id))}
-          buttonWidth={260}
-        />
-      </DiscrepancySectionCard>
-    </Box>
-  )
+  const missingDetectorRows: MissingDetectorRow[] = notFoundDetectors.filter(pending)
+    .sort((a, b) => Number(a.label) - Number(b.label))
+    .flatMap((item) => approaches.flatMap((approach) => approach.detectors
+      .filter((detector) => String(detector.detectorChannel) === String(item.label))
+      .map((detector) => ({ item, approach, detector }))))
+  const selectedDetectorRows = missingDetectorRows.filter(({ item }) => selected[String(item.id)])
+  const hasSelectableAssignments = selectable.some(item => item.kind === 'NOT_FOUND_ASSIGNMENT')
+  const hasSelectedAssignments = selectedItems.some(item => item.kind === 'NOT_FOUND_ASSIGNMENT')
+  const detectorsOnly = !hasSelectedAssignments && selectedDetectorRows.length > 0
+  const allDetectorsSelected = missingDetectorRows.length > 0 &&
+    selectedDetectorRows.length === missingDetectorRows.length
+
+  const toggleAllDetectors = () => {
+    setSelected((previous) => ({
+      ...previous,
+      ...Object.fromEntries(missingDetectorRows.map(({ item }) => [String(item.id), !allDetectorsSelected])),
+    }))
+  }
+
+  const deleteRows = async (rows: MissingDetectorRow[]) => {
+    if (!rows.length) return 0
+    const deletedIds = new Set<number>()
+    for (const { detector } of rows) {
+      try {
+        if (await deleteDetector(detector.id) !== false) deletedIds.add(detector.id)
+      } catch {
+        // Keep failed selections available for retry and continue with the remaining rows.
+      }
+    }
+    const deletedKeys = new Set(rows.filter(({ detector }) => deletedIds.has(detector.id))
+      .map(({ item }) => String(item.id)))
+    for (const { item, detector } of missingDetectorRows) {
+      if (!deletedIds.has(detector.id)) deletedKeys.delete(String(item.id))
+    }
+    for (const key of deletedKeys) updateStatus(key, 'deleted')
+    setBadDetectors(badDetectors.filter((channel) => !deletedKeys.has(`NOT_FOUND_DET:${channel}`)))
+    setSelected((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !deletedKeys.has(key))))
+    return rows.length - deletedIds.size
+  }
+
+  const deleteSelectedDetectors = async () => {
+    if (!bulkDeleteRows?.length || saving) return
+    setSaving(true)
+    const failed = await deleteRows(bulkDeleteRows)
+    const deleted = bulkDeleteRows.length - failed
+    addNotification({
+      title: failed ? `Deleted ${deleted} of ${bulkDeleteRows.length} selected detectors` : `Deleted ${deleted} selected detectors`,
+      type: failed ? 'error' : 'success',
+    })
+    setBulkDeleteRows(null)
+    setSaving(false)
+  }
+
+  const detectorActions = (approach: ConfigApproach, detector: ConfigDetector) => {
+    const channel = detector.detectorChannel
+    return (
+      <Stack direction="row" spacing={1}>
+        {reassignDetector && !detector.isNew && (
+          <Button size="small" aria-label={`Reassign channel ${channel}`}
+            onClick={() => setDetectorAction({ action: 'reassign', detectorId: detector.id, channel, sourceId: approach.id })}>
+            Reassign
+          </Button>
+        )}
+        <Button color="error" size="small" aria-label={`Delete channel ${channel}`}
+          onClick={() => setDetectorAction({ action: 'delete', detectorId: detector.id, channel, sourceId: approach.id })}>
+          Delete
+        </Button>
+      </Stack>
+    )
+  }
   return (
     <>
       <Box sx={{ mb: 2 }}>
@@ -232,14 +407,15 @@ export default function NotFoundSection({
           Not Found
         </Typography>
         <Typography variant="body2">
-          No data was found for the following configured assignments. Verify the
-          observation period before removing them.
+          Phase assignments and detector activity are checked separately. An
+          approach can have detector activity even when its phase was not observed.
         </Typography>
       </Box>
       <Paper sx={{ p: 2, bgcolor: 'grey.50' }}>
         <Stack spacing={2}>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
-            <Button
+          <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap"
+            role="group" aria-label="Not Found selection actions">
+            {hasSelectableAssignments && <Button
               size="small"
               variant="outlined"
               disabled={!selectable.length}
@@ -254,13 +430,23 @@ export default function NotFoundSection({
               }
             >
               {selectedItems.length ? 'Clear All' : 'Select All'}
-            </Button>
+            </Button>}
+            {missingDetectorRows.length > 0 && (
+              <Button size="small" variant="outlined" disabled={saving}
+                aria-label={allDetectorsSelected ? 'Clear detector channel selection' : 'Select all detector channels'}
+                onClick={toggleAllDetectors}>
+                {allDetectorsSelected ? 'Clear detector selection' : 'Select all detectors'}
+              </Button>
+            )}
             <Button
               size="small"
               variant="outlined"
               color="error"
-              disabled={!selectedItems.length || !validSelection}
-              onClick={() => setConfirmRemoval(true)}
+              disabled={!selectedItems.length || !validSelection || saving}
+              onClick={() => {
+                if (detectorsOnly) setBulkDeleteRows(selectedDetectorRows)
+                else setConfirmRemoval(true)
+              }}
             >
               Remove selected
             </Button>
@@ -315,6 +501,8 @@ export default function NotFoundSection({
                   .map((missing) => {
                     const { role, isOverlap, phaseNumber } = missing.assignment
                     const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
+                    const canTransfer = transferPermissiveDetectors && !approach.isNew &&
+                      approach.detectors.length > 0 && availableDestinations(missing.assignment).length > 0
                     return (
                       <Stack
                         key={missing.id}
@@ -348,11 +536,24 @@ export default function NotFoundSection({
                           >
                             Remove {label}
                           </Button>
-                        ) : (
+                        ) : !canTransfer && (
                           <Typography variant="body2">
-                            Required vehicle assignment; delete the entire
-                            approach to remove it.
+                            Set a different vehicle phase or overlap to keep this approach.
                           </Typography>
+                        )}
+                        {canTransfer && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => {
+                              setConversion(missing.assignment)
+                              setConversionError('')
+                              setDeleteInactiveDetectors(false)
+                              setPermissiveApproachId(String(missing.assignment.permissiveConversion?.defaultApproachId ?? ''))
+                            }}
+                          >
+                            Convert to permissive
+                          </Button>
                         )}
                       </Stack>
                     )
@@ -361,18 +562,26 @@ export default function NotFoundSection({
               <Typography variant="subtitle2" sx={{ mt: 2 }}>
                 Configured detectors
               </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Counts show recorded activations during this comparison.
+              </Typography>
               {approach.detectors.length ? (
                 <Table size="small" aria-label="Current detector configuration">
                   <TableHead>
                     <TableRow>
                       <TableCell>Channel</TableCell>
-                      <TableCell>Zone</TableCell>
+                      <TableCell>Detector Identifier / Zone</TableCell>
                       <TableCell>Lane</TableCell>
                       <TableCell>Movement</TableCell>
+                      <TableCell>Recorded activity</TableCell>
+                      <TableCell>Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {approach.detectors.map((detector) => (
+                    {approach.detectors.map((detector) => {
+                      const channel = detector.detectorChannel
+                      const count = detectorActivationCounts?.[String(channel)]
+                      return (
                       <TableRow key={detector.id}>
                         <TableCell>{detector.detectorChannel}</TableCell>
                         <TableCell>
@@ -384,8 +593,14 @@ export default function NotFoundSection({
                         <TableCell>
                           {detector.movementType || 'Not configured'}
                         </TableCell>
+                        <TableCell>
+                          {count === undefined ? 'Not evaluated' : count > 0
+                            ? `${count.toLocaleString()} activations found` : 'No activations found'}
+                        </TableCell>
+                        <TableCell>{detectorActions(approach, detector)}</TableCell>
                       </TableRow>
-                    ))}
+                      )
+                    })}
                   </TableBody>
                 </Table>
               ) : (
@@ -409,14 +624,98 @@ export default function NotFoundSection({
               </Stack>
             </Paper>
           ))}
-          {renderGroup(
-            'Detector Channels',
-            notFoundDetectors,
-            'Not Found detector channels'
-          )}
+          <Box component="section" aria-label="Not Found detector channels">
+            <DiscrepancySectionCard title="Detector Channels">
+              {missingDetectorRows.length ? (
+                <Table size="small" aria-label="Detector channels with no recorded activations">
+                  <caption>No activations were recorded for these channels during the comparison.</caption>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Channel</TableCell>
+                      <TableCell>Current approach</TableCell>
+                      <TableCell>Detector Identifier / Zone</TableCell>
+                      <TableCell>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {missingDetectorRows.map(({ item, approach, detector }) => (
+                      <TableRow key={detector.id}>
+                        <TableCell>
+                          <DiscrepancyButton item={item} selected={!!selected[String(item.id)]}
+                            onToggle={() => toggle(String(item.id))} />
+                        </TableCell>
+                        <TableCell>{approach.description || approach.id}</TableCell>
+                        <TableCell>{detector.dectectorIdentifier || 'Not configured'}</TableCell>
+                        <TableCell>{detectorActions(approach, detector)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
+            </DiscrepancySectionCard>
+          </Box>
         </Stack>
       </Paper>
-      <Dialog open={confirmRemoval} onClose={() => setConfirmRemoval(false)}>
+      <Dialog open={!!conversion} onClose={() => { if (!saving) setConversion(null) }} aria-labelledby="permissive-conversion-title">
+        <DialogTitle id="permissive-conversion-title">Convert left turn to permissive</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography>
+              Move detectors from {conversionApproach?.description || 'this left turn'} to the selected through approach.
+            </Typography>
+            <TextField
+              select
+              label="Destination through approach"
+              value={selectedPermissive ? permissiveApproachId : ''}
+              onChange={(event) => setPermissiveApproachId(event.target.value)}
+              disabled={saving}
+            >
+              {conversionOptions.map(option => (
+                <MenuItem key={option.approachId} value={String(option.approachId)}>
+                  Phase {option.phaseNumber} · {option.description}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Typography>
+              {keepPermissive
+                ? `Existing permissive ${keepPermissive.isOverlap ? 'overlap' : 'phase'} ${keepPermissive.number} will stay unchanged.`
+                : assignment
+                ? `Permissive phase to save: ${opposingPhase} (opposing through phase)`
+                : selectedPermissive
+                  ? 'The opposing through phase could not be determined for this destination.'
+                  : 'Select a destination to see the permissive phase.'}
+            </Typography>
+            <FormControlLabel
+              control={<Checkbox checked={deleteInactiveDetectors} disabled={saving || !canDeleteInactive}
+                onChange={event => setDeleteInactiveDetectors(event.target.checked)} />}
+              label="Move only detectors with activations and delete detectors with zero activations"
+            />
+            {deleteInactiveDetectors && canDeleteInactive ? (
+              <Alert severity="warning">
+                Move {conversionDetectors.length - inactiveDetectors.length} detector(s). Permanently delete
+                channels {inactiveDetectors.map(detector => detector.detectorChannel).join(', ')} with zero activations on the selected date.
+              </Alert>
+            ) : (
+              <Typography color="text.secondary" variant="body2">
+                {canDeleteInactive ? 'All detectors will move by default.' : allEvaluated
+                  ? 'Selective transfer requires both a detector with activations and a detector with zero activations.'
+                  : 'Selective transfer requires activation counts for every detector on this approach.'}
+              </Typography>
+            )}
+            <Typography color="text.secondary" variant="body2">
+              This saves immediately and removes the original left-turn approach. Moved detectors keep their channels and settings.
+            </Typography>
+            {conversionError && <Alert severity="error">{conversionError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={saving} onClick={() => setConversion(null)}>Cancel</Button>
+          <Button variant="contained" disabled={!canConvert || saving} onClick={() => void applyPermissiveConversion()}>
+            {keepPermissive ? 'Transfer detectors' : 'Convert to permissive'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={confirmRemoval} onClose={() => { if (!saving) setConfirmRemoval(false) }}>
         <DialogTitle>Remove selected assignments and detectors?</DialogTitle>
         <DialogContent>
           <Alert severity="info">
@@ -427,33 +726,82 @@ export default function NotFoundSection({
             in the draft until saved.
           </Alert>
           <ul>
-            {selectedItems.map((i) => (
+            {selectedItems.filter((i) => i.kind !== 'NOT_FOUND_DET').map((i) => (
               <li key={i.id}>{i.label}</li>
+            ))}
+            {selectedDetectorRows.map(({ approach, detector }) => (
+              <li key={detector.id}>Channel {detector.detectorChannel} on {approach.description || approach.id}</li>
             ))}
           </ul>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmRemoval(false)}>Cancel</Button>
+          <Button disabled={saving} onClick={() => setConfirmRemoval(false)}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
-            disabled={!validSelection}
+            disabled={!validSelection || saving}
             onClick={removeSelected}
           >
             Confirm removal
           </Button>
         </DialogActions>
       </Dialog>
+      <Dialog open={!!bulkDeleteRows} onClose={() => { if (!saving) setBulkDeleteRows(null) }}>
+        <DialogTitle>Delete {bulkDeleteRows?.length} selected {bulkDeleteRows?.length === 1 ? 'detector' : 'detectors'}?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ mb: 1 }}>This deletion takes effect immediately when confirmed.</Typography>
+          <Typography variant="body2">
+            Channels {bulkDeleteRows?.map(({ detector }) => detector.detectorChannel).join(', ')}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={saving} onClick={() => setBulkDeleteRows(null)}>Cancel</Button>
+          <Button disabled={saving} color="error" variant="contained" onClick={deleteSelectedDetectors}>
+            Confirm detector deletion
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={!!detectorAction} onClose={() => { if (!saving) closeDetectorAction() }}>
+        <DialogTitle>
+          {detectorAction?.action === 'reassign' ? 'Reassign' : 'Delete'} detector channel {detectorAction?.channel}?
+        </DialogTitle>
+        <DialogContent>
+          {detectorAction?.action === 'reassign' ? (
+            <Stack spacing={2} sx={{ pt: 1, minWidth: 320 }}>
+              <Typography>The detector keeps its channel and settings. Reassignment saves immediately.</Typography>
+              {destinations.length ? (
+                <TextField select label="Destination approach" value={destination} disabled={saving}
+                  onChange={(event) => setDestination(event.target.value)}>
+                  {destinations.map((approach) => (
+                    <MenuItem key={approach.id} value={String(approach.id)}>{approach.description || approach.id}</MenuItem>
+                  ))}
+                </TextField>
+              ) : <Alert severity="warning">No eligible saved approach is available.</Alert>}
+            </Stack>
+          ) : <Typography>Confirm to remove this detector from the approach.</Typography>}
+          {actionError && <Alert severity="error" sx={{ mt: 2 }}>{actionError}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={saving} onClick={closeDetectorAction}>Cancel</Button>
+          <Button variant="contained" color={detectorAction?.action === 'delete' ? 'error' : 'primary'}
+            disabled={saving || (detectorAction?.action === 'reassign' && !destination)}
+            onClick={confirmDetectorAction}>
+            {detectorAction?.action === 'reassign' ? 'Reassign detector' : 'Delete detector'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <DeleteModal
         id={deleteTarget?.id ?? 0}
-        name={`${deleteTarget?.description || 'this approach'} and all of its detectors`}
+        name={`${deleteTarget?.description || 'this approach'} and all ${deleteTarget?.detectors.length ?? 0} of its detectors, including detectors with recorded activity`}
         objectType="entire approach"
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           const current = approaches.find((a) => a.id === deleteTarget?.id)
-          if (current) deleteApproach(current)
-          clear()
+          if (!current) return
+          if (await deleteApproach(current) === false)
+            addNotification({ title: 'Approach could not be deleted', type: 'error' })
+          else clear()
         }}
       />
     </>

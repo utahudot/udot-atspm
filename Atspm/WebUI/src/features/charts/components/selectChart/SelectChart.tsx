@@ -23,7 +23,9 @@ import { getDisplayNameFromChartType } from '@/features/charts/utils'
 import { WaitTimeChartOptions } from '@/features/charts/waitTime/components/WaitTimeOptions'
 import { YellowAndRedActuationsChartOptions } from '@/features/charts/yellowAndRedActuations/components/YellowAndRedActuationsChartOptions'
 import {
+  Alert,
   Box,
+  Button,
   Divider,
   FormControl,
   InputLabel,
@@ -93,7 +95,12 @@ const SelectChart = ({
 }: SelectChartProps) => {
   const { data: chartDefaultsData, isLoading } = useChartDefaults()
   const { data: measureTypesData } = useGetMeasureTypes()
-  const { sources: tmcSources, loading: tmcSourcesLoading } = useTmcSources(location, !!location)
+  const {
+    sources: tmcSources,
+    loading: tmcSourcesLoading,
+    catalogError,
+    retryCatalog,
+  } = useTmcSources(location, !!location)
   const hasCameraTmc = tmcSources.length > 1
   // Initial options may come from a shared TMC URL. Only retain them while
   // staying on that chart; another chart's options must not override defaults.
@@ -241,6 +248,13 @@ const SelectChart = ({
 
   return (
     <>
+      {catalogError && (
+        <Alert severity="warning" action={
+          <Button color="inherit" onClick={() => void retryCatalog()}>Retry</Button>
+        }>
+          Could not load TMC decoders. Device count sources may be unavailable.
+        </Alert>
+      )}
       <FormControl fullWidth sx={{ mb: 1 }}>
         <InputLabel
           htmlFor="measure-type-select"

@@ -19,9 +19,13 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
 using Utah.Udot.Atspm.ConfigApi.Services;
+using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Models;
+using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Utah.Udot.ATSPM.ConfigApi.DTO;
+using Utah.Udot.NetStandardToolkit.Authentication;
+using Utah.Udot.NetStandardToolkit.Services;
 using static Microsoft.AspNetCore.Http.StatusCodes;
 using static Microsoft.AspNetCore.OData.Query.AllowedQueryOptions;
 
@@ -33,13 +37,11 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
     [ApiVersion(1.0)]
     public class ApproachController : LocationPolicyControllerBase<Approach, int>
     {
-        private readonly IApproachRepository _repository;
         private readonly IApproachService approachService;
 
         /// <inheritdoc/>
         public ApproachController(IApproachRepository repository, IApproachService approachService) : base(repository)
         {
-            _repository = repository;
             this.approachService = approachService;
         }
 
@@ -62,6 +64,36 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         #endregion
 
         #region Actions
+
+        [AuthorizePermission(AtspmAuthorization.Permissions.LocationConfigurationsEdit)]
+        [HttpPost("api/v1/Approach/{sourceApproachId:int}/TransferPermissiveDetectors")]
+        public async Task<IActionResult> TransferPermissiveDetectors(int sourceApproachId, [FromBody] PermissiveDetectorTransfer transfer,
+            [FromServices] DetectorTransferService transferService,
+            [FromServices] ICurrentUserService<JwtUserSession> currentUserService, CancellationToken cancellationToken)
+        {
+            if (transfer is null || sourceApproachId <= 0 || transfer.TargetApproachId <= 0 ||
+                transfer.TargetApproachId == sourceApproachId ||
+                transfer.DetectorIds is not { Length: > 0 } || transfer.DetectorIds.Any(id => id <= 0) ||
+                transfer.DetectorIdsToDelete?.Any(id => id <= 0) == true)
+                return BadRequest("Select a different saved through approach and review the detectors to move.");
+
+            var phases = new PermissivePhases(transfer.SourcePhase, transfer.TargetPhase, transfer.OpposingPhase, transfer.KeepPermissive);
+            if (!phases.IsValid)
+                return BadRequest("Review the source and destination phase assignments.");
+
+            var user = currentUserService.GetCurrentUser();
+            var name = $"{user?.FirstName} {user?.LastName}".Trim();
+            var request = new DetectorTransferRequest(sourceApproachId, transfer.TargetApproachId,
+                transfer.DetectorIds, transfer.DetectorIdsToDelete);
+            if (!await transferService.ConvertToPermissiveAsync(request, phases,
+                string.IsNullOrEmpty(name) ? "System" : name, cancellationToken))
+                return Conflict("The configuration or opposing phase changed, or the destination has a conflicting detector channel or permissive assignment. Refresh and review the approaches.");
+
+            return NoContent();
+        }
+
+        public record PermissiveDetectorTransfer(int SourcePhase, int TargetApproachId, int TargetPhase, int? OpposingPhase, int[] DetectorIds,
+            int[]? DetectorIdsToDelete = null, ExistingPermissive? KeepPermissive = null);
 
         #endregion
 

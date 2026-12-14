@@ -84,6 +84,7 @@ public interface ITurningMovementCountDecoder
 public record TmcDecodeRequest(Location Location, Device Device,
     IReadOnlyDictionary<string, object> Settings, TurningMovementCountsOptions Options)
 {
+    public bool IncludeZoneEvidence { get; init; }
     /// <summary>
     /// Optional group context, defaulting to an empty list. The adapter supplies the selected devices
     /// after identity deduplication. Current Vision decoders do not consume this property.

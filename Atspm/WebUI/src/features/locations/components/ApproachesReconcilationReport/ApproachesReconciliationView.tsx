@@ -1,5 +1,7 @@
 import { dk } from '@/features/locations/components/ApproachesReconcilationReport/discrepancyKeys'
-import { type LocationStore } from '@/features/locations/components/editLocation/locationStore'
+import type { Approach } from '@/api/config'
+import type { ApproachTemplateMatches } from '@/pages/api/approach-template-matches'
+import { type ConfigApproach, type LocationStore } from '@/features/locations/components/editLocation/locationStore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import {
@@ -22,6 +24,12 @@ import useDiscrepancyStatuses, {
 
 interface ApproachesReconcilationReportProps {
   categories: LocationDiscrepancyReport
+  reference?: FoundItemReference
+}
+
+export interface FoundItemReference {
+  approaches: Approach[]
+  matches: ApproachTemplateMatches
 }
 
 /** Shared report UI; the mock editor supplies local actions instead of persistence. */
@@ -31,27 +39,34 @@ export function ApproachesReconciliationView({
   deleteApproach,
   updateApproach,
   deleteDetector,
+  reassignDetector,
+  transferPermissiveDetectors,
   addApproach,
   addDetector,
   onIgnore,
   detectionTypes = [],
   locationTypeName,
+  locationIdentifier,
   pedsAre1to1 = false,
   errors,
+  reference,
 }: ApproachesReconcilationReportProps &
   Pick<
     LocationStore,
     | 'approaches'
-    | 'deleteApproach'
     | 'updateApproach'
-    | 'deleteDetector'
     | 'addApproach'
     | 'addDetector'
   > & {
+    deleteApproach: (approach: ConfigApproach) => void | Promise<boolean>
+    deleteDetector: (id: number) => void | Promise<boolean>
+    reassignDetector?: LocationStore['reassignDetector']
+    transferPermissiveDetectors?: LocationStore['transferPermissiveDetectors']
     errors?: LocationStore['errors']
     onIgnore?: () => void
     detectionTypes?: import('@/features/locations/types').DetectionType[]
     locationTypeName?: string
+    locationIdentifier?: string | null
     pedsAre1to1?: boolean
   }) {
   const { itemStatuses, updateStatus } = useDiscrepancyStatuses(
@@ -144,6 +159,10 @@ export function ApproachesReconciliationView({
 
       <Collapse in={open}>
         <Divider sx={{ my: 2 }} />
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+          Compare recorded phase, overlap, and detector-channel events with the
+          saved approach configuration.
+        </Typography>
         {categories.warnings?.map((warning) => (
           <Alert severity="warning" key={warning} sx={{ mb: 2 }}>
             {warning}
@@ -155,17 +174,20 @@ export function ApproachesReconciliationView({
             Found
           </Typography>
           <Typography variant="body2" color="textSecondary">
-            Data was found for the following unconfigured items
+            The event log contains activity for items without a matching assignment.
           </Typography>
         </Box>
 
         <FoundPhasesSection
+          approaches={approaches}
+          updateApproach={updateApproach}
           items={foundPhases}
           itemStatuses={itemStatuses}
           updateStatus={updateStatus}
           selected={selectedFoundPhases}
           setSelected={setSelectedFoundPhases}
           pedsAre1to1={pedsAre1to1}
+          reference={reference}
           addApproach={(phase, properties) =>
             addApproach(phase, false, properties)
           }
@@ -182,6 +204,7 @@ export function ApproachesReconciliationView({
           setSelected={setSelectedFoundOverlaps}
           isOverlap
           pedsAre1to1={pedsAre1to1}
+          reference={reference}
           addApproach={(phase, properties) =>
             addApproach(phase, true, properties)
           }
@@ -198,6 +221,8 @@ export function ApproachesReconciliationView({
           addDetector={addDetector}
           detectionTypes={detectionTypes}
           locationTypeName={locationTypeName}
+          locationIdentifier={locationIdentifier}
+          reference={reference}
         />
 
         <Divider sx={{ my: 2 }} />
@@ -216,6 +241,9 @@ export function ApproachesReconciliationView({
           setSelected={setSelectedNotFound}
           deleteApproach={deleteApproach}
           deleteDetector={deleteDetector}
+          reassignDetector={reassignDetector}
+          transferPermissiveDetectors={transferPermissiveDetectors}
+          detectorActivationCounts={categories.detectorActivationCounts}
           onIgnore={onIgnore}
         />
       </Collapse>

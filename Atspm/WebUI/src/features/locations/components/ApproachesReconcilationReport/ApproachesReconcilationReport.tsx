@@ -1,18 +1,22 @@
 import { useLocationStore } from '../editLocation/locationStore'
 import { useLocationEditorOptions } from '../editLocation/useLocationEditorOptions'
-import { ApproachesReconciliationView } from './ApproachesReconciliationView'
+import { ApproachesReconciliationView, type FoundItemReference } from './ApproachesReconciliationView'
 import type { LocationDiscrepancyReport } from './useDiscrepancyStatuses'
 
 export default function ApproachesReconcilationReport({
   categories,
+  reference,
 }: {
   categories: LocationDiscrepancyReport
+  reference?: FoundItemReference
 }) {
   const {
     approaches,
     deleteApproach,
     updateApproach,
     deleteDetector,
+    reassignDetector,
+    transferPermissiveDetectors,
     addApproach,
     addDetector,
     errors,
@@ -21,6 +25,8 @@ export default function ApproachesReconcilationReport({
     deleteApproach: state.deleteApproach,
     updateApproach: state.updateApproach,
     deleteDetector: state.deleteDetector,
+    reassignDetector: state.reassignDetector,
+    transferPermissiveDetectors: state.transferPermissiveDetectors,
     addApproach: state.addApproach,
     addDetector: state.addDetector,
     errors: state.errors,
@@ -32,11 +38,15 @@ export default function ApproachesReconcilationReport({
       errors={errors}
       {...options}
       pedsAre1to1={location?.pedsAre1to1 ?? false}
+      locationIdentifier={location?.locationIdentifier}
       categories={categories}
+      reference={reference}
       approaches={approaches}
       deleteApproach={deleteApproach}
       updateApproach={updateApproach}
       deleteDetector={deleteDetector}
+      reassignDetector={reassignDetector}
+      transferPermissiveDetectors={transferPermissiveDetectors}
       addApproach={addApproach}
       addDetector={addDetector}
     />

@@ -95,6 +95,7 @@ builder.Host
         s.AddDeviceZoneProviders();
         s.AddScoped<IRouteService, RouteService>();
         s.AddScoped<IApproachService, ApproachService>();
+        s.AddScoped<DetectorTransferService>();
         s.AddScoped<ISignalTemplateService, SignalTemplateService>();
         s.AddPathBaseFilter(h);
         s.AddAtspmIdentity(h);

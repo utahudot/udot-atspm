@@ -1,7 +1,5 @@
 import { usePatchApproachFromKey, usePatchLocationFromKey } from '@/api/config'
 import { AddButton } from '@/components/addButton'
-import { useFlags } from '@/feature-flags/FeatureFlagContext'
-import { useGetDeviceConfigurations } from '@/features/devices/api'
 import ApproachesInfo from '@/features/locations/components/ApproachesInfo/approachesInfo'
 import ApproachesReconcilationReport from '@/features/locations/components/ApproachesReconcilationReport/ApproachesReconcilationReport'
 import { LocationDiscrepancyReport } from '@/features/locations/components/ApproachesReconcilationReport/useDiscrepancyStatuses'
@@ -11,12 +9,13 @@ import EditApproach from '@/features/locations/components/editApproach/EditAppro
 import { useLocationStore } from '@/features/locations/components/editLocation/locationStore'
 import { useLocationWizardStore } from '@/features/locations/components/LocationSetupWizard/locationSetupWizardStore'
 import type { LocationExpanded } from '@/features/locations/types'
-import { usePostRequest } from '@/hooks/usePostRequest'
 import { configAxios } from '@/lib/axios'
 import { useNotificationStore } from '@/stores/notifications'
+import type { ApproachTemplateMatches } from '@/pages/api/approach-template-matches'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import {
+  Alert,
   Box,
   Button,
   Checkbox,
@@ -32,14 +31,17 @@ import {
   Paper,
   Typography,
 } from '@mui/material'
-import type { AxiosResponse } from 'axios'
-import { AxiosHeaders } from 'axios'
-import Cookies from 'js-cookie'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMutation } from 'react-query'
+import { format } from 'date-fns'
+import { useMutation, useQuery } from 'react-query'
 import ReconcileConfigurationButton from '../ReconcileLanes/ReconcileConfigurationButton'
+import { useReconciliationTemplate } from '../ReconcileLanes/ReconciliationTemplatePicker'
+import { hasLaneDecoder, readDeviceZones, useLaneCapabilities, type LaneDeviceCapability } from '../ReconcileLanes/laneDecoders'
+
+const noLaneDevices: LaneDeviceCapability[] = []
 
 type SyncLocationResponse = {
+  detectorActivationCounts?: LocationDiscrepancyReport['detectorActivationCounts']
   loggedButUnusedProtectedOrPermissivePhases?: number[] | null
   reconciliationWarnings?: string[]
   loggedButUnusedOverlapPhases?: number[] | null
@@ -49,83 +51,17 @@ type SyncLocationResponse = {
   removedDetectors?: Array<string | number> | null
 }
 
-type ZoneRequest = {
-  IpAddress?: string | null
-  port?: string
-  detectionType?: string
-  deviceId?: string
-}
-
 type ZoneResult = {
   zones: string[]
   error?: string
 }
 
-type ZoneDevice = {
-  id?: number | null
-  deviceIdentifier?: string | number | null
-  deviceType?: string | number | null
-  ipaddress?: string | null
-  deviceConfigurationId?: number | null
-}
-
-const emptyCategories: LocationDiscrepancyReport = {
-  foundPhaseNumbers: [],
-  notFoundApproaches: [],
-  foundDetectorChannels: [],
-  notFoundDetectorChannels: [],
-}
-
-const token = Cookies.get('token')
-const headers: AxiosHeaders = new AxiosHeaders({
-  'Content-Type': 'application/json',
-  Authorization: `Bearer ${token}`,
-})
-
-const deviceTypeNames: Record<number, string> = {
-  0: 'Unknown',
-  1: 'SignalController',
-  2: 'RampController',
-  3: 'AICamera',
-  4: 'FIRCamera',
-  5: 'LidarSensor',
-  6: 'WavetronixSpeed',
-  7: 'SpeedSensor',
-}
-
-function useGetZones() {
-  return usePostRequest<string[], ZoneRequest>({
-    url: '/Detector/retrieveDetectionData',
-    axiosInstance: configAxios,
-    headers,
-    notify: false,
-  })
-}
-
 function useSyncLocation() {
-  return useMutation((locationId: number) =>
+  return useMutation(({ locationId, date }: { locationId: number; date: string }) =>
     configAxios.post<SyncLocationResponse, SyncLocationResponse>(
-      `/Location/${locationId}/SyncLocation`
+      `/Location/${locationId}/SyncLocation`, undefined, { params: { date } }
     )
   )
-}
-
-const getDeviceTypeName = (deviceType: string | number | null | undefined) => {
-  if (typeof deviceType === 'number') {
-    return deviceTypeNames[deviceType] ?? `${deviceType}`
-  }
-
-  return deviceType ?? ''
-}
-
-const isFirCameraDevice = (device: ZoneDevice) =>
-  getDeviceTypeName(device.deviceType) === 'FIRCamera'
-
-const getZonesFromResponse = (response: unknown) => {
-  if (Array.isArray(response)) return response as string[]
-
-  const data = (response as AxiosResponse<string[]> | undefined)?.data
-  return Array.isArray(data) ? data : []
 }
 
 const getExternalServiceErrorMessage = (error: unknown) => {
@@ -164,6 +100,7 @@ const ApproachOptions = () => {
   const addNotification = useNotificationStore((state) => state.addNotification)
 
   const location = useLocationStore((state) => state.location)
+  const templatePicker = useReconciliationTemplate(location?.id)
   const setLocation = useLocationStore((state) => state.setLocation)
   const approaches = useLocationStore((state) => state.approaches)
   const addApproach = useLocationStore((state) => state.addApproach)
@@ -178,16 +115,61 @@ const ApproachOptions = () => {
     useSyncLocation()
   const { mutateAsync: updateLocation } = usePatchLocationFromKey()
   const { mutateAsync: updateApproach } = usePatchApproachFromKey()
-  const { mutateAsync: getZones } = useGetZones()
-  const { data: deviceConfigurationsData } = useGetDeviceConfigurations()
-
-  const flags = useFlags()
+  const { data: laneDevices = noLaneDevices, isLoading: capabilitiesLoading } = useLaneCapabilities(location?.id)
+  const zoneDevices = useMemo(() => laneDevices.filter((device) => device.canReadZones), [laneDevices])
   const [showSummary, setShowSummary] = useState(false)
   const [showZones, setShowZones] = useState(false)
   const [showPedsAre1To1Dialog, setShowPedsAre1To1Dialog] = useState(false)
   const [zones, setZones] = useState<Record<string, ZoneResult>>({})
-  const [categories, setCategories] =
-    useState<LocationDiscrepancyReport>(emptyCategories)
+  const [wizardReviewLocationId, setWizardReviewLocationId] = useState<number>()
+  const [reconciliationDate, setReconciliationDate] = useState(() =>
+    format(new Date(), 'yyyy-MM-dd')
+  )
+  const wizardReviewOpen =
+    wizardReviewLocationId !== undefined && wizardReviewLocationId === location?.id
+  const [approachResult, setApproachResult] = useState<{
+    locationId: number
+    date: string
+    categories: LocationDiscrepancyReport
+  }>()
+  const categories = approachResult?.locationId === location?.id &&
+    approachResult?.date === reconciliationDate ? approachResult?.categories : undefined
+  const templateApproaches = templatePicker.reference.data
+  const phases = categories?.foundPhaseNumbers ?? []
+  const overlaps = categories?.foundOverlapNumbers ?? []
+  const channels = categories?.foundDetectorChannels ?? []
+  const assignments = approaches.map(({
+    id, directionTypeId, protectedPhaseNumber, isProtectedPhaseOverlap,
+    permissivePhaseNumber, isPermissivePhaseOverlap,
+  }) => ({ id, directionTypeId, protectedPhaseNumber, isProtectedPhaseOverlap,
+    permissivePhaseNumber, isPermissivePhaseOverlap }))
+  const templateMatches = useQuery(
+    ['approach-template-matches', templatePicker.template?.id, templatePicker.reference.dataUpdatedAt,
+      phases, overlaps, channels, assignments],
+    async ({ signal }): Promise<ApproachTemplateMatches> => {
+      const response = await fetch('/api/approach-template-matches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phases, overlaps, channels, approaches: assignments, template: templateApproaches }),
+        signal,
+      })
+      if (!response.ok) throw new Error('Unable to compare found items with the template.')
+      return response.json()
+    },
+    { enabled: Boolean(templateApproaches && (phases.length || overlaps.length || channels.length)), retry: false }
+  )
+
+  const clearApproachReport = useCallback(() => {
+    setApproachResult(undefined)
+    setBadApproaches([])
+    setBadDetectors([])
+  }, [setBadApproaches, setBadDetectors])
+
+  const changeReconciliationDate = (date: string) => {
+    if (!date || date === reconciliationDate) return
+    setReconciliationDate(date)
+    clearApproachReport()
+  }
 
   const combinedLocation = useMemo(
     () => (location ? { ...location, approaches } : undefined),
@@ -197,21 +179,6 @@ const ApproachOptions = () => {
   const summaryLocation = combinedLocation as unknown as
     | LocationExpanded
     | undefined
-
-  const locationDevices = useMemo(
-    () =>
-      Array.isArray(combinedLocation?.devices)
-        ? (combinedLocation.devices as ZoneDevice[])
-        : [],
-    [combinedLocation?.devices]
-  )
-
-  const firCameraDevices = useMemo(
-    () => locationDevices.filter(isFirCameraDevice),
-    [locationDevices]
-  )
-
-  const hasFirCameraDevice = firCameraDevices.length > 0
 
   const detectorCount = useMemo(
     () =>
@@ -223,30 +190,15 @@ const ApproachOptions = () => {
   )
 
   const handleGetZones = useCallback(async () => {
-    if (firCameraDevices.length === 0) {
-      addNotification({ title: 'No FIRCamera devices found', type: 'error' })
-      return
-    }
-
     const grouped: Record<string, ZoneResult> = {}
 
-    for (const device of firCameraDevices) {
-      const deviceConfig = deviceConfigurationsData?.value?.find(
-        (config) => config.id === device.deviceConfigurationId
-      )
-      const deviceType = getDeviceTypeName(device.deviceType)
-      const label = `${deviceType} - ${
-        device.deviceIdentifier || `Device ${device.id}`
-      }`
+    for (const device of zoneDevices) {
+      const label = device.deviceIdentifier
+        ? `${device.deviceIdentifier} (Device ${device.id})`
+        : `Device ${device.id}`
 
       try {
-        const response = await getZones({
-          IpAddress: device.ipaddress,
-          port: deviceConfig?.port?.toString(),
-          detectionType: deviceType,
-          deviceId: device.deviceIdentifier?.toString(),
-        })
-        grouped[label] = { zones: getZonesFromResponse(response) }
+        grouped[label] = { zones: await readDeviceZones(device.id) }
       } catch (error: unknown) {
         grouped[label] = {
           zones: [],
@@ -257,18 +209,14 @@ const ApproachOptions = () => {
 
     setZones(grouped)
     setShowZones(true)
-  }, [
-    addNotification,
-    deviceConfigurationsData?.value,
-    firCameraDevices,
-    getZones,
-  ])
+  }, [zoneDevices])
 
   const handleSyncLocation = useCallback(async () => {
     if (!location?.id) return
 
+    clearApproachReport()
     try {
-      const response = await syncLocation(location.id)
+      const response = await syncLocation({ locationId: location.id, date: reconciliationDate })
       const removedApproachIds = response.removedApproachIds ?? []
       const removedDetectors = (response.removedDetectors ?? []).map(String)
 
@@ -291,14 +239,19 @@ const ApproachOptions = () => {
       const foundPhaseNumbers =
         response.loggedButUnusedProtectedOrPermissivePhases ?? []
 
-      setCategories({
-        foundPhaseNumbers,
-        foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
-        warnings: response.reconciliationWarnings ?? [],
-        notFoundApproaches,
-        missingPhaseAssignments: response.missingPhaseAssignments,
-        foundDetectorChannels: response.loggedButUnusedDetectorChannels ?? [],
-        notFoundDetectorChannels: removedDetectors,
+      setApproachResult({
+        locationId: location.id,
+        date: reconciliationDate,
+        categories: {
+          detectorActivationCounts: response.detectorActivationCounts,
+          foundPhaseNumbers,
+          foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
+          warnings: response.reconciliationWarnings ?? [],
+          notFoundApproaches,
+          missingPhaseAssignments: response.missingPhaseAssignments,
+          foundDetectorChannels: response.loggedButUnusedDetectorChannels ?? [],
+          notFoundDetectorChannels: removedDetectors,
+        },
       })
     } catch (error) {
       console.error(error)
@@ -306,24 +259,36 @@ const ApproachOptions = () => {
         title: 'Error reconciling approaches',
         type: 'error',
       })
-    } finally {
-      setApproachVerificationStatus('DONE')
     }
   }, [
     addNotification,
     approaches,
+    clearApproachReport,
     location?.id,
-    setApproachVerificationStatus,
+    reconciliationDate,
     setBadApproaches,
     setBadDetectors,
     syncLocation,
   ])
 
   useEffect(() => {
-    if (approachVerificationStatus === 'READY_TO_RUN') {
-      void handleSyncLocation()
-    }
-  }, [approachVerificationStatus, handleSyncLocation])
+    if (
+      !location?.id ||
+      isSyncingApproaches ||
+      approachVerificationStatus !== 'READY_TO_RUN' ||
+      useLocationWizardStore.getState().approachVerificationStatus !== 'READY_TO_RUN'
+    ) return
+
+    setApproachVerificationStatus('RUNNING')
+    setWizardReviewLocationId(location.id)
+    void handleSyncLocation().finally(() => setApproachVerificationStatus('DONE'))
+  }, [
+    approachVerificationStatus,
+    handleSyncLocation,
+    isSyncingApproaches,
+    location?.id,
+    setApproachVerificationStatus,
+  ])
 
   const applyPedestrianPhaseModeChange = useCallback(async () => {
     if (!combinedLocation) return
@@ -388,6 +353,17 @@ const ApproachOptions = () => {
   ])
 
   if (!combinedLocation) return null
+  const approachReport = categories ? (
+    <>
+      {templateMatches.isError && <Alert severity="warning">Found items could not be compared with the template.</Alert>}
+      <ApproachesReconcilationReport
+        categories={categories}
+        reference={templateApproaches && templateMatches.data
+          ? { approaches: templateApproaches, matches: templateMatches.data }
+          : undefined}
+      />
+    </>
+  ) : null
 
   return (
     <Box sx={{ minHeight: '400px', mt: 2 }}>
@@ -432,16 +408,20 @@ const ApproachOptions = () => {
           </Button>
 
           <ReconcileConfigurationButton
+            key={location?.id}
+            date={reconciliationDate}
+            onDateChange={changeReconciliationDate}
+            devices={laneDevices}
+            capabilitiesLoading={capabilitiesLoading}
             onReconcileApproaches={handleSyncLocation}
             approachesBusy={isSyncingApproaches}
-            approachReport={
-              approachVerificationStatus === 'DONE' ? (
-                <ApproachesReconcilationReport categories={categories} />
-              ) : null
-            }
+            wizardReviewOpen={wizardReviewOpen}
+            onCloseWizardReview={() => setWizardReviewLocationId(undefined)}
+            templatePicker={templatePicker}
+            approachReport={approachReport}
           />
 
-          {hasFirCameraDevice && (
+          {zoneDevices.length > 0 && (
             <Button variant="outlined" onClick={handleGetZones}>
               Get Zones
             </Button>
@@ -449,7 +429,7 @@ const ApproachOptions = () => {
         </Box>
       </Paper>
 
-      {showZones && (
+      {showZones && zoneDevices.length > 0 && (
         <Paper sx={{ mb: 2 }}>
           <Box
             sx={{
@@ -525,10 +505,7 @@ const ApproachOptions = () => {
         </Paper>
       )}
 
-      {flags.laneReconciliation !== true &&
-        approachVerificationStatus === 'DONE' && (
-          <ApproachesReconcilationReport categories={categories} />
-        )}
+      {!laneDevices.some(hasLaneDecoder) && !wizardReviewOpen && approachReport}
 
       {showSummary && (
         <Paper sx={{ mb: 2 }}>

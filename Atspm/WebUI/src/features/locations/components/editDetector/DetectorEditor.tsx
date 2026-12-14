@@ -49,6 +49,7 @@ export const DetectorEditor = ({
   channelMap,
   detectionTypes,
   locationTypeName,
+  identifierLabel = 'Identifier',
   renderComment,
 }: EditDetectorsProps &
   Pick<
@@ -57,6 +58,7 @@ export const DetectorEditor = ({
   > & {
     detectionTypes: DetectionType[]
     locationTypeName?: string
+    identifierLabel?: string
     renderComment?: (
       detector: ConfigDetector,
       row: number,
@@ -126,7 +128,7 @@ export const DetectorEditor = ({
           </TableRow>
           <TableRow>
             {[
-              'Identifier',
+              identifierLabel,
               'Channel',
               'Detection Types',
               'Hardware',

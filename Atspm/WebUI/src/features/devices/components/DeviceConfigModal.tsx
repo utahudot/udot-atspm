@@ -1,5 +1,9 @@
 import { useGetDeviceConfigurationEventLogDecoders } from '@/api/config'
 import ATSPMDialog from '@/components/ATSPMDialog'
+import {
+  formatDecoderLabel,
+  useTmcDecoderCatalog,
+} from '@/features/charts/turningMovementCounts/useTmcSources'
 import { knownKeys } from '@/features/devices/components/DeviceConfigCustomRenderCell'
 import { DeviceConfiguration } from '@/features/devices/types/index'
 import { useGetProducts } from '@/features/products/api'
@@ -124,6 +128,11 @@ const DeviceConfigModal = ({
 
   const { data: productData } = useGetProducts()
   const { data: allDecodersData } = useGetDeviceConfigurationEventLogDecoders()
+  const { data: tmcDecoders } = useTmcDecoderCatalog(isOpen)
+  const eventLogDecoders = Array.isArray(allDecodersData)
+    ? allDecodersData
+    : (allDecodersData as { value?: string[] } | undefined)?.value ?? []
+  const tmcDecoderNames = new Set(tmcDecoders?.map(({ name }) => name))
   const { data: transportProtocols } = useConfigEnums(
     ConfigEnum.TransportProtocols
   )
@@ -768,8 +777,10 @@ const DeviceConfigModal = ({
           id="decoder-select"
           multiple
           value={watch('decoders') || []}
-          onChange={(e) =>
-            setValue('decoders', e.target.value, { shouldValidate: true })
+          onChange={({ target: { value } }) =>
+            setValue('decoders', typeof value === 'string' ? value.split(',') : value, {
+              shouldValidate: true,
+            })
           }
           renderValue={(selected) => (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -781,9 +792,14 @@ const DeviceConfigModal = ({
             </Box>
           )}
         >
-          {allDecodersData?.value?.map((decoder: string) => (
+          {Array.from(new Set([
+            ...eventLogDecoders,
+            ...tmcDecoderNames,
+            ...(watch('decoders') ?? []),
+          ])).map((decoder) => (
             <MenuItem key={decoder} value={decoder}>
-              {decoder.replace(/(?!^)([A-Z])/g, ' $1')}
+              {formatDecoderLabel(decoder)}
+              {tmcDecoderNames.has(decoder) ? ' (TMC)' : ''}
             </MenuItem>
           ))}
         </Select>

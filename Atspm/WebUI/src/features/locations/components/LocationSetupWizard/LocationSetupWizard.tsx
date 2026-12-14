@@ -44,6 +44,7 @@ export default function LocationSetupWizard({
     activeStep,
     setActiveStep,
     setDeviceVerificationStatus,
+    approachVerificationStatus,
     setApproachVerificationStatus,
     resetStore,
     setUseWizard,
@@ -51,6 +52,9 @@ export default function LocationSetupWizard({
 
   const [isMinimized, setIsMinimized] = useState(false)
   const [isClosed, setIsClosed] = useState(!open)
+  const reconciliationPending =
+    approachVerificationStatus === 'READY_TO_RUN' ||
+    approachVerificationStatus === 'RUNNING'
 
   useEffect(() => {
     setIsClosed(!open)
@@ -101,7 +105,7 @@ export default function LocationSetupWizard({
         bottom: 20,
         right: 20,
         width: 370,
-        zIndex: 1300,
+        zIndex: (theme) => theme.zIndex.modal - 1,
         maxHeight: '80vh',
         overflowY: 'auto',
         bgcolor: 'background.paper',
@@ -198,6 +202,7 @@ export default function LocationSetupWizard({
                           <Button
                             variant="contained"
                             onClick={handleReconcileApproaches}
+                            disabled={reconciliationPending}
                             sx={{
                               textTransform: 'none',
                               fontSize: '0.8rem',

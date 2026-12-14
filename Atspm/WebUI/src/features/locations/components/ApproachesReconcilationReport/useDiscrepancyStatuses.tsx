@@ -7,6 +7,10 @@ export interface MissingPhaseAssignment {
   role: 'protected' | 'permissive' | 'pedestrian'
   phaseNumber: number
   isOverlap: boolean
+  permissiveConversion?: {
+    options: { approachId: number; phaseNumber: number; description: string; opposingPhaseNumber: number | null }[]
+    defaultApproachId: number | null
+  } | null
 }
 export const assignmentKey = (a: MissingPhaseAssignment) =>
   `NOT_FOUND_ASSIGNMENT:${a.approachId}:${a.role}:${a.phaseNumber}:${a.isOverlap}`
@@ -16,6 +20,7 @@ export const assignmentFields = {
   pedestrian: ['pedestrianPhaseNumber', 'isPedestrianPhaseOverlap'],
 } as const
 export interface LocationDiscrepancyReport {
+  detectorActivationCounts?: Record<string, number>
   missingPhaseAssignments?: MissingPhaseAssignment[]
   notFoundApproaches: { id: number; description?: string }[]
   notFoundDetectorChannels: string[]

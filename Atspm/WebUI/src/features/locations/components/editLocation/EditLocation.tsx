@@ -4,10 +4,31 @@ import LocationGeneralOptionsEditor from '@/features/locations/components/editLo
 import { useLocationStore } from '@/features/locations/components/editLocation/locationStore'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { TabContext, TabList, TabPanel } from '@mui/lab'
-import { Tab } from '@mui/material'
+import { getPanelId, getTabId, useTabContext } from '@mui/lab/TabContext'
+import { Box, Tab } from '@mui/material'
 import React, { memo, useCallback, useEffect, useState } from 'react'
 import EditLocationHeader from './EditLocationHeader'
 import WatchdogEditor from './WatchdogEditor'
+
+const approachesTab = '3'
+
+function ApproachesTabPanel() {
+  const context = useTabContext()
+  if (!context) return null
+
+  // Guided Setup can open the review while the editor is on another tab.
+  return (
+    <Box
+      role="tabpanel"
+      id={getPanelId(context, approachesTab)}
+      aria-labelledby={getTabId(context, approachesTab)}
+      hidden={context.value !== approachesTab}
+      sx={{ minHeight: '400px' }}
+    >
+      <ApproachOptions />
+    </Box>
+  )
+}
 
 function EditLocation() {
   const location = useLocationStore((state) => state.location)
@@ -41,7 +62,7 @@ function EditLocation() {
         <TabList onChange={handleTabChange} aria-label="Location Tabs">
           <Tab label="General" value="1" />
           <Tab label="Devices" value="2" />
-          <Tab label="Approaches" value="3" />
+          <Tab label="Approaches" value={approachesTab} />
           <Tab label="Watchdog" value="4" />
         </TabList>
 
@@ -54,9 +75,7 @@ function EditLocation() {
         >
           <EditDevices />
         </TabPanel>
-        <TabPanel value="3" sx={{ padding: 0, minHeight: '400px' }}>
-          <ApproachOptions />
-        </TabPanel>
+        <ApproachesTabPanel />
         <TabPanel value="4" sx={{ padding: 0, minHeight: '400px' }}>
           <WatchdogEditor />
         </TabPanel>

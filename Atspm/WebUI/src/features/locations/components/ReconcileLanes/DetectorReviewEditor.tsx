@@ -1,3 +1,4 @@
+import type { Detector } from '@/api/config'
 import {
   Alert,
   Button,
@@ -15,11 +16,13 @@ import { ComponentProps, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { DetectorEditor } from '../editDetector/DetectorEditor'
 import {
+  ConfigApproach,
   ConfigDetector,
   LocationStore,
   useLocationStore,
 } from '../editLocation/locationStore'
 import { useLocationEditorOptions } from '../editLocation/useLocationEditorOptions'
+import { configuredMovements, movementLabels, templateDetectorSettings } from './reconcileLanes'
 
 /** Shared detector editor for explicit manual review actions; changes remain drafts. */
 export function DetectorReviewEditor({
@@ -28,21 +31,34 @@ export function DetectorReviewEditor({
   onAdded,
   detectorId,
   allowRemove = false,
+  templateDetector,
+  templateDestinationId,
+  templateName,
+  templateZoneOnly = false,
+  suggestedMovement,
 }: {
   zone: string
   detectorId?: number
   allowRemove?: boolean
+  templateDetector?: Detector
+  templateDestinationId?: number
+  templateName?: string | null
+  templateZoneOnly?: boolean
+  suggestedMovement?: string
   disabled: boolean
   onAdded: () => void
 }) {
-  const { approaches, location, addDetector } = useLocationStore()
+  const { approaches, addDetector } = useLocationStore()
   const [draft, setDraft] = useState<ConfigDetector | null>(null)
   const [approachId, setApproachId] = useState<number | ''>('')
-  const [errors, setErrors] = useState<LocationStore['errors']>(null)
   const approach = approaches.find((a) => a.id === approachId)
   const existing = approaches.flatMap((a) => a.detectors)
   const original = existing.find((d) => d.id === detectorId)
   const editing = detectorId != null
+  const preferredChannel = Number(templateDetector?.detectorChannel)
+  const templateChannelAvailable = !templateZoneOnly && Number.isInteger(preferredChannel) && preferredChannel > 64 &&
+    !existing.some((d) => Number(d.detectorChannel) === preferredChannel)
+  const templateMovements = configuredMovements(templateDetector?.movementType).map((movement) => movementLabels[movement]).join('/')
   const channel = Number(draft?.detectorChannel)
   const invalid =
     !Number.isInteger(channel) ||
@@ -55,7 +71,6 @@ export function DetectorReviewEditor({
     while (existing.some((d) => Number(d.detectorChannel) === next)) next++
     let id = -1
     while (existing.some((d) => d.id === id)) id--
-    setErrors(null)
     if (editing) {
       const owner = approaches.find((a) =>
         a.detectors.some((d) => d.id === detectorId)
@@ -65,15 +80,21 @@ export function DetectorReviewEditor({
       setDraft(structuredClone(original))
       return
     }
-    setApproachId('')
+    setApproachId(approaches.find((a) => a.id === templateDestinationId)?.id ?? '')
+    const settings = templateZoneOnly && templateDetector
+      ? {
+          laneNumber: templateDetector.laneNumber ?? null,
+          laneType: templateDetector.laneType ?? 'V',
+          detectionHardware: templateDetector.detectionHardware ?? 'NA',
+        }
+      : templateDetectorSettings(templateDetector)
     setDraft({
       id,
       isNew: true,
-      detectorChannel: next,
       dectectorIdentifier: zone,
       detectionTypes: [],
       detectionHardware: 'NA',
-      movementType: 'NA',
+      movementType: suggestedMovement ?? 'NA',
       laneType: 'V',
       laneNumber: null,
       latencyCorrection: 0,
@@ -83,6 +104,8 @@ export function DetectorReviewEditor({
       distanceFromStopBar: null,
       movementDelay: null,
       detectorComments: [],
+      ...settings,
+      detectorChannel: templateChannelAvailable ? preferredChannel : next,
     } as unknown as ConfigDetector)
   }
   return (
@@ -107,6 +130,26 @@ export function DetectorReviewEditor({
             detector. Changes and removals are staged; save the approach to
             persist them.
           </Typography>
+          {!editing && templateDetector && templateZoneOnly && (
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              Prefilled lane details from {templateName || 'the reference template'}.
+              {' '}The template lists {templateMovements || 'an unspecified movement'} on channel {preferredChannel}.
+              {suggestedMovement
+                ? ` This draft uses ${movementLabels[suggestedMovement] ?? suggestedMovement} on an unused channel.`
+                : ' Choose the movement for the unused channel.'}
+            </Typography>
+          )}
+          {!editing && templateDetector && !templateZoneOnly && (
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              Prefilled from {templateName || 'the reference template'}.
+              {!templateChannelAvailable && ` Template channel ${preferredChannel} is unavailable here. Review the suggested unused channel.`}
+            </Typography>
+          )}
+          {!editing && templateName && !templateDetector && (
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              {templateName} has no unique detector match for this finding.
+            </Typography>
+          )}
           <TextField
             select
             fullWidth
@@ -134,35 +177,12 @@ export function DetectorReviewEditor({
                   Channel must be a unique whole number above 64.
                 </Alert>
               )}
-              <LocalizationProvider dateAdapter={AdapterDateFns}>
-                <NavigationProvider>
-                  <DraftDetectorEditor
-                    locationTypeId={location?.locationTypeId}
-                    approach={{ ...approach, detectors: [draft] }}
-                    deleteMode={false}
-                    errors={errors}
-                    setErrors={setErrors}
-                    warnings={null}
-                    channelMap={
-                      new Map(
-                        [...existing, draft].map((d) => [
-                          d.id,
-                          Number(d.detectorChannel),
-                        ])
-                      )
-                    }
-                    updateDetector={(_id, name, value) =>
-                      setDraft(
-                        (current) =>
-                          current && {
-                            ...current,
-                            [name]: value === '' ? null : value,
-                          }
-                      )
-                    }
-                  />
-                </NavigationProvider>
-              </LocalizationProvider>
+              <DetectorDraftGrid
+                approach={approach}
+                draft={draft}
+                channelMap={new Map([...existing, draft].map(d => [d.id, Number(d.detectorChannel)]))}
+                onChange={(name, value) => setDraft(current => current && { ...current, [name]: value })}
+              />
             </>
           )}
         </DialogContent>
@@ -239,6 +259,34 @@ export function DetectorReviewEditor({
   )
 }
 
+export function DetectorDraftGrid({
+  approach, draft, channelMap, onChange,
+}: {
+  approach: ConfigApproach
+  draft: ConfigDetector
+  channelMap: Map<number, number>
+  onChange: (name: string, value: unknown) => void
+}) {
+  const locationTypeId = useLocationStore(state => state.location?.locationTypeId)
+  const [errors, setErrors] = useState<LocationStore['errors']>(null)
+  return (
+    <LocalizationProvider dateAdapter={AdapterDateFns}>
+      <NavigationProvider>
+        <DraftDetectorEditor
+          locationTypeId={locationTypeId}
+          approach={{ ...approach, detectors: [draft] }}
+          deleteMode={false}
+          errors={errors}
+          setErrors={setErrors}
+          warnings={null}
+          channelMap={channelMap}
+          updateDetector={(_id, name, value) => onChange(name, value === '' ? null : value)}
+        />
+      </NavigationProvider>
+    </LocalizationProvider>
+  )
+}
+
 function DraftDetectorEditor({
   locationTypeId,
   ...props
@@ -247,5 +295,11 @@ function DraftDetectorEditor({
   'detectionTypes' | 'locationTypeName'
 > & { locationTypeId?: number }) {
   const options = useLocationEditorOptions(locationTypeId)
-  return <DetectorEditor {...props} {...options} />
+  return (
+    <DetectorEditor
+      {...props}
+      {...options}
+      identifierLabel="Detector Identifier / Zone"
+    />
+  )
 }

@@ -18,6 +18,7 @@
 import { create } from 'zustand'
 
 type Status = 'NOT_STARTED' | 'READY_TO_RUN' | 'DONE'
+type ApproachVerificationStatus = Status | 'RUNNING'
 
 interface LocationWizardStore {
   useWizard: boolean
@@ -26,8 +27,8 @@ interface LocationWizardStore {
   setActiveStep: (step: number) => void
   deviceVerificationStatus: Status
   setDeviceVerificationStatus: (status: Status) => void
-  approachVerificationStatus: Status
-  setApproachVerificationStatus: (status: Status) => void
+  approachVerificationStatus: ApproachVerificationStatus
+  setApproachVerificationStatus: (status: ApproachVerificationStatus) => void
   badApproaches: number[]
   badDetectors: string[]
   setBadApproaches: (approaches: number[]) => void
