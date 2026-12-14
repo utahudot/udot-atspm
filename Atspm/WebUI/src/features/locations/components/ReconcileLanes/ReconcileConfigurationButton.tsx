@@ -83,7 +83,7 @@ export default function ReconcileConfigurationButton({
         onClick={() => {
           if (lanesEnabled) {
             setOpen(true)
-            if (approachReport != null) return
+            setTab('approaches')
           }
           void onReconcileApproaches()
         }}

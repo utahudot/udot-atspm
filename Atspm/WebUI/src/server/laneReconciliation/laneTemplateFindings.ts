@@ -1,3 +1,4 @@
+import { directionCode } from '../directionCode'
 import type {
   LaneApproachInput,
   LaneComparisonInput,
@@ -16,10 +17,6 @@ import {
 type Assignment = { approach: LaneApproachInput; detector: LaneDetectorInput }
 type TemplateAssignment = Assignment & TemplateDetectorMatch
 type Finding = { supported: boolean; context: string }
-
-const directions = ['NA', 'NB', 'SB', 'EB', 'WB', 'NE', 'NW', 'SE', 'SW']
-const directionCode = (value: unknown) =>
-  typeof value === 'number' ? directions[value] : value
 
 function sameApproach(current: LaneApproachInput, reference: LaneApproachInput) {
   const currentDirection = directionCode(current.directionTypeId)

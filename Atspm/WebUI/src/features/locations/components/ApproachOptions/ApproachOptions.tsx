@@ -159,13 +159,16 @@ const ApproachOptions = () => {
     { enabled: Boolean(templateApproaches && (phases.length || overlaps.length || channels.length)), retry: false }
   )
 
-  const changeReconciliationDate = (date: string) => {
-    if (!date || date === reconciliationDate) return
-
-    setReconciliationDate(date)
+  const clearApproachReport = useCallback(() => {
     setApproachResult(undefined)
     setBadApproaches([])
     setBadDetectors([])
+  }, [setBadApproaches, setBadDetectors])
+
+  const changeReconciliationDate = (date: string) => {
+    if (!date || date === reconciliationDate) return
+    setReconciliationDate(date)
+    clearApproachReport()
   }
 
   const combinedLocation = useMemo(
@@ -211,6 +214,7 @@ const ApproachOptions = () => {
   const handleSyncLocation = useCallback(async () => {
     if (!location?.id) return
 
+    clearApproachReport()
     try {
       const response = await syncLocation({ locationId: location.id, date: reconciliationDate })
       const removedApproachIds = response.removedApproachIds ?? []
@@ -259,6 +263,7 @@ const ApproachOptions = () => {
   }, [
     addNotification,
     approaches,
+    clearApproachReport,
     location?.id,
     reconciliationDate,
     setBadApproaches,

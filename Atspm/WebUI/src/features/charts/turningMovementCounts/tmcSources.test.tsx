@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from 'react-query'
 import { getCharts, useCharts } from '../api/getCharts'
 import { ChartType } from '../common/types'
 import { TmcSourceOptions } from './components/TmcSourceOptions'
-import { formatDecoderLabel, groupTmcSources } from './useTmcSources'
+import { formatDecoderLabel, groupTmcSources, useTmcSources } from './useTmcSources'
 
 jest.mock('@/lib/axios', () => ({
   reportsRequest: jest.fn(),
@@ -116,6 +116,22 @@ test.each([false, undefined])('feature flag %s hides sources and does not fetch 
   await waitFor(() => expect(client.isFetching()).toBe(0))
   expect(devices).not.toHaveBeenCalled()
   expect(screen.queryByText('Count source')).not.toBeInTheDocument()
+})
+
+test('reports a decoder catalog failure and restores configured sources on retry', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { useErrorBoundary: true } } })
+  request.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('Unavailable'))
+  const location = { id: 9, devices: [{
+    ...camera(1), TmcDecoder: undefined, deviceConfiguration: { decoders: ['VisionCameraAPI'] },
+  }] } as any
+  const { result } = renderHook(() => useTmcSources(location), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+  await waitFor(() => expect(result.current.catalogError).toBe(true))
+  await act(async () => { await result.current.retryCatalog() })
+  await waitFor(() => expect(result.current.catalogError).toBe(false))
+  expect(result.current.sources[1].decoder).toBe('VisionCameraAPI')
+  client.clear()
 })
 
 test('feature discovery failure hides even preloaded camera sources', async () => {

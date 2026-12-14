@@ -44,7 +44,7 @@ export function useTmcDecoderCatalog(enabled = true) {
         url: '/api/v1/TurningMovementCounts/decoders',
         method: 'GET',
       }),
-    { enabled, staleTime: 60000, retry: false }
+    { enabled, staleTime: 60000, retry: false, useErrorBoundary: false }
   )
 }
 
@@ -104,7 +104,8 @@ export function useTmcSources(location?: Location | null, enabled = true) {
     getTmcDeviceSourcesEnabled,
     { enabled, staleTime: TMC_DEVICE_SOURCES_FLAG_STALE_TIME }
   )
-  const catalog = useTmcDecoderCatalog(enabled && flag.data === true)
+  const devicesEnabled = enabled && flag.data === true
+  const catalog = useTmcDecoderCatalog(devicesEnabled)
   const loaded =
     Array.isArray(location?.devices) &&
     location.devices.every(
@@ -122,7 +123,7 @@ export function useTmcSources(location?: Location | null, enabled = true) {
   )
   const loadingDevices = !loaded && !!location?.id && flag.data === true && devices.isLoading
   const sources =
-    enabled && flag.data === true && !catalog.isLoading && !loadingDevices
+    devicesEnabled && !catalog.isLoading && !loadingDevices
       ? groupTmcSources(
           normalizeTmcDevices(
             loaded ? location?.devices : devices.data ?? location?.devices
@@ -132,6 +133,8 @@ export function useTmcSources(location?: Location | null, enabled = true) {
       : [ATSPM_SOURCE]
   return {
     sources,
+    catalogError: devicesEnabled && catalog.isError,
+    retryCatalog: catalog.refetch,
     loading: flag.isLoading || catalog.isLoading || loadingDevices,
   }
 }

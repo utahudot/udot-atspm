@@ -597,6 +597,26 @@ it.each([
   }
 )
 
+it('refreshes the approach report on every open even when a previous report exists', async () => {
+  const reconcile = jest.fn().mockResolvedValue(undefined)
+  render(
+    <ReconcileConfigurationButton
+      date="2026-10-01"
+      onDateChange={jest.fn()}
+      devices={[{ id: 7, laneDecoders: ['VisionCameraAPI'], canReadZones: true }]}
+      onReconcileApproaches={reconcile}
+      approachesBusy={false}
+      approachReport={<div>Previous report</div>}
+    />
+  )
+  const open = screen.getByRole('button', { name: 'Reconcile Approaches' })
+  fireEvent.click(open)
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  fireEvent.click(open)
+  expect(reconcile).toHaveBeenCalledTimes(2)
+})
+
 it('keeps lane findings across tab switches after a draft is canceled', async () => {
   const client = await openReview()
   fireEvent.click(screen.getByRole('button', { name: 'Add Channel 65 zone Lane Alpha Through' }))

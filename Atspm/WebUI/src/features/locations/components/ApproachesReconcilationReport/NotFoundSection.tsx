@@ -107,11 +107,16 @@ export default function NotFoundSection({
   const allEvaluated = conversionDetectors.every(detector => countFor(detector) !== undefined)
   const canDeleteInactive = allEvaluated && inactiveDetectors.length > 0 &&
     inactiveDetectors.length < conversionDetectors.length
-  const conversionOptions = conversion?.permissiveConversion?.options.filter(option =>
-    approaches.some(approach => approach.id === option.approachId && !approach.isNew &&
-      Number(approach.protectedPhaseNumber) === option.phaseNumber &&
-      !approach.isProtectedPhaseOverlap)
-  ) ?? []
+  const availableDestinations = (assignment: MissingPhaseAssignment | null) =>
+    assignment?.permissiveConversion?.options.filter(option => {
+      const target = approaches.find(approach => approach.id === option.approachId)
+      if (!target || target.isNew || target.isProtectedPhaseOverlap ||
+          Number(target.protectedPhaseNumber) !== option.phaseNumber) return false
+
+      const phase = Number(target.permissivePhaseNumber ?? 0)
+      return phase === 0 || (!target.isPermissivePhaseOverlap && phase === option.opposingPhaseNumber)
+    }) ?? []
+  const conversionOptions = availableDestinations(conversion)
   const selectedPermissive = conversionOptions.find(option =>
     String(option.approachId) === permissiveApproachId
   )
@@ -492,8 +497,8 @@ export default function NotFoundSection({
                   .map((missing) => {
                     const { role, isOverlap, phaseNumber } = missing.assignment
                     const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
-                    const canTransfer = transferPermissiveDetectors && missing.assignment.permissiveConversion &&
-                      !approach.isNew && approach.detectors.length > 0
+                    const canTransfer = transferPermissiveDetectors && !approach.isNew &&
+                      approach.detectors.length > 0 && availableDestinations(missing.assignment).length > 0
                     return (
                       <Stack
                         key={missing.id}

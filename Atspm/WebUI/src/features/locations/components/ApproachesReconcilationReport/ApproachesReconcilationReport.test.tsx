@@ -43,13 +43,13 @@ beforeEach(() => {
 
 it('uses exact template assignments for found vehicle phases, overlaps, and detector channels', () => {
   const response = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() }
-  const through = { protectedPhaseNumber: 2, directionTypeId: 'NB' }
+  const through = { protectedPhaseNumber: 2, directionTypeId: 'SB' }
   matchTemplate({
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: {
       phases: [2, 4], overlaps: [2, 5], channels: [8, 16, 40, 209],
-      approaches: [{ ...through, id: 42 }],
+      approaches: [{ ...through, directionTypeId: 2, id: 42 }],
       template: [
         { ...through, permissivePhaseNumber: 5, isPermissivePhaseOverlap: true,
           detectors: [{ detectorChannel: 8 }, { detectorChannel: 16 }] },
@@ -282,7 +282,9 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
     approaches: [
       left,
       { id: 12, description: 'EBT PH4', protectedPhaseNumber: 4, detectors: [] },
-      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, detectors: [] },
+      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, permissivePhaseNumber: 4, detectors: [] },
+      { id: 14, protectedPhaseNumber: 2, permissivePhaseNumber: 3, detectors: [] },
+      { id: 15, protectedPhaseNumber: 6, permissivePhaseNumber: 2, isPermissivePhaseOverlap: true, detectors: [] },
     ],
   } as any)
   render(<ApproachesReconcilationReport categories={{
@@ -294,6 +296,8 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
         options: [
           { approachId: 12, phaseNumber: 4, description: 'EBT PH4', opposingPhaseNumber: 8 },
           { approachId: 13, phaseNumber: 8, description: 'WBT PH8', opposingPhaseNumber: 4 },
+          { approachId: 14, phaseNumber: 2, description: 'NBT', opposingPhaseNumber: 6 },
+          { approachId: 15, phaseNumber: 6, description: 'SBT', opposingPhaseNumber: 2 },
         ],
         defaultApproachId: 12,
       },
@@ -313,6 +317,7 @@ it.each([false, true, undefined])('saves the selected transfer with selective de
     expect(dialog.getByRole('alert')).toHaveTextContent('119 with zero activations')
   }
   fireEvent.mouseDown(phase)
+  expect(screen.getAllByRole('option')).toHaveLength(2)
   fireEvent.click(screen.getByRole('option', { name: 'Phase 8 · WBT PH8' }))
   expect(dialog.getByText('Permissive phase to save: 4 (opposing through phase)')).toBeVisible()
   fireEvent.click(dialog.getByRole('button', { name: 'Convert to permissive' }))

@@ -1,3 +1,4 @@
+import { directionCode } from '@/server/directionCode'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { z } from 'zod'
 
@@ -7,7 +8,7 @@ const assignment = z.object({
   isProtectedPhaseOverlap: z.boolean().nullish(),
   permissivePhaseNumber: number.nullish(),
   isPermissivePhaseOverlap: z.boolean().nullish(),
-  directionTypeId: z.union([z.string(), number]).nullish(),
+  directionTypeId: z.union([z.string(), number]).nullish().transform(directionCode),
 })
 const request = z.object({
   phases: z.array(number).max(256),
