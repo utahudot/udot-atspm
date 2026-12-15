@@ -2603,7 +2603,9 @@
                 "description": "SBT PH6"
               }
             ],
-            "defaultApproachId": 13
+            "defaultApproachId": 13,
+            "fyaDetected": false,
+            "opposingApproachId": 12
           }
         }
       ],
@@ -2613,7 +2615,7 @@
   },
   {
     "name": "Review SBL PH1 with FYA activity",
-    "explanation": "Keep observed phase 1 and add same-direction permissive phase 6 after manual review of FYA activity.",
+    "explanation": "Keep observed phase 1 and default to opposing through phase 2 after manual review of FYA activity.",
     "location": {
       "id": 990001,
       "locationIdentifier": "MOCK",
@@ -2744,7 +2746,9 @@
                 "description": "SBT PH6"
               }
             ],
-            "defaultApproachId": 13
+            "defaultApproachId": 13,
+            "fyaDetected": true,
+            "opposingApproachId": 12
           }
         }
       ],

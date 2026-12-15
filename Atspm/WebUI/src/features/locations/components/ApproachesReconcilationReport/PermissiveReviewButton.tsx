@@ -19,7 +19,7 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
   const { addNotification } = useNotificationStore()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('')
-  const [throughId, setThroughId] = useState('')
+  const [overrideId, setOverrideId] = useState<string>()
   const { phaseNumber, permissiveConversion } = review
   const turn = approaches.find(a => a.id === review.approachId)
   if (!turn || turn.isNew || !turn.detectors.length || turn.isProtectedPhaseOverlap ||
@@ -32,6 +32,11 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
   )
   if (!options.length) return null
 
+  const useOpposing = mode === 'both' && permissiveConversion.fyaDetected
+  const defaultId = useOpposing
+    ? permissiveConversion.opposingApproachId
+    : permissiveConversion.defaultApproachId
+  const throughId = overrideId ?? String(defaultId ?? '')
   const selected = options.find(option => String(option.approachId) === throughId)
   const apply = () => {
     if (!selected || !mode) return
@@ -53,7 +58,7 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
         variant="outlined"
         onClick={() => {
           setMode('')
-          setThroughId(String(permissiveConversion.defaultApproachId ?? ''))
+          setOverrideId(undefined)
           setOpen(true)
         }}
       >
@@ -67,19 +72,29 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
               {turn.description || 'Left turn'} will keep all its detectors. The through approach will stay unchanged.
             </Typography>
             <Alert severity={observed ? 'info' : 'warning'}>
-              {observed
-                ? `Protected phase ${phaseNumber} was observed. Confirm that the flashing yellow arrow applies to this turn.`
-                : `Protected phase ${phaseNumber} was not observed on the selected date. Confirm the signal operation before choosing.`}
+              Protected phase {phaseNumber} was {observed ? 'observed' : 'not observed'} on the selected date.
+              {permissiveConversion.fyaDetected || observed
+                ? ' Confirm that the flashing yellow arrow applies to this turn.'
+                : ' Confirm the signal operation before choosing.'}
             </Alert>
-            <RadioGroup aria-label="Left-turn operation" value={mode} onChange={event => setMode(event.target.value)}>
+            <RadioGroup
+              aria-label="Left-turn operation"
+              value={mode}
+              onChange={event => {
+                setMode(event.target.value)
+                setOverrideId(undefined)
+              }}
+            >
               <FormControlLabel value="both" control={<Radio />} label={`Protected/permissive (keep protected phase ${phaseNumber})`} />
               <FormControlLabel value="only" control={<Radio />} label="Permissive only (set protected phase to 0)" />
             </RadioGroup>
             <TextField
               select
               label="Permissive phase"
-              value={selected ? throughId : ''}
-              onChange={event => setThroughId(event.target.value)}
+              disabled={!mode}
+              helperText={mode && !selected ? 'Choose a through phase to continue.' : undefined}
+              value={mode && selected ? throughId : ''}
+              onChange={event => setOverrideId(event.target.value)}
             >
               {options.map(option => (
                 <MenuItem key={option.approachId} value={String(option.approachId)}>

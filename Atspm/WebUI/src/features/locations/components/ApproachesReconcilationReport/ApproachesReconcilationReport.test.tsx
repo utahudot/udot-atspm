@@ -310,10 +310,15 @@ const missing = [
 ]
 
 it.each([
-  { defaultId: 12, selectedPhase: 6, keepProtected: false },
-  { defaultId: 12, selectedPhase: 6, keepProtected: true },
-  { defaultId: null, selectedPhase: 2, keepProtected: false },
-])('converts the left turn in place with default approach $defaultId and keepProtected=$keepProtected', ({ defaultId, selectedPhase, keepProtected }) => {
+  { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: false, opposing: 13 },
+  { defaultId: 12, selectedPhase: 6, keepProtected: true, fya: false, opposing: 13 },
+  { defaultId: null, selectedPhase: 2, keepProtected: false, fya: false, opposing: 13 },
+  { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: true, opposing: 13 },
+  { defaultId: 12, selectedPhase: 2, keepProtected: true, fya: true, opposing: 13 },
+  { defaultId: 12, selectedPhase: 2, keepProtected: true, fya: true, opposing: null },
+])('converts in place with FYA=$fya, protected=$keepProtected, same=$defaultId, opposing=$opposing', ({
+  defaultId, selectedPhase, keepProtected, fya, opposing,
+}) => {
   const left = { ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1 }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
   const through = [
@@ -330,6 +335,8 @@ it.each([
       permissiveConversion: {
         options: through.map(a => ({ approachId: a.id, phaseNumber: a.protectedPhaseNumber, description: a.description })),
         defaultApproachId: defaultId,
+        fyaDetected: fya,
+        opposingApproachId: opposing,
       },
     }],
   }} />)
@@ -340,8 +347,8 @@ it.each([
   const confirm = dialog.getByRole('button', { name: 'Apply' })
   expect(confirm).toBeDisabled()
   fireEvent.click(dialog.getByRole('radio', { name: keepProtected ? /Protected\/permissive/ : /Permissive only/ }))
-  if (defaultId) {
-    expect(phase).toHaveTextContent('Phase 6 · SBT PH6')
+  if (keepProtected && fya ? opposing : defaultId) {
+    expect(phase).toHaveTextContent(`Phase ${selectedPhase} ·`)
   } else {
     expect(confirm).toBeDisabled()
     fireEvent.mouseDown(phase)

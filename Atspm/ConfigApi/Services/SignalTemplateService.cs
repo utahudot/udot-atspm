@@ -15,6 +15,7 @@
 // limitations under the License.
 #endregion
 
+using Utah.Udot.Atspm.Business.ApproachVolume;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
@@ -151,6 +152,15 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             var throughApproaches = sourceLocation.Approaches.Where(approach =>
                 !approach.IsProtectedPhaseOverlap && approach.ProtectedPhaseNumber > 0 &&
                 approach.HasThroughDetectors() && Observed(approach.ProtectedPhaseNumber, false)).ToArray();
+            var throughOptions = throughApproaches.Select(a =>
+                new PermissivePhaseOptionDto(a.Id, a.ProtectedPhaseNumber, a.Description)).ToArray();
+            int? UniqueThroughId(DirectionTypes direction)
+            {
+                if (direction == DirectionTypes.NA) return null;
+                var matches = throughApproaches.Where(a => a.DirectionTypeId == direction).ToArray();
+                return matches.Length == 1 ? matches[0].Id : null;
+            }
+
             var permissiveReviews = new List<PermissiveReviewDto>();
             foreach (var approach in sourceLocation.Approaches)
             {
@@ -171,12 +181,9 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     detectorActivationCounts.GetValueOrDefault(d.DetectorChannel) > 0))
                     continue;
 
-                var sameDirection = throughApproaches.Where(a => approach.DirectionTypeId != DirectionTypes.NA &&
-                    a.DirectionTypeId == approach.DirectionTypeId).ToArray();
-                var conversion = new PermissiveConversionDto(
-                    throughApproaches.Select(a => new PermissivePhaseOptionDto(
-                        a.Id, a.ProtectedPhaseNumber, a.Description)).ToArray(),
-                    sameDirection.Length == 1 ? sameDirection[0].Id : null);
+                var direction = approach.DirectionTypeId;
+                var conversion = new PermissiveConversionDto(throughOptions, UniqueThroughId(direction),
+                    fyaIdentifiers.Count > 0, UniqueThroughId(ApproachVolumeService.GetOpposingDirection(direction)));
                 if (missingProtected == null)
                     permissiveReviews.Add(new(approach.Id, approach.ProtectedPhaseNumber, conversion));
                 else

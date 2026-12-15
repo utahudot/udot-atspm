@@ -48,6 +48,8 @@ public class SignalTemplateServiceTests
             Assert.AreEqual(11, review.ApproachId);
             Assert.AreEqual(1, review.PhaseNumber);
             Assert.AreEqual(12, review.PermissiveConversion.DefaultApproachId);
+            Assert.IsTrue(review.PermissiveConversion.FyaDetected);
+            Assert.IsNull(review.PermissiveConversion.OpposingApproachId);
         }
     }
 
@@ -91,6 +93,14 @@ public class SignalTemplateServiceTests
         var conversion = report.MissingPhaseAssignments.Single(item => item.ApproachId == 7).PermissiveConversion!;
 
         Assert.AreEqual(10, conversion.DefaultApproachId);
+        Assert.IsFalse(conversion.FyaDetected);
+        Assert.AreEqual(12, conversion.OpposingApproachId);
+        var withFya = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 10), E(1, 12), E(32, 9), E(82, 7) });
+        var review = withFya.MissingPhaseAssignments.Single(a => a.ApproachId == 7).PermissiveConversion!;
+        Assert.IsTrue(review.FyaDetected);
+        Assert.AreEqual(10, review.DefaultApproachId);
+        Assert.AreEqual(12, review.OpposingApproachId);
         Assert.AreEqual(10, conversion.Options.Single(o => o.ApproachId == conversion.DefaultApproachId).PhaseNumber);
         CollectionAssert.AreEqual(new[] { 10, 12, 14 }, conversion.Options.Select(option => option.PhaseNumber).ToArray());
         Assert.IsNull(report.MissingPhaseAssignments.Single(item => item.ApproachId == 16).PermissiveConversion);

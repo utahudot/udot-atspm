@@ -621,10 +621,20 @@ for (const scenario of approachScenarios) {
         if (observedReview) await expect(card).toHaveCount(0)
         await review.click()
         const dialog = page.getByRole('dialog', { name: 'Review permissive operation', exact: true })
-        await expect(dialog.getByRole('combobox', { name: 'Permissive phase' })).toContainText('Phase 6 · SBT PH6')
+        const phase = dialog.getByRole('combobox', { name: 'Permissive phase' })
         const apply = dialog.getByRole('button', { name: 'Apply' })
         await expect(apply).toBeDisabled()
         await dialog.getByRole('radio', { name: /Permissive only/ }).check()
+        await expect(phase).toContainText('Phase 6 · SBT PH6')
+        await dialog.getByRole('radio', { name: /Protected\/permissive/ }).check()
+        await expect(phase).toContainText(observedReview ? 'Phase 2 · NBT PH2' : 'Phase 6 · SBT PH6')
+        if (observedReview) {
+          await phase.click()
+          await page.getByRole('option', { name: 'Phase 6 · SBT PH6' }).click()
+          await expect(phase).toContainText('Phase 6 · SBT PH6')
+        }
+        await dialog.getByRole('radio', { name: /Permissive only/ }).check()
+        await expect(phase).toContainText('Phase 6 · SBT PH6')
         await dialog.getByRole('button', { name: 'Cancel' }).click()
         await review.click()
         await expect(apply).toBeDisabled()
@@ -632,7 +642,7 @@ for (const scenario of approachScenarios) {
         await apply.click()
         await expect(review).toHaveCount(0)
         target.protectedPhaseNumber = observedReview ? 1 : 0
-        target.permissivePhaseNumber = 6
+        target.permissivePhaseNumber = observedReview ? 2 : 6
         continue
       }
       const retainedVehicle = ['protected', 'permissive'].some(role =>
@@ -676,7 +686,8 @@ for (const scenario of approachScenarios) {
     }
     if (scenario.name.includes('SBL PH1')) {
       expect(state.writes.find(a => a.id === 11)).toMatchObject({
-        protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0, permissivePhaseNumber: 6,
+        protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
+        permissivePhaseNumber: result.permissiveReviews?.length ? 2 : 6,
         detectors: [
           { id: 1038, approachId: 11, detectorChannel: 38 },
           { id: 1338, approachId: 11, detectorChannel: 338 },

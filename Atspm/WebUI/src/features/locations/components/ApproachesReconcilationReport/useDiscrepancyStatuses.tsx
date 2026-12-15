@@ -13,6 +13,8 @@ export interface MissingPhaseAssignment {
 export interface PermissiveConversion {
   options: { approachId: number; phaseNumber: number; description: string }[]
   defaultApproachId: number | null
+  fyaDetected?: boolean
+  opposingApproachId?: number | null
 }
 
 export interface PermissiveReview {
