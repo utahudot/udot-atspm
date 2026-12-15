@@ -132,7 +132,8 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             bool CanEvaluate(Approach a) =>
                 (a.ProtectedPhaseNumber <= 0 || Evidence(a.IsProtectedPhaseOverlap).Count > 0) &&
                 (a.PermissivePhaseNumber is null or <= 0 || Evidence(a.IsPermissivePhaseOverlap).Count > 0) &&
-                (PedestrianPhase(a) is null or <= 0 || Evidence(a.IsPedestrianPhaseOverlap, true).Count > 0) &&
+                (sourceLocation.PedsAre1to1 || a.PedestrianPhaseNumber is null or <= 0 ||
+                    Evidence(a.IsPedestrianPhaseOverlap, true).Count > 0) &&
                 (!a.Detectors.Any() || detectorChannelsInUse.Count > 0);
 
             var missingAssignments = new List<MissingPhaseAssignmentDto>();
@@ -151,7 +152,8 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
 
             var throughApproaches = sourceLocation.Approaches.Where(approach =>
                 !approach.IsProtectedPhaseOverlap && approach.ProtectedPhaseNumber > 0 &&
-                approach.HasThroughDetectors() && Observed(approach.ProtectedPhaseNumber, false)).ToArray();
+                approach.HasThroughDetectors() && Observed(approach.ProtectedPhaseNumber, false))
+                .DistinctBy(a => (a.DirectionTypeId, a.ProtectedPhaseNumber)).ToArray();
             var throughOptions = throughApproaches.Select(a =>
                 new PermissivePhaseOptionDto(a.Id, a.ProtectedPhaseNumber, a.Description)).ToArray();
             int? UniqueThroughId(DirectionTypes direction)

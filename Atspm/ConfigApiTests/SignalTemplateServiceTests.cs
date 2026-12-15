@@ -53,6 +53,62 @@ public class SignalTemplateServiceTests
         }
     }
 
+    private static Approach ApproachFor(int phase, DirectionTypes direction, MovementTypes movement, int? id = null) =>
+        new()
+        {
+            Id = id ?? phase, ProtectedPhaseNumber = phase, DirectionTypeId = direction,
+            Detectors = [new Detector { DetectorChannel = id ?? phase, MovementType = movement }]
+        };
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OneToOneWithoutPedestrianCallsStillReviewsActiveTurnsAndUnusedApproaches(bool protectedObserved)
+    {
+        var site = Site(ApproachFor(1, DirectionTypes.SB, MovementTypes.L),
+            ApproachFor(6, DirectionTypes.SB, MovementTypes.T),
+            ApproachFor(3, DirectionTypes.WB, MovementTypes.L));
+        site.PedsAre1to1 = true;
+        var events = new List<IndianaEvent> { E(1, 6), E(32, 9), E(82, 1), E(82, 6) };
+        if (protectedObserved) events.Add(E(1, 1));
+
+        var report = SignalTemplateService.ModifyLocationWithEvents(site, events);
+        var conversion = protectedObserved
+            ? report.PermissiveReviews?.Single().PermissiveConversion
+            : report.MissingPhaseAssignments.Single(a => a.ApproachId == 1).PermissiveConversion;
+
+        Assert.AreEqual(6, conversion?.DefaultApproachId);
+        CollectionAssert.AreEqual(new[] { 3 }, report.RemovedApproachIds);
+    }
+
+    [TestMethod]
+    public void SeparatePedestrianAssignmentStillRequiresEvidenceForRemoval()
+    {
+        var site = Site(new Approach { Id = 1, ProtectedPhaseNumber = 1, PedestrianPhaseNumber = 3 });
+        site.PedsAre1to1 = false;
+        var report = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(1, 6) });
+
+        Assert.AreEqual(0, report.RemovedApproachIds.Count);
+        Assert.AreEqual(ComparisonStatus.NoData, report.CategoryStatus.PedestrianPhases);
+    }
+
+    [TestMethod]
+    public void SharedThroughPhasesSupplyOneOptionAndDefaultPerDirection()
+    {
+        var site = Site(ApproachFor(1, DirectionTypes.SB, MovementTypes.L),
+            ApproachFor(6, DirectionTypes.SB, MovementTypes.T),
+            ApproachFor(6, DirectionTypes.SB, MovementTypes.TR, 16),
+            ApproachFor(2, DirectionTypes.NB, MovementTypes.T),
+            ApproachFor(2, DirectionTypes.NB, MovementTypes.TR, 12));
+        var report = SignalTemplateService.ModifyLocationWithEvents(site,
+            new[] { E(1, 1), E(1, 2), E(1, 6), E(32, 9), E(82, 1) });
+        var conversion = report.PermissiveReviews!.Single().PermissiveConversion;
+
+        Assert.AreEqual(2, conversion.Options.Count);
+        Assert.AreEqual(6, conversion.Options.Single(o => o.ApproachId == conversion.DefaultApproachId).PhaseNumber);
+        Assert.AreEqual(2, conversion.Options.Single(o => o.ApproachId == conversion.OpposingApproachId).PhaseNumber);
+    }
+
     [TestMethod]
     public void AmbiguousThroughPhasesRequireAnExplicitChoice()
     {
@@ -71,10 +127,6 @@ public class SignalTemplateServiceTests
     [TestMethod]
     public void MissingLeftTurnDefaultsToItsObservedSameDirectionThroughPhase()
     {
-        static Approach ApproachFor(int phase, DirectionTypes direction, MovementTypes movement) =>
-            new() { Id = phase, ProtectedPhaseNumber = phase, DirectionTypeId = direction,
-                Detectors = new List<Detector> { new() { DetectorChannel = phase, MovementType = movement } } };
-
         var turn = ApproachFor(7, DirectionTypes.EB, MovementTypes.L);
         var site = Site(turn, ApproachFor(10, DirectionTypes.EB, MovementTypes.T),
             ApproachFor(12, DirectionTypes.WB, MovementTypes.TR),
