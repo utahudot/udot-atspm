@@ -147,7 +147,12 @@ const ApproachOptions = () => {
   const { data: zones = {}, isFetching: loadingZones, refetch: refreshZones } = useQuery(
     ['device-zones', location?.id, zoneDevices.map(device => device.id)],
     () => getZones(zoneDevices),
-    { enabled: showZones && zoneDevices.length > 0, cacheTime: 0, refetchOnWindowFocus: false }
+    {
+      enabled: showZones && zoneDevices.length > 0,
+      cacheTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }
   )
   const [wizardReviewLocationId, setWizardReviewLocationId] = useState<number>()
   const [reconciliationDate, setReconciliationDate] = useState(() =>

@@ -165,7 +165,7 @@ export function ApproachEditorGrid({
               col={4}
               rowCount={rowCount}
               colCount={colCount}
-              value={lockPeds ? approach.protectedPhaseNumber : approach.pedestrianPhaseNumber}
+              value={approach.pedestrianPhaseNumber ?? (lockPeds ? approach.protectedPhaseNumber : null)}
               onUpdate={(v) => handleUpdate('pedestrianPhaseNumber', v)}
               disabled={lockPeds}
             />

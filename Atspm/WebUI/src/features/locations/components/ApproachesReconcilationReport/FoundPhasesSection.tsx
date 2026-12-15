@@ -18,7 +18,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
-import { lockedPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
+import { lockedPedestrianFields, syncPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import type { ConfigApproach } from '../editLocation/locationStore'
 import type { FoundItemReference } from './ApproachesReconciliationView'
 import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
@@ -344,9 +344,7 @@ export default function FoundPhasesSection({
                     approach={draft}
                     pedsAre1to1={pedsAre1to1}
                     updateApproach={(updated) => {
-                      const next = pedsAre1to1 && !updated.isProtectedPhaseOverlap
-                        ? { ...updated, ...lockedPedestrianFields(updated.protectedPhaseNumber, draft) }
-                        : updated
+                      const next = syncPedestrianFields(draft, updated, pedsAre1to1)
                       setDrafts((current) =>
                         current.map((a, i) => (i === index ? next : a))
                       )

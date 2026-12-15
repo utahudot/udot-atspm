@@ -426,6 +426,8 @@ test('Get Zones remains available without a lane decoder', async ({
   await page.evaluate(() => {
     window.dispatchEvent(new Event('blur'))
     window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
   })
   const refresh = page.getByRole('button', { name: 'Get Zones', exact: true })
   await expect(refresh).toBeEnabled()

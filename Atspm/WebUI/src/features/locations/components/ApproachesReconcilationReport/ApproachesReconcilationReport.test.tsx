@@ -332,6 +332,29 @@ it('preserves pedestrian fields when attaching a protected overlap at a locked l
   ])
 })
 
+it.each([true, false])('keeps draft pedestrian detectors when clearing protected overlap (separate edits: %s)', (separate) => {
+  const approach = {
+    ...mixedApproach(), isProtectedPhaseOverlap: true,
+    pedestrianPhaseNumber: 4, pedestrianDetectors: '17,18',
+  }
+  const { setLocation, updateApproach } = useLocationStore.getState()
+  setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
+  const draft = { ...approach, pedestrianDetectors: '21' }
+  if (separate) updateApproach(draft)
+  updateApproach({ ...draft, isProtectedPhaseOverlap: false })
+  const { approaches, savedApproaches } = useLocationStore.getState()
+  expect(approaches[0]).toMatchObject({ pedestrianPhaseNumber: 3, pedestrianDetectors: '21' })
+  expect(savedApproaches[0]).toEqual(approach)
+})
+
+it('shows a stored pedestrian phase even when it differs from the locked protected phase', () => {
+  const approach = { ...mixedApproach(), pedestrianPhaseNumber: 8 }
+  useLocationStore.getState().setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
+  render(<ApproachesReconcilationReport categories={{ ...categories, missingPhaseAssignments: missing }} />)
+  const card = screen.getByRole('region', { name: 'Current configuration: Mixed approach' })
+  expect(within(card).getByText('8')).toBeVisible()
+})
+
 it.each([
   { locked: true, detectors: '3', expected: '6' },
   { locked: false, detectors: '3', expected: '3' },

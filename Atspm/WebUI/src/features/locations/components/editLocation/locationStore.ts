@@ -22,7 +22,7 @@ import {
   Location,
 } from '@/api/config'
 import { configRequest } from '@/lib/axios'
-import { lockedPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
+import { syncPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import { devtools } from 'zustand/middleware'
 import { createWithEqualityFn } from 'zustand/traditional'
 
@@ -162,7 +162,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateApproach: (updatedApproach) => {
-      const { approaches, location, savedApproaches } = get()
+      const { approaches, location } = get()
       const idx = approaches.findIndex((a) => a.id === updatedApproach.id)
 
       if (idx === -1) {
@@ -171,13 +171,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       }
 
       const copy = [...approaches]
-      const phase = updatedApproach.protectedPhaseNumber
-      copy[idx] = updatedApproach
-      if (location?.pedsAre1to1 && !updatedApproach.isProtectedPhaseOverlap &&
-          (phase !== approaches[idx].protectedPhaseNumber || approaches[idx].isProtectedPhaseOverlap)) {
-        const original = savedApproaches.find(a => a.id === updatedApproach.id) ?? approaches[idx]
-        copy[idx] = { ...updatedApproach, ...lockedPedestrianFields(phase, original) }
-      }
+      copy[idx] = syncPedestrianFields(approaches[idx], updatedApproach, location?.pedsAre1to1)
       set({ approaches: copy })
     },
 
