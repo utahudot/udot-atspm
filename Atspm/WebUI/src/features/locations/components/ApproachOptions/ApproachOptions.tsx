@@ -48,6 +48,7 @@ type SyncLocationResponse = {
   reconciliationWarnings?: string[]
   loggedButUnusedOverlapPhases?: number[] | null
   loggedButUnusedDetectorChannels?: number[] | null
+  permissiveReviews?: LocationDiscrepancyReport['permissiveReviews']
   missingPhaseAssignments?: LocationDiscrepancyReport['missingPhaseAssignments']
   removedApproachIds?: number[] | null
   removedDetectors?: Array<string | number> | null
@@ -254,6 +255,7 @@ const ApproachOptions = () => {
           foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
           warnings: response.reconciliationWarnings ?? [],
           notFoundApproaches,
+          permissiveReviews: response.permissiveReviews,
           missingPhaseAssignments: response.missingPhaseAssignments,
           foundDetectorChannels: response.loggedButUnusedDetectorChannels ?? [],
           notFoundDetectorChannels: removedDetectors,

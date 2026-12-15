@@ -610,16 +610,28 @@ for (const scenario of approachScenarios) {
 
     for (const before of scenario.location.approaches) {
       const missing = result.missingPhaseAssignments.filter(a => a.approachId === before.id)
-      if (!missing.length) continue
+      const observedReview = result.permissiveReviews?.some(r => r.approachId === before.id)
+      if (!missing.length && !observedReview) continue
       const target = expectedApproaches.find(a => a.id === before.id)
       const card = page.getByRole('region', { name: `Current configuration: ${before.description}` })
-      if (missing.some(a => a.permissiveConversion)) {
-        await card.getByRole('button', { name: 'Convert to permissive' }).click()
-        const conversion = page.getByRole('dialog', { name: 'Convert left turn to permissive' })
-        await expect(conversion.getByRole('combobox', { name: 'Permissive phase' })).toContainText('Phase 6 · SBT PH6')
-        await conversion.getByRole('button', { name: 'Convert to permissive' }).click()
-        await expect(card.getByRole('button', { name: 'Convert to permissive' })).toHaveCount(0)
-        target.protectedPhaseNumber = 0
+      if (observedReview || missing.some(a => a.permissiveConversion)) {
+        const review = observedReview
+          ? page.getByRole('button', { name: 'Review permissive operation for SBL PH1' })
+          : card.getByRole('button', { name: 'Review permissive operation' })
+        if (observedReview) await expect(card).toHaveCount(0)
+        await review.click()
+        const dialog = page.getByRole('dialog', { name: 'Review permissive operation', exact: true })
+        await expect(dialog.getByRole('combobox', { name: 'Permissive phase' })).toContainText('Phase 6 · SBT PH6')
+        const apply = dialog.getByRole('button', { name: 'Apply' })
+        await expect(apply).toBeDisabled()
+        await dialog.getByRole('radio', { name: /Permissive only/ }).check()
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await review.click()
+        await expect(apply).toBeDisabled()
+        await dialog.getByRole('radio', { name: observedReview ? /Protected\/permissive/ : /Permissive only/ }).check()
+        await apply.click()
+        await expect(review).toHaveCount(0)
+        target.protectedPhaseNumber = observedReview ? 1 : 0
         target.permissivePhaseNumber = 6
         continue
       }
@@ -662,9 +674,9 @@ for (const scenario of approachScenarios) {
       await expect.poll(() => state.writes.length).toBe(index + 1)
       await expect(page.getByText('Approach saved successfully', { exact: true }).first()).toBeVisible()
     }
-    if (scenario.name === 'Convert SBL PH1 to permissive') {
+    if (scenario.name.includes('SBL PH1')) {
       expect(state.writes.find(a => a.id === 11)).toMatchObject({
-        protectedPhaseNumber: 0, permissivePhaseNumber: 6,
+        protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0, permissivePhaseNumber: 6,
         detectors: [
           { id: 1038, approachId: 11, detectorChannel: 38 },
           { id: 1338, approachId: 11, detectorChannel: 338 },

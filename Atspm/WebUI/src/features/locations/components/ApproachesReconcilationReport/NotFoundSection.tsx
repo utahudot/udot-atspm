@@ -1,3 +1,4 @@
+import PermissiveReviewButton from './PermissiveReviewButton'
 import DeleteModal from '@/components/AdminTable/DeleteModal'
 import { useNotificationStore } from '@/stores/notifications'
 import {
@@ -87,8 +88,6 @@ export default function NotFoundSection({
     useLocationWizardStore()
   const [confirmRemoval, setConfirmRemoval] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ConfigApproach | null>(null)
-  const [conversion, setConversion] = useState<MissingPhaseAssignment | null>(null)
-  const [permissiveApproachId, setPermissiveApproachId] = useState('')
   const [detectorAction, setDetectorAction] = useState<{
     action: 'reassign' | 'delete'
     detectorId: number
@@ -99,36 +98,13 @@ export default function NotFoundSection({
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
   const [bulkDeleteRows, setBulkDeleteRows] = useState<MissingDetectorRow[] | null>(null)
-  const conversionApproach = approaches.find(approach => approach.id === conversion?.approachId)
-  const availableThroughPhases = (assignment: MissingPhaseAssignment | null) =>
-    assignment?.permissiveConversion?.options.filter(option =>
-      approaches.some(target => target.id === option.approachId && !target.isNew &&
-        !target.isProtectedPhaseOverlap && Number(target.protectedPhaseNumber) === option.phaseNumber)
-    ) ?? []
-  const conversionOptions = availableThroughPhases(conversion)
-  const selectedPermissive = conversionOptions.find(option =>
-    String(option.approachId) === permissiveApproachId
-  )
-  const canConvert = conversion && conversionApproach && selectedPermissive &&
-    Number(conversionApproach.protectedPhaseNumber) === conversion.phaseNumber &&
-    !conversionApproach.isProtectedPhaseOverlap
-
-  const applyPermissiveConversion = () => {
-    if (!canConvert) return
-
-    updateApproach({
-      ...conversionApproach,
-      protectedPhaseNumber: 0,
-      isProtectedPhaseOverlap: false,
-      permissivePhaseNumber: selectedPermissive.phaseNumber,
-      isPermissivePhaseOverlap: false,
-    })
-    if (!missingAssignments.some(a => a.approachId === conversion.approachId && a.role === 'pedestrian'))
-      setBadApproaches(badApproaches.filter(id => id !== conversion.approachId))
-    updateStatus(dk('NOT_FOUND_APP', conversion.approachId), 'ignored')
+  const applyPermissiveReview = (turn: ConfigApproach) => {
+    updateApproach(turn)
+    if (!turn.protectedPhaseNumber &&
+        !missingAssignments.some(a => a.approachId === turn.id && a.role === 'pedestrian'))
+      setBadApproaches(badApproaches.filter(id => id !== turn.id))
+    updateStatus(dk('NOT_FOUND_APP', turn.id), 'ignored')
     clear()
-    setConversion(null)
-    addNotification({ title: 'Permissive phase updated. Save the approach to apply the change.', type: 'info' })
   }
 
   const closeDetectorAction = () => {
@@ -484,8 +460,7 @@ export default function NotFoundSection({
                   .map((missing) => {
                     const { role, isOverlap, phaseNumber } = missing.assignment
                     const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
-                    const canOfferConversion = !approach.isNew &&
-                      approach.detectors.length > 0 && availableThroughPhases(missing.assignment).length > 0
+                    const conversion = missing.assignment.permissiveConversion
                     return (
                       <Stack
                         key={missing.id}
@@ -519,22 +494,18 @@ export default function NotFoundSection({
                           >
                             Remove {label}
                           </Button>
-                        ) : !canOfferConversion && (
+                        ) : !conversion && (
                           <Typography variant="body2">
                             Set a different vehicle phase or overlap to keep this approach.
                           </Typography>
                         )}
-                        {canOfferConversion && (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={() => {
-                              setConversion(missing.assignment)
-                              setPermissiveApproachId(String(missing.assignment.permissiveConversion?.defaultApproachId ?? ''))
-                            }}
-                          >
-                            Convert to permissive
-                          </Button>
+                        {conversion && (
+                          <PermissiveReviewButton
+                            review={{ ...missing.assignment, permissiveConversion: conversion }}
+                            observed={false}
+                            approaches={approaches}
+                            onApply={applyPermissiveReview}
+                          />
                         )}
                       </Stack>
                     )
@@ -641,38 +612,6 @@ export default function NotFoundSection({
           )}
         </Stack>
       </Paper>
-      <Dialog open={!!conversion} onClose={() => setConversion(null)} aria-labelledby="permissive-conversion-title">
-        <DialogTitle id="permissive-conversion-title">Convert left turn to permissive</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <Typography>
-              Keep {conversionApproach?.description || 'this left turn'} and all its detectors.
-              Set the protected phase to 0 and use the selected through phase for permissive operation.
-            </Typography>
-            <TextField
-              select
-              label="Permissive phase"
-              value={selectedPermissive ? permissiveApproachId : ''}
-              onChange={(event) => setPermissiveApproachId(event.target.value)}
-            >
-              {conversionOptions.map(option => (
-                <MenuItem key={option.approachId} value={String(option.approachId)}>
-                  Phase {option.phaseNumber} · {option.description}
-                </MenuItem>
-              ))}
-            </TextField>
-            <Typography variant="body2">
-              Confirm permissive-only operation before saving. The through approach will stay unchanged.
-            </Typography>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConversion(null)}>Cancel</Button>
-          <Button variant="contained" disabled={!canConvert} onClick={applyPermissiveConversion}>
-            Convert to permissive
-          </Button>
-        </DialogActions>
-      </Dialog>
       <Dialog open={confirmRemoval} onClose={() => { if (!saving) setConfirmRemoval(false) }}>
         <DialogTitle>Remove selected assignments and detectors?</DialogTitle>
         <DialogContent>

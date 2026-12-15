@@ -14,6 +14,43 @@ public class SignalTemplateServiceTests
     private static Location Site(params Approach[] approaches) => new() { Id = 1, LocationIdentifier = "Mock", Approaches = approaches.ToList() };
     private static IndianaEvent E(short code, short number) => new() { EventCode = code, EventParam = number };
 
+    [DataTestMethod]
+    [DataRow(32, true, false, true)]
+    [DataRow(33, true, false, true)]
+    [DataRow(32, false, false, false)]
+    [DataRow(32, true, true, false)]
+    [DataRow(90, true, false, false)]
+    public void ObservedLeftTurnReviewIsSeparateFromMissingAssignments(
+        int code, bool active, bool configured, bool expectReview)
+    {
+        var turn = new Approach
+        {
+            Id = 11, ProtectedPhaseNumber = 1, DirectionTypeId = DirectionTypes.SB,
+            PermissivePhaseNumber = configured ? 6 : null,
+            Detectors = [new Detector { DetectorChannel = 38, MovementType = MovementTypes.L }]
+        };
+        var through = new Approach
+        {
+            Id = 12, ProtectedPhaseNumber = 6, DirectionTypeId = DirectionTypes.SB,
+            Detectors = [new Detector { DetectorChannel = 36, MovementType = MovementTypes.T }]
+        };
+        var events = new List<IndianaEvent> { E(1, 1), E(1, 6), E(82, 36), E((short)code, 9) };
+        if (active) events.Add(E(82, 38));
+        var report = SignalTemplateService.ModifyLocationWithEvents(Site(turn, through), events);
+
+        Assert.AreEqual(ComparisonStatus.Matched, report.CategoryStatus.VehiclePhases);
+        Assert.AreEqual(0, report.MissingPhaseAssignments.Count);
+        Assert.AreEqual(0, report.RemovedApproachIds.Count);
+        Assert.AreEqual(expectReview, report.PermissiveReviews != null);
+        if (expectReview)
+        {
+            var review = report.PermissiveReviews!.Single();
+            Assert.AreEqual(11, review.ApproachId);
+            Assert.AreEqual(1, review.PhaseNumber);
+            Assert.AreEqual(12, review.PermissiveConversion.DefaultApproachId);
+        }
+    }
+
     [TestMethod]
     public void AmbiguousThroughPhasesRequireAnExplicitChoice()
     {

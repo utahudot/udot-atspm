@@ -310,9 +310,10 @@ const missing = [
 ]
 
 it.each([
-  { defaultId: 12, selectedPhase: 6 },
-  { defaultId: null, selectedPhase: 2 },
-])('converts the left turn in place with default approach $defaultId', ({ defaultId, selectedPhase }) => {
+  { defaultId: 12, selectedPhase: 6, keepProtected: false },
+  { defaultId: 12, selectedPhase: 6, keepProtected: true },
+  { defaultId: null, selectedPhase: 2, keepProtected: false },
+])('converts the left turn in place with default approach $defaultId and keepProtected=$keepProtected', ({ defaultId, selectedPhase, keepProtected }) => {
   const left = { ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1 }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
   const through = [
@@ -333,10 +334,12 @@ it.each([
     }],
   }} />)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Convert to permissive' }))
-  const dialog = within(screen.getByRole('dialog', { name: 'Convert left turn to permissive' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Review permissive operation' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Review permissive operation' }))
   const phase = dialog.getByRole('combobox', { name: 'Permissive phase' })
-  const confirm = dialog.getByRole('button', { name: 'Convert to permissive' })
+  const confirm = dialog.getByRole('button', { name: 'Apply' })
+  expect(confirm).toBeDisabled()
+  fireEvent.click(dialog.getByRole('radio', { name: keepProtected ? /Protected\/permissive/ : /Permissive only/ }))
   if (defaultId) {
     expect(phase).toHaveTextContent('Phase 6 · SBT PH6')
   } else {
@@ -347,13 +350,15 @@ it.each([
   fireEvent.click(confirm)
   const state = useLocationStore.getState()
   expect(state.approaches).toEqual([
-    { ...before[0], protectedPhaseNumber: 0, permissivePhaseNumber: selectedPhase,
+    { ...before[0], protectedPhaseNumber: keepProtected ? 1 : 0, permissivePhaseNumber: selectedPhase,
       isProtectedPhaseOverlap: false, isPermissivePhaseOverlap: false },
     ...before.slice(1),
   ])
   expect(state.hasUnsavedChanges()).toBe(true)
   expect(configRequest).not.toHaveBeenCalled()
-  expect(screen.queryByText('Not observed: protected phase 1.')).not.toBeInTheDocument()
+  const finding = screen.queryByText('Not observed: protected phase 1.')
+  if (keepProtected) expect(finding).toBeVisible()
+  else expect(finding).not.toBeInTheDocument()
 })
 
 it('prefills Found detector identifiers and keeps a manual identifier when the channel changes', () => {

@@ -76,6 +76,8 @@ namespace Utah.Udot.Atspm.ValueObjects
     public record PermissiveConversionDto(
         IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId);
 
+    public record PermissiveReviewDto(int ApproachId, int PhaseNumber, PermissiveConversionDto PermissiveConversion);
+
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum ComparisonStatus { NoData, Matched, Discrepancies }
 
@@ -99,6 +101,10 @@ namespace Utah.Udot.Atspm.ValueObjects
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ReconciliationStatus CategoryStatus { get; set; }
+
+        /// <summary>Observed left turns to review when the controller reports FYA activity.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<PermissiveReviewDto>? PermissiveReviews { get; set; }
 
         ///// <summary>
         ///// Location

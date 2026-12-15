@@ -7,11 +7,20 @@ export interface MissingPhaseAssignment {
   role: 'protected' | 'permissive' | 'pedestrian'
   phaseNumber: number
   isOverlap: boolean
-  permissiveConversion?: {
-    options: { approachId: number; phaseNumber: number; description: string }[]
-    defaultApproachId: number | null
-  } | null
+  permissiveConversion?: PermissiveConversion | null
 }
+
+export interface PermissiveConversion {
+  options: { approachId: number; phaseNumber: number; description: string }[]
+  defaultApproachId: number | null
+}
+
+export interface PermissiveReview {
+  approachId: number
+  phaseNumber: number
+  permissiveConversion: PermissiveConversion
+}
+
 export const assignmentKey = (a: MissingPhaseAssignment) =>
   `NOT_FOUND_ASSIGNMENT:${a.approachId}:${a.role}:${a.phaseNumber}:${a.isOverlap}`
 export const assignmentFields = {
@@ -32,6 +41,7 @@ export interface LocationDiscrepancyReport {
   noControllerEvents?: boolean
   detectorActivationCounts?: Record<string, number>
   missingPhaseAssignments?: MissingPhaseAssignment[]
+  permissiveReviews?: PermissiveReview[]
   notFoundApproaches: { id: number; description?: string }[]
   notFoundDetectorChannels: string[]
   foundPhaseNumbers: number[]

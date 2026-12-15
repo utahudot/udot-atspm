@@ -19,6 +19,7 @@ import type { DiscrepancyItem } from './DiscrepancyRow'
 import FoundDetectorChannelsSection from './FoundDetectorChannelsSection'
 import FoundPhasesSection from './FoundPhasesSection'
 import NotFoundSection from './NotFoundSection'
+import PermissiveReviewButton from './PermissiveReviewButton'
 import useDiscrepancyStatuses, {
   LocationDiscrepancyReport,
 } from './useDiscrepancyStatuses'
@@ -211,6 +212,20 @@ export function ApproachesReconciliationView({
             {warning}
           </Alert>
         ))}
+
+        {!!categories.permissiveReviews?.length && (
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+            {categories.permissiveReviews.map(review => (
+              <PermissiveReviewButton
+                key={review.approachId}
+                review={review}
+                observed
+                approaches={approaches}
+                onApply={updateApproach}
+              />
+            ))}
+          </Box>
+        )}
 
         {(!status || hasFound) && (
           <Box sx={{ mb: 2 }}>
