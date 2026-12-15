@@ -42,12 +42,12 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
         /// <inheritdoc/>
         protected override async IAsyncEnumerable<CompressedEventLogBase> Process(CompressedEventLogBase input, [EnumeratorCancellation] CancellationToken cancelToken = default)
         {
-            using (var scope = _services.CreateAsyncScope())
-            {
-                var repo = scope.ServiceProvider.GetService<IEventLogRepository>();
+            cancelToken.ThrowIfCancellationRequested();
 
-                yield return await repo.Upsert(input);
-            }
+            await using var scope = _services.CreateAsyncScope();
+            var repo = scope.ServiceProvider.GetRequiredService<IEventLogRepository>();
+
+            yield return await repo.Upsert(input);
         }
     }
 }

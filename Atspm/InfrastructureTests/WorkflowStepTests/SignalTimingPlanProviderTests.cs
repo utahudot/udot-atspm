@@ -24,11 +24,13 @@ using Utah.Udot.Atspm.Data;
 using Utah.Udot.Atspm.SqlDatabaseProvider;
 using Xunit;
 
-namespace Utah.Udot.ATSPM.InfrastructureTests.WorkflowSteps
+namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
 {
     /// <summary>
     /// Verifies <see cref="AggregationContext"/> DDL generation and timing-plan reconciliation query translation across supported database providers.
     /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "SignalTimingPlans")]
     public class SignalTimingPlanProviderTests
     {
         /// <summary>

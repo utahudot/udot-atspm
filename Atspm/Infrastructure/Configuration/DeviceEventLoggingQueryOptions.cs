@@ -105,6 +105,11 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
                 sb.AppendLine($"{nameof(IncludedLocations)}: {i}");
             }
 
+            foreach (var i in ExcludedLocations)
+            {
+                sb.AppendLine($"{nameof(ExcludedLocations)}: {i}");
+            }
+
             foreach (var i in IncludedLocationTypes)
             {
                 sb.AppendLine($"{nameof(IncludedLocationTypes)}: {i}");

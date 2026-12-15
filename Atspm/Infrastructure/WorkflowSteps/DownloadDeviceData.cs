@@ -16,6 +16,7 @@
 #endregion
 
 using Microsoft.Extensions.DependencyInjection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.NetStandardToolkit.Workflows;
 
@@ -39,13 +40,20 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
         }
 
         /// <inheritdoc/>
-        protected override IAsyncEnumerable<Tuple<Device, FileInfo>> Process(Device input, CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<Tuple<Device, FileInfo>> Process(Device input, [EnumeratorCancellation] CancellationToken cancelToken = default)
         {
-            using (var scope = _services.CreateAsyncScope())
-            {
-                var downloader = scope.ServiceProvider.GetServices<IDeviceDownloader>().First(c => c.CanExecute(input));
+            await using var scope = _services.CreateAsyncScope();
 
-                return downloader.Execute(input, cancelToken);
+            var downloader = scope.ServiceProvider.GetServices<IDeviceDownloader>().FirstOrDefault(c => c.CanExecute(input));
+
+            if (downloader == null)
+            {
+                yield break;
+            }
+
+            await foreach (var item in downloader.Execute(input, cancelToken).WithCancellation(cancelToken))
+            {
+                yield return item;
             }
         }
     }

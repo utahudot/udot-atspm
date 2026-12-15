@@ -38,6 +38,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="parallelProcesses">The maximum degree of parallelism.</param>
         /// <param name="cancellationToken">The cancellation token for the workflow.</param>
         public ImportEventLogsWorkflow(IServiceScopeFactory services, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _parallelProcesses = parallelProcesses;
@@ -60,10 +61,21 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         protected override void InstantiateSteps()
         {
-            Thread.MemoryBarrier();
+            DownloadDeviceData = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 4, 64),
+                CancellationToken = _cancellationToken
+            });
 
-            DownloadDeviceData = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
+            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 8, 128),
+                CancellationToken = _cancellationToken
+            });
         }
 
         /// <inheritdoc/>

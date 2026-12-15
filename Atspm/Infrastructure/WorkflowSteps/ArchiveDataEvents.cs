@@ -15,7 +15,8 @@
 // limitations under the License.
 #endregion
 
-using System.Collections;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Data.Interfaces;
@@ -35,6 +36,9 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
     /// </summary>
     public class ArchiveDataEvents : TransformManyProcessStepBaseAsync<Tuple<Device, EventLogModelBase>[], CompressedEventLogBase>
     {
+        private static readonly ConcurrentDictionary<Type, Func<string, int, IEnumerable<EventLogModelBase>, CompressedEventLogBase>> _factoryCache = new();
+        private static readonly MethodInfo _createMethod = typeof(ArchiveDataEvents).GetMethod(nameof(CreateCompressedEventLog), BindingFlags.NonPublic | BindingFlags.Static)!;
+
         /// <summary>
         /// returns a <see cref="CompressedEventLogs{T}"/> object to store to a repository that is grouped by:
         /// <list type="bullet">
@@ -50,93 +54,51 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
         /// <inheritdoc/>
         protected override async IAsyncEnumerable<CompressedEventLogBase> Process(Tuple<Device, EventLogModelBase>[] input, [EnumeratorCancellation] CancellationToken cancelToken = default)
         {
-            var group = input.GroupBy(g =>
-            (g.Item2.LocationIdentifier,
-            g.Item2.Timestamp.Year,
-            g.Item2.Timestamp.Month,
-            g.Item2.Timestamp.Day,
-            g.Item2.Timestamp.Hour,
-            g.Item1.Id,
-            g.Item2.GetType()));
-
-            foreach (var g in group)
+            if (input == null || input.Length == 0)
             {
-                dynamic list = Activator.CreateInstance(typeof(List<>).MakeGenericType(g.Key.Item7));
-
-                foreach (var i in g)
-                {
-                    if (list is IList l)
-                    {
-                        l.Add(i.Item2);
-                    }
-                }
-
-                var tl = new Timeline<StartEndRange>(list, TimeSpan.FromHours(1));
-
-                dynamic comp = Activator.CreateInstance(typeof(CompressedEventLogs<>).MakeGenericType(g.Key.Item7));
-
-                comp.LocationIdentifier = g.Key.LocationIdentifier;
-                comp.Start = tl.Start;
-                comp.End = tl.End;
-                comp.DataType = g.Key.Item7;
-                comp.DeviceId = g.Key.Id;
-                comp.Data = list;
-
-
-                yield return comp;
+                yield break;
             }
+
+            var groups = input.GroupBy(g => (
+                g.Item2.LocationIdentifier,
+                g.Item2.Timestamp.Year,
+                g.Item2.Timestamp.Month,
+                g.Item2.Timestamp.Day,
+                g.Item2.Timestamp.Hour,
+                g.Item1.Id,
+                DataType: g.Item2.GetType()));
+
+            foreach (var group in groups)
+            {
+                cancelToken.ThrowIfCancellationRequested();
+
+                var factory = _factoryCache.GetOrAdd(group.Key.DataType, CreateFactory);
+                yield return factory(group.Key.LocationIdentifier, group.Key.Id, group.Select(x => x.Item2));
+            }
+
+            await Task.CompletedTask;
+        }
+
+        private static Func<string, int, IEnumerable<EventLogModelBase>, CompressedEventLogBase> CreateFactory(Type eventType)
+        {
+            var genericMethod = _createMethod.MakeGenericMethod(eventType);
+            return genericMethod.CreateDelegate<Func<string, int, IEnumerable<EventLogModelBase>, CompressedEventLogBase>>();
+        }
+
+        private static CompressedEventLogBase CreateCompressedEventLog<T>(string locationIdentifier, int deviceId, IEnumerable<EventLogModelBase> events) where T : EventLogModelBase
+        {
+            var list = events.Cast<T>().ToList();
+            var timeline = new Timeline<StartEndRange>(list, TimeSpan.FromHours(1));
+
+            return new CompressedEventLogs<T>
+            {
+                LocationIdentifier = locationIdentifier,
+                Start = timeline.Start,
+                End = timeline.End,
+                DataType = typeof(T),
+                DeviceId = deviceId,
+                Data = list
+            };
         }
     }
-
-    //TODO: change to this from AI suggestion
-    //protected override async IAsyncEnumerable<CompressedEventLogBase> Process(
-    //Tuple<Device, EventLogModelBase>[] input,
-    //[EnumeratorCancellation] CancellationToken cancelToken = default)
-    //    {
-    //        var grouped = input.GroupBy(g => new
-    //        {
-    //            g.Item2.LocationIdentifier,
-    //            g.Item2.Timestamp.Year,
-    //            g.Item2.Timestamp.Month,
-    //            g.Item2.Timestamp.Day,
-    //            g.Item2.Timestamp.Hour,
-    //            DeviceId = g.Item1.Id,
-    //            DataType = g.Item2.GetType()
-    //        });
-
-    //        foreach (var group in grouped)
-    //        {
-    //            var list = CreateTypedList(group.Select(x => x.Item2), group.Key.DataType);
-
-    //            var timeline = new Timeline<StartEndRange>((IList)list, TimeSpan.FromHours(1));
-
-    //            var compressed = CreateCompressedEventLog(group.Key.DataType);
-    //            compressed.LocationIdentifier = group.Key.LocationIdentifier;
-    //            compressed.Start = timeline.Start;
-    //            compressed.End = timeline.End;
-    //            compressed.DataType = group.Key.DataType;
-    //            compressed.DeviceId = group.Key.DeviceId;
-    //            compressed.Data = list;
-
-    //            yield return compressed;
-    //        }
-    //    }
-
-    //private static object CreateTypedList(IEnumerable<EventLogModelBase> source, Type type)
-    //    {
-    //        var listType = typeof(List<>).MakeGenericType(type);
-    //        var list = (IList)Activator.CreateInstance(listType)!;
-
-    //        foreach (var item in source)
-    //            list.Add(item);
-
-    //        return list;
-    //    }
-
-    //    private static CompressedEventLogBase CreateCompressedEventLog(Type type)
-    //    {
-    //        var compType = typeof(CompressedEventLogs<>).MakeGenericType(type);
-    //        return (CompressedEventLogBase)Activator.CreateInstance(compType)!;
-    //    }
-
 }

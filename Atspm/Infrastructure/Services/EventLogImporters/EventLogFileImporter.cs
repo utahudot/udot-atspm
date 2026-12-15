@@ -48,10 +48,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
 
         #region Methods
 
-        //public override void Initialize()
-        //{
-        //}
-
         private bool IsAcceptableDateRange(EventLogModelBase log)
         {
             return log.Timestamp <= DateTime.Now && log.Timestamp > _options.EarliestAcceptableDate;
@@ -60,7 +56,9 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
         /// <inheritdoc/>
         public override bool CanExecute(Tuple<Device, FileInfo> parameter)
         {
-            return parameter != null && parameter.Item2.Exists;
+            return parameter?.Item1?.DeviceConfiguration?.Decoders != null
+                && parameter.Item2 != null
+                && parameter.Item2.Exists;
         }
 
         /// <inheritdoc/>
@@ -69,12 +67,13 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
         /// <exception cref="ExecuteException"></exception>
         public override async IAsyncEnumerable<Tuple<Device, EventLogModelBase>> Execute(Tuple<Device, FileInfo> parameter, IProgress<ControllerDecodeProgress> progress = null, [EnumeratorCancellation] CancellationToken cancelToken = default)
         {
+            cancelToken.ThrowIfCancellationRequested();
+
             if (parameter == null)
                 throw new ArgumentNullException(nameof(parameter), $"can not be null");
 
             var device = parameter.Item1;
             var file = parameter.Item2;
-            var decoders = parameter.Item1.DeviceConfiguration.Decoders.ToList();
 
             if (device == null)
                 throw new ArgumentNullException(nameof(device), $"can not be null");
@@ -85,62 +84,75 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.EventLogImporters
             if (!file.Exists)
                 throw new FileNotFoundException($"File not found {file.FullName}", file.FullName);
 
+            var decoders = device.DeviceConfiguration?.Decoders?.ToList();
+
             if (decoders == null)
                 throw new ArgumentNullException(nameof(decoders), $"can not be null");
 
-            if (CanExecute(parameter))
+            if (!CanExecute(parameter))
+                throw new ExecuteException();
+
+            var logMessages = new EventLogDecoderLogMessages(_log, this.GetType().Name, device, file);
+            var matchingDecoders = _decoders.Where(w => decoders.Contains(w.GetType().Name)).ToList();
+            byte[] rawBytes = matchingDecoders.Count > 0
+                ? await File.ReadAllBytesAsync(file.FullName, cancelToken)
+                : [];
+
+            foreach (IEventLogDecoder decoder in matchingDecoders)
             {
-                var logMessages = new EventLogDecoderLogMessages(_log, this.GetType().Name, device, file);
+                cancelToken.ThrowIfCancellationRequested();
 
-                foreach (IEventLogDecoder decoder in _decoders.Where(w => decoders.Contains(w.GetType().Name)))
+                List<EventLogModelBase> decodedLogs = new();
+
+                using var rawStream = new MemoryStream(rawBytes, writable: false);
+                Stream decompressedStream = null;
+
+                try
                 {
-                    List<EventLogModelBase> decodedLogs = new();
+                    Stream decodeStream = rawStream;
 
-                    var memoryStream = file.ToMemoryStream();
-
-                    memoryStream = decoder.IsCompressed(memoryStream) ? (MemoryStream)decoder.Decompress(memoryStream) : memoryStream;
-
-                    try
+                    if (decoder.IsCompressed(rawStream))
                     {
-                        logMessages.DecodeLogFileMessage(file.FullName);
-
-                        decodedLogs = decoder.Decode(device, memoryStream, cancelToken).ToList();
-
-                        logMessages.DeletingFileLogsMessage(file.FullName, _options.DeleteSource);
-
-                        if (_options.DeleteSource)
-                            file.Delete();
-                    }
-                    catch (EventLogDecoderException e)
-                    {
-                        logMessages.DecodeLogFileException(file.FullName, e);
-                    }
-                    catch (OperationCanceledException e)
-                    {
-                        logMessages.OperationCancelledException(file.FullName, e);
-                    }
-                    finally
-                    {
-                        memoryStream.Dispose();
+                        decompressedStream = decoder.Decompress(rawStream);
+                        decodeStream = decompressedStream;
                     }
 
-                    logMessages.DecodedLogsMessage(file.FullName, decodedLogs.Count);
+                    logMessages.DecodeLogFileMessage(file.FullName);
 
-                    foreach (var log in decodedLogs)
+                    decodedLogs = decoder.Decode(device, decodeStream, cancelToken).ToList();
+                }
+                catch (EventLogDecoderException e)
+                {
+                    logMessages.DecodeLogFileException(file.FullName, e);
+                }
+                catch (OperationCanceledException e)
+                {
+                    logMessages.OperationCancelledException(file.FullName, e);
+                    throw;
+                }
+                finally
+                {
+                    decompressedStream?.Dispose();
+                }
+
+                logMessages.DecodedLogsMessage(file.FullName, decodedLogs.Count);
+
+                foreach (var log in decodedLogs)
+                {
+                    cancelToken.ThrowIfCancellationRequested();
+
+                    if (IsAcceptableDateRange(log))
                     {
-                        if (IsAcceptableDateRange(log))
-                        {
-                            //TODO: add this back in
-                            //progress?.Report(new ControllerDecodeProgress(log, decodedLogs.Count - 1, decodedLogs.Count));
-
-                            yield return Tuple.Create(device, log);
-                        }
+                        yield return Tuple.Create(device, log);
                     }
                 }
             }
-            else
+
+            logMessages.DeletingFileLogsMessage(file.FullName, _options.DeleteSource);
+
+            if (_options.DeleteSource && file.Exists)
             {
-                throw new ExecuteException();
+                file.Delete();
             }
         }
 

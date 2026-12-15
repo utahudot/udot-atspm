@@ -1082,7 +1082,7 @@ export interface PerdueCoordinationPlanViewModel {
   readonly planDescription?: string | null
   percentGreenTime?: number
   percentArrivalOnGreen?: number
-  platoonRatio?: number
+  platoonRatio?: number | null
 }
 
 export interface PurdueCoordinationDiagramResult {

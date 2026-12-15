@@ -1,0 +1,308 @@
+﻿#region license
+// Copyright 2026 Utah Departement of Transportation
+// for InfrastructureTests - Utah.Udot.ATSPM.InfrastructureTests.WorkflowSteps/SaveSignalTimingPlansStepTests.cs
+// 
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+// 
+// http://www.apache.org/licenses/LICENSE-2.
+// 
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+#endregion
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Threading.Tasks.Dataflow;
+using Utah.Udot.ATSPM.Infrastructure.Workflows;
+using Utah.Udot.Atspm.ApplicationTests.Analysis.TestObjects;
+using Utah.Udot.Atspm.ApplicationTests.Analysis.WorkflowSteps;
+using Utah.Udot.Atspm.ApplicationTests.Fixtures;
+using Utah.Udot.Atspm.Business.Common;
+using Utah.Udot.Atspm.Data;
+using Utah.Udot.Atspm.Data.Models;
+using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Infrastructure.WorkflowSteps;
+using Utah.Udot.Atspm.InfrastructureTests.Fixtures;
+using Utah.Udot.Atspm.Repositories.AggregationRepositories;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowStepTests
+{
+    /// <summary>
+    /// Unit and integration tests for <see cref="SaveSignalTimingPlansStep"/>.
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "SignalTimingPlans")]
+    public class SaveSignalTimingPlansStepTests : WorkflowStepTestBase<SaveSignalTimingPlansStep, SaveSignalTimingPlansTestData, Location, IEnumerable<SignalTimingPlan>, IEnumerable<SignalTimingPlan>>, IClassFixture<EFContextFixture<AggregationContext>>
+    {
+        private readonly AggregationContext _context;
+        private readonly Mock<IServiceScopeFactory> _mockScopeFactory;
+        private readonly Mock<IServiceScope> _mockScope;
+        private readonly Mock<IServiceProvider> _mockServiceProvider;
+        private readonly Mock<ISignalTimingPlanRepository> _mockRepo;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SaveSignalTimingPlansStepTests"/> class.
+        /// </summary>
+        /// <param name="output">The test output helper.</param>
+        /// <param name="testLocationFixture">The test location fixture.</param>
+        /// <param name="fixture">The database context fixture.</param>
+        public SaveSignalTimingPlansStepTests(
+            ITestOutputHelper output,
+            TestLocationFixture testLocationFixture,
+            EFContextFixture<AggregationContext> fixture)
+            : base(output, testLocationFixture)
+        {
+            _context = fixture.Context;
+            _mockScopeFactory = new Mock<IServiceScopeFactory>();
+            _mockScope = new Mock<IServiceScope>();
+            _mockServiceProvider = new Mock<IServiceProvider>();
+            _mockRepo = new Mock<ISignalTimingPlanRepository>();
+
+            _mockServiceProvider.Setup(x => x.GetService(typeof(ISignalTimingPlanRepository))).Returns(_mockRepo.Object);
+            _mockScope.Setup(x => x.ServiceProvider).Returns(_mockServiceProvider.Object);
+            _mockScopeFactory.Setup(x => x.CreateScope()).Returns(_mockScope.Object);
+
+            _context.SignalTimingPlans.RemoveRange(_context.SignalTimingPlans);
+            _context.SaveChanges();
+
+            _mockRepo.Setup(r => r.GetList()).Returns(() => _context.SignalTimingPlans.AsQueryable());
+        }
+
+        /// <inheritdoc/>
+        protected override IEnumerable<SignalTimingPlan> DefaultTestInput => new List<SignalTimingPlan>();
+
+        /// <inheritdoc/>
+        protected override SaveSignalTimingPlansStep CreateStep(
+            Location config,
+            IEnumerable<SignalTimingPlan> input,
+            IEnumerable<SignalTimingPlan> expected)
+        {
+            return new SaveSignalTimingPlansStep(_mockScopeFactory.Object);
+        }
+
+        /// <inheritdoc/>
+        protected override async Task<IEnumerable<SignalTimingPlan>> ExecuteStepAsync(
+            SaveSignalTimingPlansStep step,
+            Location config,
+            IEnumerable<SignalTimingPlan> input,
+            CancellationToken cancelToken = default)
+        {
+            if (cancelToken.IsCancellationRequested)
+            {
+                await Task.FromCanceled(cancelToken);
+            }
+
+            _context.SignalTimingPlans.RemoveRange(_context.SignalTimingPlans);
+            _context.SaveChanges();
+
+            _mockRepo.Setup(r => r.LookupAsync(It.IsAny<SignalTimingPlan>()))
+                .ReturnsAsync((SignalTimingPlan p) => _context.SignalTimingPlans.FirstOrDefault(x => x.LocationIdentifier == p.LocationIdentifier && x.PlanNumber == p.PlanNumber && x.Start == p.Start));
+
+            _mockRepo.Setup(r => r.AddAsync(It.IsAny<SignalTimingPlan>()))
+                .Callback<SignalTimingPlan>(p =>
+                {
+                    _context.SignalTimingPlans.Add(p);
+                    _context.SaveChanges();
+                })
+                .Returns(Task.CompletedTask);
+
+            _mockRepo.Setup(r => r.UpdateAsync(It.IsAny<SignalTimingPlan>()))
+                .Callback<SignalTimingPlan>(p =>
+                {
+                    _context.SignalTimingPlans.Update(p);
+                    _context.SaveChanges();
+                })
+                .Returns(Task.CompletedTask);
+
+            step.Post(input);
+            step.Complete();
+
+            while (await step.OutputAvailableAsync(cancelToken))
+            {
+                while (step.TryReceive(out _)) { }
+            }
+
+            await step.Completion;
+
+            return _context.SignalTimingPlans
+                .AsNoTracking()
+                .OrderBy(p => p.Start)
+                .ToList();
+        }
+
+        /// <inheritdoc/>
+        protected override void AssertOutputs(IEnumerable<SignalTimingPlan> actual, IEnumerable<SignalTimingPlan> expected)
+        {
+            var actualList = actual.OrderBy(p => p.Start).ToList();
+            var expectedList = expected.OrderBy(p => p.Start).ToList();
+
+            Assert.Equal(expectedList.Count, actualList.Count);
+            for (var i = 0; i < expectedList.Count; i++)
+            {
+                Assert.Equal(expectedList[i].LocationIdentifier, actualList[i].LocationIdentifier);
+                Assert.Equal(expectedList[i].PlanNumber, actualList[i].PlanNumber);
+                Assert.Equal(expectedList[i].Start, actualList[i].Start);
+                Assert.Equal(expectedList[i].End, actualList[i].End);
+                Assert.Equal(expectedList[i].End > expectedList[i].Start, actualList[i].Valid);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a new plan is added when LookupAsync returns null.
+        /// </summary>
+        [Fact]
+        public async Task Process_AddsNewPlan_WhenLookupReturnsNull()
+        {
+            var plan = new SignalTimingPlan { LocationIdentifier = "L1", PlanNumber = 1, Start = DateTime.Now };
+            var input = new List<SignalTimingPlan> { plan };
+
+            _mockRepo.Setup(r => r.LookupAsync(It.IsAny<SignalTimingPlan>())).ReturnsAsync((SignalTimingPlan)null);
+
+            var sut = new SaveSignalTimingPlansStep(_mockScopeFactory.Object);
+
+            sut.Post(input);
+            sut.Complete();
+
+            var results = new List<SignalTimingPlan>();
+            while (await sut.OutputAvailableAsync())
+            {
+                while (sut.TryReceive(out var p)) results.Add(p);
+            }
+
+            _mockRepo.Verify(r => r.AddAsync(It.Is<SignalTimingPlan>(p => p.LocationIdentifier == "L1" && p.PlanNumber == 1 && p.Start == plan.Start)), Times.Once);
+            Assert.Single(results);
+        }
+
+        /// <summary>
+        /// Verifies that an existing plan's End timestamp is updated when a subsequent plan arrives.
+        /// </summary>
+        [Fact]
+        public async Task Process_UpdatesExistingPlan_WhenSubsequentPlanArrives()
+        {
+            var existingStart = new DateTime(2026, 7, 14, 6, 0, 0);
+            var nextStart = new DateTime(2026, 7, 14, 9, 15, 0);
+
+            var existing = new SignalTimingPlan { LocationIdentifier = "L1", PlanNumber = 1, Start = existingStart, End = DateTime.MinValue };
+            _context.SignalTimingPlans.Add(existing);
+            await _context.SaveChangesAsync();
+
+            var nextPlan = new SignalTimingPlan { LocationIdentifier = "L1", PlanNumber = 7, Start = nextStart, End = DateTime.MinValue };
+
+            _mockRepo.Setup(r => r.LookupAsync(It.Is<SignalTimingPlan>(p => p.PlanNumber == 1 && p.Start == existingStart))).ReturnsAsync(existing);
+            _mockRepo.Setup(r => r.LookupAsync(It.Is<SignalTimingPlan>(p => p.PlanNumber == 7 && p.Start == nextStart))).ReturnsAsync((SignalTimingPlan)null);
+
+            var sut = new SaveSignalTimingPlansStep(_mockScopeFactory.Object);
+
+            sut.Post(new List<SignalTimingPlan> { nextPlan });
+            sut.Complete();
+
+            while (await sut.OutputAvailableAsync())
+            {
+                while (sut.TryReceive(out _)) { }
+            }
+
+            Assert.Equal(nextStart, existing.End);
+            _mockRepo.Verify(r => r.UpdateAsync(existing), Times.Once);
+            _mockRepo.Verify(r => r.AddAsync(It.Is<SignalTimingPlan>(p => p.PlanNumber == 7 && p.Start == nextStart)), Times.Once);
+        }
+
+        /// <summary>
+        /// Verifies that out-of-order batches reconcile into contiguous intervals and produce the exact report timeline.
+        /// </summary>
+        [Fact]
+        public async Task Process_ReconcilesOutOfOrderBatches_IntoContiguousTimeline()
+        {
+            var loc = "7115";
+            var t0600 = new DateTime(2026, 7, 14, 6, 0, 0);
+            var t0915 = new DateTime(2026, 7, 14, 9, 15, 0);
+            var t1500 = new DateTime(2026, 7, 14, 15, 0, 0);
+            var t1640 = new DateTime(2026, 7, 14, 16, 40, 0);
+            var t1750 = new DateTime(2026, 7, 14, 17, 50, 0);
+            var t1900 = new DateTime(2026, 7, 14, 19, 0, 0);
+            var t1922 = new DateTime(2026, 7, 14, 19, 22, 5, 400);
+            var t2130 = new DateTime(2026, 7, 14, 21, 30, 0);
+
+            _mockRepo.Setup(r => r.LookupAsync(It.IsAny<SignalTimingPlan>()))
+                .ReturnsAsync((SignalTimingPlan p) => _context.SignalTimingPlans.FirstOrDefault(x => x.LocationIdentifier == p.LocationIdentifier && x.PlanNumber == p.PlanNumber && x.Start == p.Start));
+
+            _mockRepo.Setup(r => r.AddAsync(It.IsAny<SignalTimingPlan>()))
+                .Callback<SignalTimingPlan>(p =>
+                {
+                    _context.SignalTimingPlans.Add(p);
+                    _context.SaveChanges();
+                })
+                .Returns(Task.CompletedTask);
+
+            _mockRepo.Setup(r => r.UpdateAsync(It.IsAny<SignalTimingPlan>()))
+                .Callback<SignalTimingPlan>(p =>
+                {
+                    _context.SignalTimingPlans.Update(p);
+                    _context.SaveChanges();
+                })
+                .Returns(Task.CompletedTask);
+
+            var batchLate = new List<SignalTimingPlan>
+            {
+                new() { LocationIdentifier = loc, PlanNumber = 7, Start = t1922 },
+                new() { LocationIdentifier = loc, PlanNumber = 254, Start = t2130 }
+            };
+
+            var batchEarly = new List<SignalTimingPlan>
+            {
+                new() { LocationIdentifier = loc, PlanNumber = 1, Start = t0600 },
+                new() { LocationIdentifier = loc, PlanNumber = 7, Start = t0915 },
+                new() { LocationIdentifier = loc, PlanNumber = 13, Start = t1500 },
+                new() { LocationIdentifier = loc, PlanNumber = 13, Start = t1750 }
+            };
+
+            var batchMiddle = new List<SignalTimingPlan>
+            {
+                new() { LocationIdentifier = loc, PlanNumber = 14, Start = t1640 },
+                new() { LocationIdentifier = loc, PlanNumber = 7, Start = t1900 }
+            };
+
+            var sut = new SaveSignalTimingPlansStep(_mockScopeFactory.Object);
+
+            sut.Post(batchLate);
+            sut.Post(batchEarly);
+            sut.Post(batchMiddle);
+            sut.Complete();
+
+            while (await sut.OutputAvailableAsync())
+            {
+                while (sut.TryReceive(out _)) { }
+            }
+
+            var stored = _context.SignalTimingPlans
+                .AsNoTracking()
+                .Where(p => p.LocationIdentifier == loc)
+                .OrderBy(p => p.Start)
+                .ToList();
+
+            Assert.Equal(8, stored.Count);
+
+            var planService = new PlanService();
+            var reportPlans = planService.GetPlans(loc, new DateTime(2026, 7, 14, 6, 0, 0), new DateTime(2026, 7, 14, 20, 0, 0), stored);
+
+            Assert.Equal(6, reportPlans.Count);
+            Assert.Equal(new[] { "1", "7", "13", "14", "13", "7" }, reportPlans.Select(p => p.PlanNumber).ToArray());
+        }
+
+        /// <summary>
+    }
+}

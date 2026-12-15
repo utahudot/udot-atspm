@@ -199,14 +199,14 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest
                         && phase.Yellow == 0
                         && phase.RedClearance == 0)
                     {
-                        phase.RecommendedTSPMax = 0;
+                        phase.RecommendedTSPMax = null;
                         phase.Notes = "Phase not in use";
                         continue;
                     }
 
                     if (phase.ProgrammedSplit == 0)
                     {
-                        phase.RecommendedTSPMax = 0;
+                        phase.RecommendedTSPMax = null;
                         phase.Notes = "Programmed split is zero, manually calculate";
                         continue;
                     }

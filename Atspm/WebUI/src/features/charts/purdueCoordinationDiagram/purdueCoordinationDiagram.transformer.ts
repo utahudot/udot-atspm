@@ -34,7 +34,6 @@ import { ChartType, PlanOptions } from '@/features/charts/common/types'
 import {
   RawPurdueCoordinationDiagramData,
   RawPurdueCoordinationDiagramResponse,
-  purdueCoordinationDiagramPlan,
 } from '@/features/charts/purdueCoordinationDiagram/types'
 import { TransformedChartResponse } from '@/features/charts/types'
 import {
@@ -200,13 +199,22 @@ export function transformPcdData(
     }
   )
 
-  const planOptions: PlanOptions<purdueCoordinationDiagramPlan> = {
+  const plansWithRatioLabels = plans.map(({ platoonRatio, ...plan }) => ({
+    ...plan,
+    platoonRatioLabel: platoonRatio?.toFixed(2) ?? 'N/A',
+  }))
+  const planOptions: PlanOptions<(typeof plansWithRatioLabels)[number]> = {
     percentGreenTime: (value: number) => `GT: ${value}%`,
     percentArrivalOnGreen: (value: number) => `AoG: ${value}%`,
-    platoonRatio: (value: number) => `PR: ${value.toFixed(2)}`,
+    platoonRatioLabel: (value: string) => `PR: ${value}`,
   }
 
-  const plansSeries = createPlans(plans, yAxis.length, planOptions, planYLength)
+  const plansSeries = createPlans(
+    plansWithRatioLabels,
+    yAxis.length,
+    planOptions,
+    planYLength
+  )
 
   const displayProps = createDisplayProps({
     height: 600,
