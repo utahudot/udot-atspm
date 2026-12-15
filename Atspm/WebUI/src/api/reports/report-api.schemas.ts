@@ -2142,6 +2142,11 @@ export interface TimeSpaceDiagramAverageResult {
   speed?: number
   /** @nullable */
   readonly offset?: number | null
+  ringOffset?: number | null
+  ringAdjustment?: number | null
+  percentileSplitAdjustment?: number | null
+  precedingPercentileSplits?: number | null
+  minimumTimeBeforeCoordinatedPhase?: number | null
   programmedSplit?: number
   /** @nullable */
   phaseType?: string | null

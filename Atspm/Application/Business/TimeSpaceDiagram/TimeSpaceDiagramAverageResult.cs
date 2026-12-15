@@ -31,7 +31,7 @@ namespace Utah.Udot.Atspm.Business.TimeSpaceDiagram
             double distanceToNextLocation,
             double distanceToPreviousLocation,
             int speed,
-            double? refPoint,
+            double? offset,
             int programmedSplit,
             bool coordinatedPhases,
             int? cycleLength,
@@ -42,7 +42,7 @@ namespace Utah.Udot.Atspm.Business.TimeSpaceDiagram
             Direction = direction;
             DistanceToNextLocation = distanceToNextLocation;
             Speed = speed;
-            Offset = refPoint;
+            Offset = offset;
             ProgrammedSplit = programmedSplit;
             CoordinatedPhases = coordinatedPhases;
             CycleLength = cycleLength;
@@ -54,6 +54,12 @@ namespace Utah.Udot.Atspm.Business.TimeSpaceDiagram
         public int PhaseNumber { get; set; }
         public int Speed { get; set; }
         public double? Offset { get; }
+        /// <summary>Calculated green start in seconds from the chart origin, before any user shift.</summary>
+        public double? RingOffset { get; set; }
+        public int? RingAdjustment { get; set; }
+        public double? PercentileSplitAdjustment { get; set; }
+        public double? PrecedingPercentileSplits { get; set; }
+        public int? MinimumTimeBeforeCoordinatedPhase { get; set; }
         public int ProgrammedSplit { get; set; }
         public string PhaseType { get; set; }
         public int? CycleLength { get; }

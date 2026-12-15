@@ -40,7 +40,6 @@ import {
   generateGreenEventLines,
   getDistancesLabelOption,
   getLocationsLabelOption,
-  TIME_SPACE_Y_AXIS_PADDING,
 } from '@/features/charts/timeSpaceDiagram/shared/transformers/timeSpaceTransformerBase'
 import {
   RawTimeSpaceAverageData,
@@ -52,6 +51,7 @@ import { TransformedTimeSpaceResponse } from '@/features/charts/types'
 import { SolidLineSeriesSymbol } from '@/features/charts/utils'
 import { format, isSameDay } from 'date-fns'
 import { EChartsOption, SeriesOption } from 'echarts'
+import { TIME_SPACE_AVERAGE_CARD_LAYOUT } from '../core/labels/timeSpaceLocationCards'
 
 export default function transformTimeSpaceAverageData(
   response: RawTimeSpaceDiagramResponse,
@@ -87,6 +87,7 @@ function transformData(
     locationCenterDistanceData,
     maxDisplayDistance,
     minDisplayDistance,
+    yAxisPadding,
     opposingDirection,
     opposingDistanceData,
     opposingPhaseData,
@@ -96,6 +97,10 @@ function transformData(
   } = buildTimeSpacePhaseLayout(data, {
     distanceSpacingMode: options?.distanceSpacingMode,
     sortByOrder: true,
+    cardSpacing: {
+      minimumRowGap: TIME_SPACE_AVERAGE_CARD_LAYOUT.minimumRowGap,
+      edgePadding: TIME_SPACE_AVERAGE_CARD_LAYOUT.edgePadding,
+    },
   })
   const getPrimaryDisplayDistanceOffset = getDisplayDistanceOffset
   const getOpposingDisplayDistanceOffset = (
@@ -138,8 +143,8 @@ function transformData(
   const yAxis = createYAxis(false, {
     show: false,
     data: locationCenterDistanceData,
-    min: minDisplayDistance - TIME_SPACE_Y_AXIS_PADDING,
-    max: maxDisplayDistance + TIME_SPACE_Y_AXIS_PADDING,
+    min: minDisplayDistance - yAxisPadding,
+    max: maxDisplayDistance + yAxisPadding,
     axisLabel: {
       show: false,
     },
@@ -214,7 +219,12 @@ function transformData(
   )
 
   series.push(
-    getLocationsLabelOption(primaryPhaseData, locationCenterDistanceData, grid)
+    getLocationsLabelOption(
+      primaryPhaseData,
+      locationCenterDistanceData,
+      grid,
+      opposingPhaseData
+    )
   )
   series.push(
     getDistancesLabelOption(
@@ -222,7 +232,8 @@ function transformData(
       locationCenterDistanceData,
       grid.left as number,
       distanceScale,
-      getPrimaryDisplayDistanceOffset
+      getPrimaryDisplayDistanceOffset,
+      'average'
     )
   )
   series.push(
@@ -277,18 +288,23 @@ function transformData(
     locations: primaryPhaseData.map((p) => p.locationIdentifier),
   })
 
-  return buildTimeSpaceChartScaffold({
-    title,
-    xAxis,
-    yAxis,
-    grid,
-    dataZoom,
-    legend: legends,
-    toolbox,
-    series,
-    displayProps,
-    animation: true,
-  })
+  return {
+    ...buildTimeSpaceChartScaffold({
+      title,
+      xAxis,
+      yAxis,
+      grid,
+      dataZoom,
+      legend: legends,
+      toolbox,
+      series,
+      displayProps,
+      animation: true,
+    }),
+    tooltip: {
+      show: false,
+    },
+  }
 }
 
 function buildAverageHeaderRange(rawStart: Date, rawEnd: Date, chartEnd: Date) {

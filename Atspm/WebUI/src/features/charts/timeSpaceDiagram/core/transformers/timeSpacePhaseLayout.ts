@@ -15,12 +15,17 @@
 // limitations under the License.
 // #endregion
 import {
-  getDistanceAtDisplayCoordinate,
   getDisplayDistanceScale,
+  getDistanceAtDisplayCoordinate,
   getHybridDistanceData,
   getSequenceDistanceData,
   getTimeSpaceChartHeight,
   getTimeSpacePhaseRowDistances,
+  TIME_SPACE_CYCLE_SEGMENT_HEIGHT_PX,
+  TIME_SPACE_GRID_BOTTOM,
+  TIME_SPACE_GRID_TOP,
+  TIME_SPACE_MIN_SEGMENT,
+  TIME_SPACE_Y_AXIS_PADDING,
 } from '../math/timeSpaceLayout'
 import type {
   TimeSpaceDistanceSpacingMode,
@@ -33,6 +38,7 @@ export function buildTimeSpacePhaseLayout<T extends TimeSpaceCoreRow>(
   options?: {
     distanceSpacingMode?: TimeSpaceDistanceSpacingMode
     sortByOrder?: boolean
+    cardSpacing?: { minimumRowGap: number; edgePadding: number }
   }
 ): TimeSpacePhaseLayout<T> {
   const byOrder = (a: T, b: T) =>
@@ -82,8 +88,30 @@ export function buildTimeSpacePhaseLayout<T extends TimeSpaceCoreRow>(
       ) - displayDistance
     )
   }
+  const cardSpacing = options?.cardSpacing
+  const gaps = locationCenterDistanceData
+    .slice(1)
+    .map((distance, index) => distance - locationCenterDistanceData[index])
+    .filter((gap) => gap > 0)
+  const unitsPerPixel = cardSpacing
+    ? (gaps.length ? Math.min(...gaps) : TIME_SPACE_MIN_SEGMENT) /
+      cardSpacing.minimumRowGap
+    : null
+  const phaseOffset =
+    unitsPerPixel == null
+      ? null
+      : (TIME_SPACE_CYCLE_SEGMENT_HEIGHT_PX / 2) * unitsPerPixel
   const { primaryDistanceData, opposingDistanceData } =
-    getTimeSpacePhaseRowDistances(locationCenterDistanceData)
+    phaseOffset == null
+      ? getTimeSpacePhaseRowDistances(locationCenterDistanceData)
+      : {
+          primaryDistanceData: locationCenterDistanceData.map(
+            (distance) => distance - phaseOffset
+          ),
+          opposingDistanceData: [...locationCenterDistanceData]
+            .reverse()
+            .map((distance) => distance + phaseOffset),
+        }
   const minDisplayDistance = Math.min(
     ...primaryDistanceData,
     ...opposingDistanceData
@@ -92,6 +120,23 @@ export function buildTimeSpacePhaseLayout<T extends TimeSpaceCoreRow>(
     ...primaryDistanceData,
     ...opposingDistanceData
   )
+  const yAxisPadding =
+    cardSpacing && unitsPerPixel != null
+      ? cardSpacing.edgePadding * unitsPerPixel
+      : TIME_SPACE_Y_AXIS_PADDING
+  const chartHeight =
+    unitsPerPixel == null
+      ? getTimeSpaceChartHeight(
+          minDisplayDistance,
+          maxDisplayDistance,
+          primaryPhaseData.length
+        )
+      : Math.ceil(
+          (maxDisplayDistance - minDisplayDistance + yAxisPadding * 2) /
+            unitsPerPixel
+        ) +
+        TIME_SPACE_GRID_TOP +
+        TIME_SPACE_GRID_BOTTOM
 
   return {
     primaryDirection: primaryPhaseData[0].approachDescription,
@@ -106,11 +151,8 @@ export function buildTimeSpacePhaseLayout<T extends TimeSpaceCoreRow>(
     getDisplayDistanceOffset,
     minDisplayDistance,
     maxDisplayDistance,
-    chartHeight: getTimeSpaceChartHeight(
-      minDisplayDistance,
-      maxDisplayDistance,
-      primaryPhaseData.length
-    ),
+    chartHeight,
+    yAxisPadding,
   }
 }
 
