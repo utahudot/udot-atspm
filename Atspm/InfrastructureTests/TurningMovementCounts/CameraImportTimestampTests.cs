@@ -84,9 +84,13 @@ public class CameraImportTimestampTests
             var importer=new EventLogFileImporter(new[]{decoder},NullLogger<IEventLogImporter>.Instance,options.Object);
             var rows=new List<EventLogModelBase>();
             await foreach(var item in importer.Execute(Tuple.Create(device,new FileInfo(file)))) rows.Add(item.Item2);
-            var row=Assert.IsType<IndianaEvent>(Assert.Single(rows));
-            Assert.Equal(82,row.EventCode); Assert.Equal(18,row.EventParam);
-            Assert.Equal(hour,row.Timestamp.Hour); Assert.Equal(DateTimeKind.Unspecified,row.Timestamp.Kind);
+            Assert.Equal(new short[] { 82, 81 }, rows.Cast<IndianaEvent>().Select(row => row.EventCode));
+            Assert.All(rows.Cast<IndianaEvent>(), row => {
+                Assert.Equal(18, row.EventParam);
+                Assert.Equal(hour, row.Timestamp.Hour);
+                Assert.Equal(DateTimeKind.Unspecified, row.Timestamp.Kind);
+            });
+            Assert.Equal(rows[0].Timestamp, rows[1].Timestamp);
         } finally { File.Delete(file); }
     }
     [Theory]
@@ -100,10 +104,16 @@ public class CameraImportTimestampTests
     {
         var device = IndianaDevice(latitude, longitude);
         using var stream = DetectionStream(timestamp);
-        var row = Assert.Single(new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream));
-        Assert.Equal(hour, row.Timestamp.Hour);
-        Assert.Equal(45, row.Timestamp.Minute);
-        Assert.Equal(DateTimeKind.Unspecified, row.Timestamp.Kind);
+        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream).ToArray();
+        Assert.Equal(new short[] { 82, 81 }, rows.Select(row => row.EventCode));
+        Assert.All(rows, row => {
+            Assert.Equal(device.Location.LocationIdentifier, row.LocationIdentifier);
+            Assert.Equal(18, row.EventParam);
+            Assert.Equal(hour, row.Timestamp.Hour);
+            Assert.Equal(45, row.Timestamp.Minute);
+            Assert.Equal(DateTimeKind.Unspecified, row.Timestamp.Kind);
+        });
+        Assert.Equal(rows[0].Timestamp, rows[1].Timestamp);
     }
 
     [Theory]
@@ -134,8 +144,42 @@ public class CameraImportTimestampTests
                 {"zoneName":"NB-18","direction":"LeftTurn","time":"2026-09-25T13:45:01"}
             ]}
             """));
-        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream);
-        Assert.Equal(new short[] { 18, 65 }, rows.Select(row => row.EventParam).ToArray());
+        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream).ToArray();
+        Assert.Equal(new short[] { 18, 18, 65, 65 }, rows.Select(row => row.EventParam));
+        Assert.Equal(new short[] { 82, 81, 82, 81 }, rows.Select(row => row.EventCode));
+        Assert.Equal(rows[0].Timestamp, rows[1].Timestamp);
+        Assert.Equal(rows[2].Timestamp, rows[3].Timestamp);
+    }
+
+    [Fact]
+    public void VisionDecoderEmitsAnOnOffPairForEveryMatchingDetector()
+    {
+        var device = IndianaDevice(39.32, -111.09);
+        device.Location.Approaches.Single().Detectors.Add(new Detector
+        {
+            DectectorIdentifier = "NB-18", DetectorChannel = 19,
+            MovementType = Utah.Udot.Atspm.Data.Enums.MovementTypes.TR
+        });
+        using var stream = DetectionStream("2026-09-25T13:45:00");
+        var rows = new VisionCameraJsonToIndianaEventDecoder().Decode(device, stream).ToArray();
+
+        Assert.Equal(new short[] { 18, 18, 19, 19 }, rows.Select(row => row.EventParam));
+        Assert.Equal(new short[] { 82, 81, 82, 81 }, rows.Select(row => row.EventCode));
+        Assert.All(rows, row => {
+            Assert.Equal(device.Location.LocationIdentifier, row.LocationIdentifier);
+            Assert.Equal(new DateTime(2026, 9, 25, 13, 45, 0), row.Timestamp);
+        });
+    }
+
+    [Theory]
+    [InlineData("SB-18", "Through")]
+    [InlineData("NB-18", "LeftTurn")]
+    public void VisionDecoderSkipsDetectionsWithoutAMatchingZoneAndMovement(string zoneName, string direction)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            $"{{\"detections\":[{{\"zoneName\":\"{zoneName}\",\"direction\":\"{direction}\",\"time\":\"2026-09-25T13:45:00\"}}]}}"));
+
+        Assert.Empty(new VisionCameraJsonToIndianaEventDecoder().Decode(IndianaDevice(39.32, -111.09), stream));
     }
 
     private static Device IndianaDevice(double latitude, double longitude)
@@ -165,9 +209,11 @@ public class CameraImportTimestampTests
             $"{{\"zoneName\":\"NB-18\",\"direction\":\"Through\",\"time\":\"2026-{month:00}-25T19:45:00Z\"}}," +
             $"{{\"zoneName\":\"NB-18\",\"direction\":\"Through\",\"time\":\"2026-{month:00}-25T20:15:00Z\"}}]}}";
         var rows = await Import(new VisionCameraJsonToIndianaEventDecoder(), device, json, now, loggerZone);
-        var row = Assert.IsType<IndianaEvent>(Assert.Single(rows));
-        Assert.Equal(new DateTime(2026, month, 25, hour, 45, 0), row.Timestamp);
-        Assert.Equal(DateTimeKind.Unspecified, row.Timestamp.Kind);
+        Assert.Equal(new short[] { 82, 81 }, rows.Cast<IndianaEvent>().Select(row => row.EventCode));
+        Assert.All(rows, row => {
+            Assert.Equal(new DateTime(2026, month, 25, hour, 45, 0), row.Timestamp);
+            Assert.Equal(DateTimeKind.Unspecified, row.Timestamp.Kind);
+        });
     }
 
     [Theory]

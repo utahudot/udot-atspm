@@ -79,7 +79,7 @@ flowchart TD
     LOG["Scheduled download"]
     DEC["VisionCameraJsonToIndianaEventDecoder<br/>Match zone name and movement to detectors<br/>Convert aware timestamps to location-local time"]
     IMP["Importer<br/>Validate against UTC or device-local now"]
-    DB[("Indiana event database<br/>Event code 82; parameter = detector channel")]
+    DB[("Indiana event database<br/>Paired codes 82 and 81; parameter = detector channel")]
     REP["IndianaCountSource<br/>Select configured TMC detectors<br/>Read channel events; apply offset and latency"]
     OUT["Normalized counts to shared TmcResultBuilder<br/>Group and bin; shared TmcPeakMetrics"]
     LC -.-> LOG
@@ -88,7 +88,7 @@ flowchart TD
     DC -.-> REP
 ```
 
-**How directions and movements are obtained:** During import, `zoneName` must exactly match the detector's `DectectorIdentifier` field (the spelling is the existing model name). The detection's `direction` is a movement value: `Through`, `LeftTurn`, or `RightTurn`. The Vision Indiana decoder matches that value against the detector's configured movement, then writes a code-82 event for the detector channel. At report time, the approach supplies Northbound/Southbound/etc.; the detector supplies movement, lane number and lane type. The Indiana report does not infer compass direction from the camera zone name.
+**How directions and movements are obtained:** During import, `zoneName` must exactly match the detector's `DectectorIdentifier` field (the spelling is the existing model name). The detection's `direction` is a movement value: `Through`, `LeftTurn`, or `RightTurn`. The Vision Indiana decoder matches that value against the detector's configured movement, then writes a code-82 on event followed by a synthetic code-81 off event at the same local timestamp for each matching detector channel. TMC counts use only code 82, so the pair represents one vehicle. At report time, the approach supplies Northbound/Southbound/etc.; the detector supplies movement, lane number and lane type. The Indiana report does not infer compass direction from the camera zone name.
 
 For example, if channel 118 is configured as Right on a Northbound approach with zone identifier `NB-18`, a matching `RightTurn` detection becomes a channel-118 event and is reported as Northbound Right. The channel number is configuration, not a value inferred from the zone suffix.
 

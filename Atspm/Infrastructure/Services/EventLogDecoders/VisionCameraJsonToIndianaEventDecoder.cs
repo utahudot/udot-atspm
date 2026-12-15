@@ -58,14 +58,24 @@ namespace Utah.Udot.ATSPM.Infrastructure.Services.EventLogDecoders
                             TimeZoneInfo.ConvertTimeFromUtc(timestamp.ToUniversalTime(), deviceTimeZone),
                             DateTimeKind.Unspecified);
                     }
-                    short eventCode = 82; // TODO: Confirm this code
 
-                    return matchingDetectors.Select(detector => new IndianaEvent
+                    // Represent each camera detection as an on/off pulse at the same local timestamp.
+                    return matchingDetectors.SelectMany(detector => new[]
                     {
-                        LocationIdentifier = device.Location.LocationIdentifier,
-                        Timestamp = timestamp,
-                        EventCode = eventCode,
-                        EventParam = (short)detector.DetectorChannel
+                        new IndianaEvent
+                        {
+                            LocationIdentifier = device.Location.LocationIdentifier,
+                            Timestamp = timestamp,
+                            EventCode = 82,
+                            EventParam = (short)detector.DetectorChannel
+                        },
+                        new IndianaEvent
+                        {
+                            LocationIdentifier = device.Location.LocationIdentifier,
+                            Timestamp = timestamp,
+                            EventCode = 81,
+                            EventParam = (short)detector.DetectorChannel
+                        }
                     });
                 })
                 .ToList(); // If you want a concrete list
