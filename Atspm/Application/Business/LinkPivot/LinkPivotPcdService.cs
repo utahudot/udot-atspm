@@ -57,8 +57,8 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
             if (downApproachToAnalyze != null)
                 await GeneratePcdAsync(result, downApproachToAnalyze, options.Delta, startDate, endDate, false);
 
-            result.ExistingTotalPAOG = LinkPivotMath.PercentOnGreen(result.ExistingTotalAOG, result.ExistingVolume);
-            result.PredictedTotalPAOG = LinkPivotMath.PercentOnGreen(result.PredictedTotalAOG, result.PredictedVolume);
+            result.ExistingTotalPAOG = (int)(Math.Round(result.ExistingTotalAOG / result.ExistingVolume, 2) * 100);
+            result.PredictedTotalPAOG = (int)(Math.Round(result.PredictedTotalAOG / result.PredictedVolume, 2) * 100);
 
             return result;
         }
@@ -82,9 +82,6 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                 var logs = controllerEventLogRepository.GetEventsBetweenDates(approach.Location.LocationIdentifier, startDate, endDate).ToList();
                 var plans = await planService.GetPlansAsync(approach.Location.LocationIdentifier, startDate, endDate, logs);
                 var lp = await locationPhaseService.GetLocationPhaseDataWithApproach(approach, startDate, endDate, 15, 13, logs, plans, true, null, 90);
-                if (lp?.Cycles?.Count is not > 0)
-                    return;
-
                 var pcdOptions = new PurdueCoordinationDiagramOptions()
                 {
                     BinSize = 15,

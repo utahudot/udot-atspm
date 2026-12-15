@@ -944,12 +944,9 @@ export interface LinkPivotAdjustment {
   locationIdentifier?: string | null
   /** @nullable */
   location?: string | null
-  /** @nullable */
-  delta?: number | null
-  /** @nullable */
-  existingOffset?: number | null
-  /** @nullable */
-  adjustment?: number | null
+  delta?: number
+  existingOffset?: number
+  adjustment?: number
 }
 
 export interface LinkPivotApproachLink {
@@ -965,62 +962,37 @@ export interface LinkPivotApproachLink {
   downstreamLocation?: string | null
   /** @nullable */
   downstreamApproachDirection?: string | null
-  /** @nullable */
-  paogUpstreamBefore?: number | null
-  /** @nullable */
-  paogUpstreamPredicted?: number | null
-  /** @nullable */
-  paogDownstreamBefore?: number | null
-  /** @nullable */
-  paogDownstreamPredicted?: number | null
-  /** @nullable */
-  aogUpstreamBefore?: number | null
-  /** @nullable */
-  aogUpstreamPredicted?: number | null
-  /** @nullable */
-  aogDownstreamBefore?: number | null
-  /** @nullable */
-  aogDownstreamPredicted?: number | null
-  /** @nullable */
-  delta?: number | null
+  paogUpstreamBefore?: number
+  paogUpstreamPredicted?: number
+  paogDownstreamBefore?: number
+  paogDownstreamPredicted?: number
+  aogUpstreamBefore?: number
+  aogUpstreamPredicted?: number
+  aogDownstreamBefore?: number
+  aogDownstreamPredicted?: number
+  delta?: number
   /** @nullable */
   resultChartLocation?: string | null
   /** @nullable */
   readonly upstreamCombinedLocation?: string | null
   /** @nullable */
   readonly downstreamCombinedLocation?: string | null
-  /** @nullable */
-  aogTotalBefore?: number | null
-  /** @nullable */
-  pAogTotalBefore?: number | null
-  /** @nullable */
-  aogTotalPredicted?: number | null
-  /** @nullable */
-  pAogTotalPredicted?: number | null
-  /** @nullable */
-  totalChartExisting?: number | null
-  /** @nullable */
-  totalChartPositiveChange?: number | null
-  /** @nullable */
-  totalChartNegativeChange?: number | null
-  /** @nullable */
-  totalChartRemaining?: number | null
-  /** @nullable */
-  upstreamChartExisting?: number | null
-  /** @nullable */
-  upstreamChartPositiveChange?: number | null
-  /** @nullable */
-  upstreamChartNegativeChange?: number | null
-  /** @nullable */
-  upstreamChartRemaining?: number | null
-  /** @nullable */
-  downstreamChartExisting?: number | null
-  /** @nullable */
-  downstreamChartPositiveChange?: number | null
-  /** @nullable */
-  downstreamChartNegativeChange?: number | null
-  /** @nullable */
-  downstreamChartRemaining?: number | null
+  aogTotalBefore?: number
+  pAogTotalBefore?: number
+  aogTotalPredicted?: number
+  pAogTotalPredicted?: number
+  totalChartExisting?: number
+  totalChartPositiveChange?: number
+  totalChartNegativeChange?: number
+  totalChartRemaining?: number
+  upstreamChartExisting?: number
+  upstreamChartPositiveChange?: number
+  upstreamChartNegativeChange?: number
+  upstreamChartRemaining?: number
+  downstreamChartExisting?: number
+  downstreamChartPositiveChange?: number
+  downstreamChartNegativeChange?: number
+  downstreamChartRemaining?: number
   /** @nullable */
   readonly totalChartName?: string | null
   /** @nullable */
@@ -1035,54 +1007,30 @@ export interface LinkPivotResult {
   adjustments?: LinkPivotAdjustment[] | null
   /** @nullable */
   approachLinks?: LinkPivotApproachLink[] | null
-  /** @nullable */
-  totalAogDownstreamBefore?: number | null
-  /** @nullable */
-  totalPaogDownstreamBefore?: number | null
-  /** @nullable */
-  totalAogDownstreamPredicted?: number | null
-  /** @nullable */
-  totalPaogDownstreamPredicted?: number | null
-  /** @nullable */
-  totalAogUpstreamBefore?: number | null
-  /** @nullable */
-  totalPaogUpstreamBefore?: number | null
-  /** @nullable */
-  totalAogUpstreamPredicted?: number | null
-  /** @nullable */
-  totalPaogUpstreamPredicted?: number | null
-  /** @nullable */
-  totalAogBefore?: number | null
-  /** @nullable */
-  totalPaogBefore?: number | null
-  /** @nullable */
-  totalAogPredicted?: number | null
-  /** @nullable */
-  totalPaogPredicted?: number | null
-  /** @nullable */
-  totalChartExisting?: number | null
-  /** @nullable */
-  totalChartPositiveChange?: number | null
-  /** @nullable */
-  totalChartNegativeChange?: number | null
-  /** @nullable */
-  totalChartRemaining?: number | null
-  /** @nullable */
-  totalUpstreamChartExisting?: number | null
-  /** @nullable */
-  totalUpstreamChartPositiveChange?: number | null
-  /** @nullable */
-  totalUpstreamChartNegativeChange?: number | null
-  /** @nullable */
-  totalUpstreamChartRemaining?: number | null
-  /** @nullable */
-  totalDownstreamChartExisting?: number | null
-  /** @nullable */
-  totalDownstreamChartPositiveChange?: number | null
-  /** @nullable */
-  totalDownstreamChartNegativeChange?: number | null
-  /** @nullable */
-  totalDownstreamChartRemaining?: number | null
+  totalAogDownstreamBefore?: number
+  totalPaogDownstreamBefore?: number
+  totalAogDownstreamPredicted?: number
+  totalPaogDownstreamPredicted?: number
+  totalAogUpstreamBefore?: number
+  totalPaogUpstreamBefore?: number
+  totalAogUpstreamPredicted?: number
+  totalPaogUpstreamPredicted?: number
+  totalAogBefore?: number
+  totalPaogBefore?: number
+  totalAogPredicted?: number
+  totalPaogPredicted?: number
+  totalChartExisting?: number
+  totalChartPositiveChange?: number
+  totalChartNegativeChange?: number
+  totalChartRemaining?: number
+  totalUpstreamChartExisting?: number
+  totalUpstreamChartPositiveChange?: number
+  totalUpstreamChartNegativeChange?: number
+  totalUpstreamChartRemaining?: number
+  totalDownstreamChartExisting?: number
+  totalDownstreamChartPositiveChange?: number
+  totalDownstreamChartNegativeChange?: number
+  totalDownstreamChartRemaining?: number
 }
 
 export interface LinkPivotForTsd {
@@ -1169,11 +1117,9 @@ export interface PurdueCoordinationDiagramResult {
 
 export interface LinkPivotPcdResult {
   existingTotalAOG?: number
-  /** @nullable */
-  existingTotalPAOG?: number | null
+  existingTotalPAOG?: number
   predictedTotalAOG?: number
-  /** @nullable */
-  predictedTotalPAOG?: number | null
+  predictedTotalPAOG?: number
   predictedVolume?: number
   existingVolume?: number
   /** @nullable */

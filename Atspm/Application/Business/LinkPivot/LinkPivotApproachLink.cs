@@ -22,12 +22,12 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
         public LinkPivotApproachLink(string locationIdentifier, string location,
             string upstreamApproachDirection, string downstreamLocationIdentifier,
             string downstreamLocation, string downstreamApproachDirection,
-            int? pAOGUpstreamBefore, int? pAOGUpstreamPredicted,
-            int? pAOGDownstreamBefore, int? pAOGDownstreamPredicted,
-            double? aOGUpstreamBefore, double? aOGUpstreamPredicted,
-            double? aOGDownstreamBefore, double? aOGDownstreamPredicted,
-            double? delta, string resultChartLocation, double? aogTotalBefore,
-            int? pAogTotalBefore, double? aogTotalPredicted, int? pAogTotalPredicted,
+            int pAOGUpstreamBefore, int pAOGUpstreamPredicted,
+            int pAOGDownstreamBefore, int pAOGDownstreamPredicted,
+            double aOGUpstreamBefore, double aOGUpstreamPredicted,
+            double aOGDownstreamBefore, double aOGDownstreamPredicted,
+            double delta, string resultChartLocation, double aogTotalBefore,
+            int pAogTotalBefore, double aogTotalPredicted, int pAogTotalPredicted,
             int linkNumber)
         {
             LocationIdentifier = locationIdentifier;
@@ -52,12 +52,55 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
             PAogTotalPredicted = pAogTotalPredicted;
             LinkNumber = linkNumber;
 
-            (TotalChartExisting, TotalChartPositiveChange, TotalChartNegativeChange, TotalChartRemaining) =
-                LinkPivotMath.ChartSegments(PAogTotalBefore, PAogTotalPredicted);
-            (UpstreamChartExisting, UpstreamChartPositiveChange, UpstreamChartNegativeChange, UpstreamChartRemaining) =
-                LinkPivotMath.ChartSegments(PAOGUpstreamBefore, PAOGUpstreamPredicted);
-            (DownstreamChartExisting, DownstreamChartPositiveChange, DownstreamChartNegativeChange, DownstreamChartRemaining) =
-                LinkPivotMath.ChartSegments(PAOGDownstreamBefore, PAOGDownstreamPredicted);
+            //Get the Total Chart Settings
+            var tempChange = PAogTotalPredicted - PAogTotalBefore;
+            if (tempChange < 0)
+            {
+                TotalChartPositiveChange = 0;
+                TotalChartNegativeChange = Math.Abs(tempChange);
+                TotalChartExisting = PAogTotalBefore - TotalChartNegativeChange;
+            }
+            else
+            {
+                TotalChartNegativeChange = 0;
+                TotalChartPositiveChange = tempChange;
+                TotalChartExisting = PAogTotalBefore;
+            }
+            TotalChartRemaining = 100 - (TotalChartExisting + TotalChartPositiveChange + TotalChartNegativeChange);
+
+            //Get the Upstream Chart Settings
+            tempChange = PAOGUpstreamPredicted - PAOGUpstreamBefore;
+            if (tempChange < 0)
+            {
+                UpstreamChartPositiveChange = 0;
+                UpstreamChartNegativeChange = Math.Abs(tempChange);
+                UpstreamChartExisting = PAOGUpstreamBefore - UpstreamChartNegativeChange;
+            }
+            else
+            {
+                UpstreamChartNegativeChange = 0;
+                UpstreamChartPositiveChange = tempChange;
+                UpstreamChartExisting = PAOGUpstreamBefore;
+            }
+            UpstreamChartRemaining =
+                100 - (UpstreamChartExisting + UpstreamChartPositiveChange + UpstreamChartNegativeChange);
+
+            //Get the Downstream Chart Settings
+            tempChange = PAOGDownstreamPredicted - PAOGDownstreamBefore;
+            if (tempChange < 0)
+            {
+                DownstreamChartPositiveChange = 0;
+                DownstreamChartNegativeChange = Math.Abs(tempChange);
+                DownstreamChartExisting = PAOGDownstreamBefore - DownstreamChartNegativeChange;
+            }
+            else
+            {
+                DownstreamChartNegativeChange = 0;
+                DownstreamChartPositiveChange = tempChange;
+                DownstreamChartExisting = PAOGDownstreamBefore;
+            }
+            DownstreamChartRemaining =
+                100 - (DownstreamChartExisting + DownstreamChartPositiveChange + DownstreamChartNegativeChange);
         }
 
         public string LocationIdentifier { get; set; }
@@ -66,37 +109,37 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
         public string DownstreamLocationIdentifier { get; set; }
         public string DownstreamLocation { get; set; }
         public string DownstreamApproachDirection { get; set; }
-        public int? PAOGUpstreamBefore { get; set; }
-        public int? PAOGUpstreamPredicted { get; set; }
-        public int? PAOGDownstreamBefore { get; set; }
-        public int? PAOGDownstreamPredicted { get; set; }
-        public double? AOGUpstreamBefore { get; set; }
-        public double? AOGUpstreamPredicted { get; set; }
-        public double? AOGDownstreamBefore { get; set; }
-        public double? AOGDownstreamPredicted { get; set; }
-        public double? Delta { get; set; }
+        public int PAOGUpstreamBefore { get; set; }
+        public int PAOGUpstreamPredicted { get; set; }
+        public int PAOGDownstreamBefore { get; set; }
+        public int PAOGDownstreamPredicted { get; set; }
+        public double AOGUpstreamBefore { get; set; }
+        public double AOGUpstreamPredicted { get; set; }
+        public double AOGDownstreamBefore { get; set; }
+        public double AOGDownstreamPredicted { get; set; }
+        public double Delta { get; set; }
         public string ResultChartLocation { get; set; }
         public string UpstreamCombinedLocation => LocationIdentifier + "\n" + UpstreamApproachDirection;
         public string DownstreamCombinedLocation => DownstreamLocationIdentifier + "\n" + DownstreamApproachDirection;
-        public double? AogTotalBefore { get; set; }
-        public int? PAogTotalBefore { get; set; }
-        public double? AogTotalPredicted { get; set; }
-        public int? PAogTotalPredicted { get; set; }
+        public double AogTotalBefore { get; set; }
+        public int PAogTotalBefore { get; set; }
+        public double AogTotalPredicted { get; set; }
+        public int PAogTotalPredicted { get; set; }
 
-        public double? TotalChartExisting { get; set; }
-        public int? TotalChartPositiveChange { get; set; }
-        public int? TotalChartNegativeChange { get; set; }
-        public double? TotalChartRemaining { get; set; }
+        public double TotalChartExisting { get; set; }
+        public int TotalChartPositiveChange { get; set; }
+        public int TotalChartNegativeChange { get; set; }
+        public double TotalChartRemaining { get; set; }
 
-        public int? UpstreamChartExisting { get; set; }
-        public int? UpstreamChartPositiveChange { get; set; }
-        public int? UpstreamChartNegativeChange { get; set; }
-        public int? UpstreamChartRemaining { get; set; }
+        public int UpstreamChartExisting { get; set; }
+        public int UpstreamChartPositiveChange { get; set; }
+        public int UpstreamChartNegativeChange { get; set; }
+        public int UpstreamChartRemaining { get; set; }
 
-        public int? DownstreamChartExisting { get; set; }
-        public int? DownstreamChartPositiveChange { get; set; }
-        public int? DownstreamChartNegativeChange { get; set; }
-        public int? DownstreamChartRemaining { get; set; }
+        public int DownstreamChartExisting { get; set; }
+        public int DownstreamChartPositiveChange { get; set; }
+        public int DownstreamChartNegativeChange { get; set; }
+        public int DownstreamChartRemaining { get; set; }
 
         public string TotalChartName => "Total" + LocationIdentifier + "Chart";
         public string UpstreamChartName => "Up" + LocationIdentifier + "Chart";

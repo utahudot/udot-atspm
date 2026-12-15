@@ -16,8 +16,11 @@
 #endregion
 
 using Utah.Udot.Atspm.Business.Common;
+using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
+using Utah.Udot.Atspm.Extensions;
 using Utah.Udot.Atspm.Repositories.EventLogRepositories;
+using Utah.Udot.Atspm.TempExtensions;
 
 namespace Utah.Udot.Atspm.Business.LinkPivot
 {
@@ -52,62 +55,329 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                 throw new Exception("Route approaches are misconfigured");
             }
 
+            string biasDirection = options.BiasDirection ?? "Primary";
+
             await SetPcds(options.StartTime, options.EndTime, daysToInclude, options.CycleLength, linkPivotPair, cache);
+            //Check to see if both directions have detection if so analyze both
+            if (linkPivotPair.UpstreamPcd.Count > 0 && linkPivotPair.DownstreamPcd.Count > 0)
+                if (options.Bias.AreNotEqual(0d))
+                    GetBiasedLinkPivot(options.CycleLength, options.Bias, biasDirection, daysToInclude, linkPivotPair);
+                //If no bias is provided
+                else
+                    GetUnbiasedLinkPivot(options.CycleLength, daysToInclude, linkPivotPair);
+            //If only upstream has detection do analysis for upstream only
+            else if (linkPivotPair.DownstreamPcd.Count == 0 && linkPivotPair.UpstreamPcd.Count > 0)
+                //not equal to zero
+                if (options.Bias.AreNotEqual(0d))
+                {
+                    double upstreamBias = 1;
+                    double downstreamBias = 1;
+                    if (options.BiasDirection == "Downstream")
+                        downstreamBias = 1 + options.Bias / 100;
+                    else
+                        upstreamBias = 1 + options.Bias / 100;
+                    //set the original values to compare against
+                    var maxBiasArrivalOnGreen = linkPivotPair.AogDownstreamBefore * downstreamBias +
+                                                linkPivotPair.AogUpstreamBefore * upstreamBias;
+                    linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogUpstreamBefore;
+                    //Add the total to the results grid
+                    linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+                    linkPivotPair.UpstreamResultsGraph.Add(0, linkPivotPair.AogUpstreamBefore * upstreamBias);
+                    linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore * downstreamBias);
+                    linkPivotPair.AogUpstreamPredicted = linkPivotPair.AogUpstreamBefore;
+                    linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d)
+                        ? 0
+                        : (int)(Math.Round(linkPivotPair.AogUpstreamBefore / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                    linkPivotPair.SecondsAdded = 0;
 
-            linkPivotPair.AogTotalBefore = linkPivotPair.AogUpstreamBefore + linkPivotPair.AogDownstreamBefore;
-            linkPivotPair.PaogTotalBefore = LinkPivotMath.PercentOnGreen(
-                linkPivotPair.AogTotalBefore, linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream);
+                    for (var i = 1; i <= options.CycleLength; i++)
+                    {
+                        double totalBiasArrivalOnGreen = 0;
+                        double totalArrivalOnGreen = 0;
+                        double totalUpstreamAog = 0;
 
-            if (options.CycleLength > 0 && linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream > 0)
-                OptimizeOffset(options, linkPivotPair);
+
+                        for (var index = 0; index < daysToInclude.Count; index++)
+                        {
+                            locationPhaseService.LinkPivotAddSeconds(linkPivotPair.UpstreamPcd[index], -1);
+                            //UpstreamPcd[index].LinkPivotAddSeconds(-1);
+
+                            totalBiasArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen * upstreamBias;
+                            totalArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                            totalUpstreamAog += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                        }
+                        //Add the total aog to the dictionary
+                        linkPivotPair.ResultsGraph.Add(i, totalBiasArrivalOnGreen);
+                        linkPivotPair.UpstreamResultsGraph.Add(i, totalUpstreamAog);
+
+                        if (totalBiasArrivalOnGreen > maxBiasArrivalOnGreen)
+                        {
+                            maxBiasArrivalOnGreen = totalBiasArrivalOnGreen;
+                            linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                            linkPivotPair.AogUpstreamPredicted = totalUpstreamAog;
+                            linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalUpstreamAog / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                            linkPivotPair.SecondsAdded = i;
+                        }
+                    }
+                    //Get the link totals
+                    linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+                    linkPivotPair.PaogTotalPredicted = linkPivotPair.PaogUpstreamPredicted;
+                }
+                //No bias provided
+                else
+                {
+                    //set the original values to compare against
+                    linkPivotPair.AogTotalBefore = linkPivotPair.AogDownstreamBefore + linkPivotPair.AogUpstreamBefore;
+                    linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogUpstreamBefore;
+                    linkPivotPair.PaogTotalBefore = (linkPivotPair.TotalVolumeDownstream + linkPivotPair.TotalVolumeUpstream).AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogTotalBefore / (linkPivotPair.TotalVolumeDownstream + linkPivotPair.TotalVolumeUpstream), 2) *
+                                      100);
+
+
+                    //Add the total aog to the dictionary
+                    linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+                    linkPivotPair.UpstreamResultsGraph.Add(0, linkPivotPair.AogUpstreamBefore);
+                    linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore);
+                    linkPivotPair.AogUpstreamPredicted = linkPivotPair.AogUpstreamBefore;
+                    linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogUpstreamBefore / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                    linkPivotPair.SecondsAdded = 0;
+                    for (var i = 1; i <= options.CycleLength; i++)
+                    {
+                        double totalArrivalOnGreen = 0;
+                        double totalUpstreamAog = 0;
+
+                        for (var index = 0; index < daysToInclude.Count; index++)
+                        {
+                            locationPhaseService.LinkPivotAddSeconds(linkPivotPair.UpstreamPcd[index], -1);
+                            //UpstreamPcd[index].LinkPivotAddSeconds(-1);
+                            totalArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                            totalUpstreamAog += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                        }
+                        //Add the total aog to the dictionary
+                        linkPivotPair.ResultsGraph.Add(i, totalArrivalOnGreen);
+                        linkPivotPair.UpstreamResultsGraph.Add(i, totalUpstreamAog);
+
+                        if (totalArrivalOnGreen > linkPivotPair.MaxArrivalOnGreen)
+                        {
+                            linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                            linkPivotPair.AogUpstreamPredicted = totalUpstreamAog;
+                            linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalUpstreamAog / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                            linkPivotPair.SecondsAdded = i;
+                        }
+                        //Get the link totals
+                        linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+                        linkPivotPair.PaogTotalPredicted = linkPivotPair.PaogUpstreamPredicted;
+                    }
+                }
+            //If downsteam only has detection
+            else if (linkPivotPair.UpstreamPcd.Count == 0 && linkPivotPair.DownstreamPcd.Count > 0)
+                if (options.Bias.AreNotEqual(0d))
+                {
+                    double upstreamBias = 1;
+                    double downstreamBias = 1;
+                    if (options.BiasDirection == "Downstream")
+                        downstreamBias = 1 + options.Bias / 100;
+                    else
+                        upstreamBias = 1 + options.Bias / 100;
+                    //set the original values to compare against
+                    var maxBiasArrivalOnGreen = linkPivotPair.AogDownstreamBefore * downstreamBias;
+                    linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogDownstreamBefore + linkPivotPair.AogUpstreamBefore;
+                    //Add the total aog to the dictionary
+                    linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+                    linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore * downstreamBias);
+                    linkPivotPair.AogDownstreamPredicted = linkPivotPair.AogDownstreamBefore;
+                    linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogDownstreamBefore / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                    linkPivotPair.SecondsAdded = 0;
+
+                    for (var i = 1; i <= options.CycleLength; i++)
+                    {
+                        double totalBiasArrivalOnGreen = 0;
+                        double totalArrivalOnGreen = 0;
+                        double totalDownstreamAog = 0;
+
+                        for (var index = 0; index < daysToInclude.Count; index++)
+                        {
+                            locationPhaseService.LinkPivotAddSeconds(linkPivotPair.DownstreamPcd[index], 1);
+                            totalBiasArrivalOnGreen += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen * downstreamBias;
+                            totalArrivalOnGreen += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                            totalDownstreamAog += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                        }
+                        //Add the total aog to the dictionary
+                        linkPivotPair.ResultsGraph.Add(i, totalBiasArrivalOnGreen);
+                        linkPivotPair.DownstreamResultsGraph.Add(i, totalDownstreamAog);
+                        if (totalBiasArrivalOnGreen > maxBiasArrivalOnGreen)
+                        {
+                            maxBiasArrivalOnGreen = totalBiasArrivalOnGreen;
+                            linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                            linkPivotPair.AogDownstreamPredicted = totalDownstreamAog;
+                            linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalDownstreamAog / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                            linkPivotPair.SecondsAdded = i;
+                        }
+                    }
+                    //Get the link totals
+                    linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+                    linkPivotPair.PaogTotalPredicted = linkPivotPair.PaogDownstreamPredicted;
+                }
+                //if no bias was provided
+                else
+                {
+                    //set the original values to compare against
+                    linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogDownstreamBefore;
+                    //Add the total aog to the dictionary
+                    linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+                    linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore);
+                    linkPivotPair.AogDownstreamPredicted = linkPivotPair.AogDownstreamBefore;
+                    linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogDownstreamBefore / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                    linkPivotPair.SecondsAdded = 0;
+
+                    for (var i = 1; i <= options.CycleLength; i++)
+                    {
+                        double totalArrivalOnGreen = 0;
+                        double totalDownstreamAog = 0;
+
+                        for (var index = 0; index < daysToInclude.Count; index++)
+                        {
+                            locationPhaseService.LinkPivotAddSeconds(linkPivotPair.DownstreamPcd[index], 1);
+                            totalArrivalOnGreen += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                            totalDownstreamAog += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                        }
+                        //Add the total aog to the dictionary
+                        linkPivotPair.ResultsGraph.Add(i, totalArrivalOnGreen);
+                        linkPivotPair.DownstreamResultsGraph.Add(i, totalDownstreamAog);
+                        if (totalArrivalOnGreen > linkPivotPair.MaxArrivalOnGreen)
+                        {
+                            linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                            linkPivotPair.AogDownstreamPredicted = totalDownstreamAog;
+                            linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalDownstreamAog / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                            linkPivotPair.SecondsAdded = i;
+                        }
+                    }
+                    //Get the link totals
+                    linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+                    linkPivotPair.PaogTotalPredicted = linkPivotPair.PaogDownstreamPredicted;
+                }
 
             return linkPivotPair;
         }
 
-        private void OptimizeOffset(LinkPivotOptions options, LinkPivotPair pair)
+        private void GetUnbiasedLinkPivot(int cycleTime, List<DateOnly> dates, LinkPivotPair linkPivotPair)
         {
-            var downstreamBias = options.BiasDirection == "Downstream" ? 1 + options.Bias / 100d : 1;
-            var upstreamBias = options.BiasDirection == "Downstream" ? 1 : 1 + options.Bias / 100d;
-            var upstreamSamples = pair.UpstreamPcd.Where(pcd => pcd.TotalVolume > 0).ToList();
-            var downstreamSamples = pair.DownstreamPcd.Where(pcd => pcd.TotalVolume > 0).ToList();
+            //set the original values to compare against
+            linkPivotPair.AogTotalBefore = linkPivotPair.AogDownstreamBefore + linkPivotPair.AogUpstreamBefore;
+            linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogTotalBefore;
+            linkPivotPair.PaogTotalBefore = (linkPivotPair.TotalVolumeDownstream + linkPivotPair.TotalVolumeUpstream).AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogTotalBefore / (linkPivotPair.TotalVolumeDownstream + linkPivotPair.TotalVolumeUpstream), 2) * 100);
+            //add the total to the results grid
+            linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+            linkPivotPair.UpstreamResultsGraph.Add(0, linkPivotPair.AogUpstreamBefore);
+            linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore);
 
-            pair.SecondsAdded = 0;
-            pair.AogUpstreamPredicted = pair.AogUpstreamBefore;
-            pair.AogDownstreamPredicted = pair.AogDownstreamBefore;
-            var bestScore = pair.AogUpstreamBefore * upstreamBias + pair.AogDownstreamBefore * downstreamBias;
-            pair.ResultsGraph.Add(0, bestScore);
-            pair.UpstreamResultsGraph.Add(0, pair.AogUpstreamBefore);
-            pair.DownstreamResultsGraph.Add(0, pair.AogDownstreamBefore);
+            linkPivotPair.AogUpstreamPredicted = linkPivotPair.AogUpstreamBefore;
+            linkPivotPair.AogDownstreamPredicted = linkPivotPair.AogDownstreamBefore;
+            linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogDownstreamBefore / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+            linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogUpstreamBefore / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+            linkPivotPair.SecondsAdded = 0;
 
-            for (var seconds = 1; seconds <= options.CycleLength; seconds++)
+            for (var i = 1; i <= cycleTime; i++)
             {
-                foreach (var pcd in upstreamSamples)
-                    locationPhaseService.LinkPivotAddSeconds(pcd, -1);
-                foreach (var pcd in downstreamSamples)
-                    locationPhaseService.LinkPivotAddSeconds(pcd, 1);
+                double totalArrivalOnGreen = 0;
+                double totalUpstreamAog = 0;
+                double totalDownstreamAog = 0;
 
-                var upstreamAog = upstreamSamples.Sum(pcd => pcd.TotalArrivalOnGreen);
-                var downstreamAog = downstreamSamples.Sum(pcd => pcd.TotalArrivalOnGreen);
-                var score = upstreamAog * upstreamBias + downstreamAog * downstreamBias;
-                pair.ResultsGraph.Add(seconds, score);
-                pair.UpstreamResultsGraph.Add(seconds, upstreamAog);
-                pair.DownstreamResultsGraph.Add(seconds, downstreamAog);
-
-                if (score > bestScore)
+                for (var index = 0; index < dates.Count; index++)
                 {
-                    bestScore = score;
-                    pair.SecondsAdded = seconds;
-                    pair.AogUpstreamPredicted = upstreamAog;
-                    pair.AogDownstreamPredicted = downstreamAog;
+                    locationPhaseService.LinkPivotAddSeconds(linkPivotPair.UpstreamPcd[index], -1);
+                    locationPhaseService.LinkPivotAddSeconds(linkPivotPair.DownstreamPcd[index], 1);
+                    totalArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen +
+                                           linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                    totalUpstreamAog += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                    totalDownstreamAog += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                }
+                //Add the total aog to the dictionary
+                linkPivotPair.ResultsGraph.Add(i, totalArrivalOnGreen);
+                linkPivotPair.UpstreamResultsGraph.Add(i, totalUpstreamAog);
+                linkPivotPair.DownstreamResultsGraph.Add(i, totalDownstreamAog);
+
+                if (totalArrivalOnGreen > linkPivotPair.MaxArrivalOnGreen)
+                {
+                    linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                    linkPivotPair.AogUpstreamPredicted = totalUpstreamAog;
+                    linkPivotPair.AogDownstreamPredicted = totalDownstreamAog;
+                    linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalDownstreamAog / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                    linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalUpstreamAog / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                    linkPivotPair.SecondsAdded = i;
                 }
             }
+            //Get the link totals
+            linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+            linkPivotPair.PaogTotalPredicted = linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream < AtspmConstants.Tolerance ? 0 : (int)(Math.Round(linkPivotPair.AogTotalPredicted / (linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream), 2) * 100);
+        }
 
-            pair.AogTotalPredicted = pair.AogUpstreamPredicted + pair.AogDownstreamPredicted;
-            pair.MaxArrivalOnGreen = pair.AogTotalPredicted;
-            pair.PaogUpstreamPredicted = LinkPivotMath.PercentOnGreen(pair.AogUpstreamPredicted, pair.TotalVolumeUpstream);
-            pair.PaogDownstreamPredicted = LinkPivotMath.PercentOnGreen(pair.AogDownstreamPredicted, pair.TotalVolumeDownstream);
-            pair.PaogTotalPredicted = LinkPivotMath.PercentOnGreen(
-                pair.AogTotalPredicted, pair.TotalVolumeUpstream + pair.TotalVolumeDownstream);
+        private void GetBiasedLinkPivot(int cycleTime, double bias, string biasDirection, List<DateOnly> dates, LinkPivotPair linkPivotPair)
+        {
+            double upstreamBias = 1;
+            double downstreamBias = 1;
+            if (biasDirection == "Downstream")
+                downstreamBias = 1 + bias / 100;
+            else
+                upstreamBias = 1 + bias / 100;
+            //set the original values to compare against
+            linkPivotPair.AogTotalBefore = linkPivotPair.AogDownstreamBefore * downstreamBias +
+                             linkPivotPair.AogUpstreamBefore * upstreamBias;
+            linkPivotPair.PaogTotalBefore =
+                (int)(Math.Round(
+                    linkPivotPair.AogTotalBefore / (linkPivotPair.TotalVolumeDownstream * downstreamBias + linkPivotPair.TotalVolumeUpstream * upstreamBias), 2) *
+                100);
+            var maxBiasArrivalOnGreen = linkPivotPair.AogTotalBefore;
+            linkPivotPair.MaxArrivalOnGreen = linkPivotPair.AogDownstreamBefore + linkPivotPair.AogUpstreamBefore;
+
+
+            //add the total to the results grid
+            linkPivotPair.ResultsGraph.Add(0, linkPivotPair.MaxArrivalOnGreen);
+            linkPivotPair.UpstreamResultsGraph.Add(0, linkPivotPair.AogUpstreamBefore * upstreamBias);
+            linkPivotPair.DownstreamResultsGraph.Add(0, linkPivotPair.AogDownstreamBefore * downstreamBias);
+            linkPivotPair.AogUpstreamPredicted = linkPivotPair.AogUpstreamBefore;
+            linkPivotPair.AogDownstreamPredicted = linkPivotPair.AogDownstreamBefore;
+            linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogDownstreamBefore / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+            linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogUpstreamBefore / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+            linkPivotPair.SecondsAdded = 0;
+
+            for (var i = 1; i <= cycleTime; i++)
+            {
+                double totalBiasArrivalOnGreen = 0;
+                double totalArrivalOnGreen = 0;
+                double totalUpstreamAog = 0;
+                double totalDownstreamAog = 0;
+
+                for (var index = 0; index < dates.Count; index++)
+                {
+                    locationPhaseService.LinkPivotAddSeconds(linkPivotPair.UpstreamPcd[index], -1);
+                    locationPhaseService.LinkPivotAddSeconds(linkPivotPair.DownstreamPcd[index], 1);
+                    totalBiasArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen * upstreamBias +
+                                               linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen * downstreamBias;
+                    totalArrivalOnGreen += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen +
+                                          linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                    totalUpstreamAog += linkPivotPair.UpstreamPcd[index].TotalArrivalOnGreen;
+                    totalDownstreamAog += linkPivotPair.DownstreamPcd[index].TotalArrivalOnGreen;
+                }
+                //Add the total aog to the dictionary
+                linkPivotPair.ResultsGraph.Add(i, totalBiasArrivalOnGreen);
+                linkPivotPair.UpstreamResultsGraph.Add(i, totalUpstreamAog);
+                linkPivotPair.DownstreamResultsGraph.Add(i, totalDownstreamAog);
+
+                if (totalBiasArrivalOnGreen > maxBiasArrivalOnGreen)
+                {
+                    maxBiasArrivalOnGreen = totalBiasArrivalOnGreen;
+                    linkPivotPair.MaxArrivalOnGreen = totalArrivalOnGreen;
+                    linkPivotPair.AogUpstreamPredicted = totalUpstreamAog;
+                    linkPivotPair.AogDownstreamPredicted = totalDownstreamAog;
+                    linkPivotPair.PaogDownstreamPredicted = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalDownstreamAog / linkPivotPair.TotalVolumeDownstream, 2) * 100);
+                    linkPivotPair.PaogUpstreamPredicted = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(totalUpstreamAog / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+                    linkPivotPair.MaxPercentAog =
+                        linkPivotPair.SecondsAdded = i;
+                }
+            }
+            //Get the link totals
+            linkPivotPair.AogTotalPredicted = linkPivotPair.MaxArrivalOnGreen;
+            linkPivotPair.PaogTotalPredicted = (linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream).AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogTotalPredicted / (linkPivotPair.TotalVolumeUpstream + linkPivotPair.TotalVolumeDownstream), 2) * 100);
         }
 
         private async Task SetPcds(
@@ -122,26 +392,26 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
             {
                 var tempStartDate = dt.ToDateTime(startTime);
                 var tempEndDate = dt.ToDateTime(endTime);
-                var upstreamPcd = await GetPcdAsync(cycleTime, linkPivotPair.UpstreamLocationApproach, tempStartDate, tempEndDate, cache);
-                if (upstreamPcd?.Cycles?.Count > 0)
+                var upstreamPcd = await getPcd(cycleTime, linkPivotPair.UpstreamLocationApproach, tempStartDate, tempEndDate, cache);
+                if (upstreamPcd != null)
                 {
                     linkPivotPair.UpstreamPcd.Add(upstreamPcd);
                     linkPivotPair.AogUpstreamBefore += upstreamPcd.TotalArrivalOnGreen;
                     linkPivotPair.TotalVolumeUpstream += upstreamPcd.TotalVolume;
                 }
-                var downstreamPcd = await GetPcdAsync(cycleTime, linkPivotPair.DownstreamLocationApproach, tempStartDate, tempEndDate, cache);
-                if (downstreamPcd?.Cycles?.Count > 0)
+                var downstreamPcd = await getPcd(cycleTime, linkPivotPair.DownstreamLocationApproach, tempStartDate, tempEndDate, cache);
+                if (downstreamPcd != null)
                 {
                     linkPivotPair.DownstreamPcd.Add(downstreamPcd);
                     linkPivotPair.AogDownstreamBefore += downstreamPcd.TotalArrivalOnGreen;
                     linkPivotPair.TotalVolumeDownstream += downstreamPcd.TotalVolume;
                 }
             }
-            linkPivotPair.PaogUpstreamBefore = LinkPivotMath.PercentOnGreen(linkPivotPair.AogUpstreamBefore, linkPivotPair.TotalVolumeUpstream);
-            linkPivotPair.PaogDownstreamBefore = LinkPivotMath.PercentOnGreen(linkPivotPair.AogDownstreamBefore, linkPivotPair.TotalVolumeDownstream);
+            linkPivotPair.PaogUpstreamBefore = linkPivotPair.TotalVolumeUpstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogUpstreamBefore / linkPivotPair.TotalVolumeUpstream, 2) * 100);
+            linkPivotPair.PaogDownstreamBefore = linkPivotPair.TotalVolumeDownstream.AreEqual(0d) ? 0 : (int)(Math.Round(linkPivotPair.AogDownstreamBefore / linkPivotPair.TotalVolumeDownstream, 2) * 100);
         }
 
-        private async Task<LocationPhase> GetPcdAsync(
+        private async Task<LocationPhase> getPcd(
             int cycleTime,
             Approach approach,
             DateTime tempStartDate,
@@ -152,7 +422,9 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
             var end = tempEndDate.AddHours(2);
             var logs = GetEventsBetweenDates(approach.Location.LocationIdentifier, start, end, cache);
             if (logs.Count == 0)
-                return null;
+            {
+                throw new Exception($"No Controller Event Logs found for the dates provided for location {approach.Location.LocationIdentifier}");
+            }
             var planFallbackLogs = logs
                 .Where(e => e.Timestamp >= tempStartDate && e.Timestamp < tempEndDate)
                 .ToList();

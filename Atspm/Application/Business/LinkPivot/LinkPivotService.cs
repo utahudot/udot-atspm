@@ -54,6 +54,9 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
             linkPivot.PairedApproaches = pairedApproches;
 
             LinkPivotResult linkPivotResult = new LinkPivotResult();
+            double totalVolume = 0;
+            double totalDownstreamVolume = 0;
+            double totalUpstreamVolume = 0;
 
             foreach (var a in linkPivot.Adjustments)
             {
@@ -63,12 +66,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                     a.Delta,
                     a.ExistingOffset,
                     a.Adjustment));
-            }
 
-            // The last location anchors the adjustments and has no outgoing link.
-            var links = linkPivot.Adjustments.Take(linkPivot.Adjustments.Count - 1).ToList();
-            foreach (var a in links)
-            {
                 linkPivotResult.ApproachLinks.Add(new LinkPivotApproachLink(a.LocationIdentifier,
                     a.Location, a.UpstreamApproachDirection,
                     a.DownstreamLocationIdentifier, a.DownstreamLocation, a.DownstreamApproachDirection, a.PAOGUpstreamBefore,
@@ -77,36 +75,65 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                     a.AOGDownstreamPredicted, a.Delta, a.ResultChartLocation, a.AogTotalBefore,
                     a.PAogTotalBefore, a.AogTotalPredicted, a.PAogTotalPredicted, a.LinkNumber
                     ));
+
+                totalVolume = totalVolume + a.DownstreamVolume + a.UpstreamVolume;
+                totalDownstreamVolume = totalDownstreamVolume + a.DownstreamVolume;
+                totalUpstreamVolume = totalUpstreamVolume + a.UpstreamVolume;
             }
 
-            var downstreamVolume = links.Sum(a => a.DownstreamVolume);
-            var upstreamVolume = links.Sum(a => a.UpstreamVolume);
-            var totalVolume = downstreamVolume + upstreamVolume;
+            //Remove the last row from approch links because it will always be 0
+            linkPivotResult.ApproachLinks.RemoveAt(linkPivotResult.ApproachLinks.Count - 1);
 
-            linkPivotResult.TotalAogDownstreamBefore = SumAvailable(links.Select(a => a.AOGDownstreamBefore));
-            linkPivotResult.TotalAogDownstreamPredicted = SumAvailable(links.Select(a => a.AOGDownstreamPredicted));
-            linkPivotResult.TotalAogUpstreamBefore = SumAvailable(links.Select(a => a.AOGUpstreamBefore));
-            linkPivotResult.TotalAogUpstreamPredicted = SumAvailable(links.Select(a => a.AOGUpstreamPredicted));
-            linkPivotResult.TotalAogBefore = SumAvailable(links.Select(a => a.AogTotalBefore));
-            linkPivotResult.TotalAogPredicted = SumAvailable(links.Select(a => a.AogTotalPredicted));
+            //Get the totals
+            linkPivotResult.TotalAogDownstreamBefore = linkPivot.Adjustments.Sum(a => a.AOGDownstreamBefore);
+            linkPivotResult.TotalPaogDownstreamBefore = totalDownstreamVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivot.Adjustments.Sum(a => a.AOGDownstreamBefore) / totalDownstreamVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogDownstreamBefore))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogDownstreamBefore = 0;
+            }
+            linkPivotResult.TotalAogDownstreamPredicted = linkPivot.Adjustments.Sum(a => a.AOGDownstreamPredicted);
+            linkPivotResult.TotalPaogDownstreamPredicted = totalDownstreamVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivot.Adjustments.Sum(a => a.AOGDownstreamPredicted) / totalDownstreamVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogDownstreamPredicted))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogDownstreamPredicted = 0;
+            }
 
-            // Predictions use the same detected vehicles as the baseline.
-            linkPivotResult.TotalPaogDownstreamBefore = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogDownstreamBefore, downstreamVolume);
-            linkPivotResult.TotalPaogUpstreamBefore = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogUpstreamBefore, upstreamVolume);
-            linkPivotResult.TotalPaogBefore = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogBefore, totalVolume);
-            linkPivotResult.TotalPaogDownstreamPredicted = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogDownstreamPredicted, downstreamVolume);
-            linkPivotResult.TotalPaogUpstreamPredicted = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogUpstreamPredicted, upstreamVolume);
-            linkPivotResult.TotalPaogPredicted = LinkPivotMath.PercentOnGreen(linkPivotResult.TotalAogPredicted, totalVolume);
+            linkPivotResult.TotalAogUpstreamBefore = linkPivot.Adjustments.Sum(a => a.AOGUpstreamBefore);
+            linkPivotResult.TotalPaogUpstreamBefore = totalUpstreamVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivot.Adjustments.Sum(a => a.AOGUpstreamBefore) / totalUpstreamVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogUpstreamBefore))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogUpstreamBefore = 0;
+            }
+            linkPivotResult.TotalAogUpstreamPredicted = linkPivot.Adjustments.Sum(a => a.AOGUpstreamPredicted);
+            linkPivotResult.TotalPaogUpstreamPredicted = totalUpstreamVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivot.Adjustments.Sum(a => a.AOGUpstreamPredicted) / totalUpstreamVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogUpstreamPredicted))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogUpstreamPredicted = 0;
+            }
+
+            linkPivotResult.TotalAogBefore = linkPivotResult.TotalAogUpstreamBefore + linkPivotResult.TotalAogDownstreamBefore;
+            linkPivotResult.TotalPaogBefore = totalVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivotResult.TotalAogBefore / totalVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogBefore))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogBefore = 0;
+            }
+
+            linkPivotResult.TotalAogPredicted = linkPivotResult.TotalAogUpstreamPredicted + linkPivotResult.TotalAogDownstreamPredicted;
+            linkPivotResult.TotalPaogPredicted = totalVolume.AreEqual(0d) ? 0 : (int)Math.Round((linkPivotResult.TotalAogPredicted / totalVolume) * 100);
+            if (double.IsNaN(linkPivotResult.TotalPaogPredicted))
+            {
+                // If result is NaN, set it to 0
+                linkPivotResult.TotalPaogPredicted = 0;
+            }
 
             linkPivotResult.SetSummary();
 
             return linkPivotResult;
-        }
-
-        private static double? SumAvailable(IEnumerable<double?> values)
-        {
-            var available = values.OfType<double>().ToList();
-            return available.Count > 0 ? available.Sum() : null;
         }
 
         private async Task<(List<AdjustmentObject>, List<LinkPivotPair>)> GetAdjustmentObjectsAsync(
@@ -148,7 +175,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                         LocationIdentifier = lpp.UpstreamLocationApproach.Location.LocationIdentifier,
                         Location = FormatLocationName(lpp.UpstreamLocationApproach.Location),
                         DownstreamLocation = FormatLocationName(lpp.DownstreamLocationApproach.Location),
-                        Delta = lpp.SecondsAdded,
+                        Delta = Convert.ToInt32(lpp.SecondsAdded),
                         ExistingOffset = GetExistingOffsetValue(
                             existingOffsetsByLocationIdentifier,
                             lpp.UpstreamLocationApproach.Location.LocationIdentifier),
@@ -156,17 +183,17 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                         PAOGDownstreamPredicted = lpp.PaogDownstreamPredicted,
                         PAOGUpstreamBefore = lpp.PaogUpstreamBefore,
                         PAOGUpstreamPredicted = lpp.PaogUpstreamPredicted,
-                        AOGDownstreamBefore = lpp.DownstreamPcd.Count > 0 ? lpp.AogDownstreamBefore : null,
-                        AOGDownstreamPredicted = lpp.DownstreamPcd.Count > 0 && lpp.SecondsAdded.HasValue ? lpp.AogDownstreamPredicted : null,
-                        AOGUpstreamBefore = lpp.UpstreamPcd.Count > 0 ? lpp.AogUpstreamBefore : null,
-                        AOGUpstreamPredicted = lpp.UpstreamPcd.Count > 0 && lpp.SecondsAdded.HasValue ? lpp.AogUpstreamPredicted : null,
+                        AOGDownstreamBefore = lpp.AogDownstreamBefore,
+                        AOGDownstreamPredicted = lpp.AogDownstreamPredicted,
+                        AOGUpstreamBefore = lpp.AogUpstreamBefore,
+                        AOGUpstreamPredicted = lpp.AogUpstreamPredicted,
                         DownstreamLocationIdentifier = lpp.DownstreamLocationApproach.Location.LocationIdentifier,
                         DownstreamApproachDirection = lpp.DownstreamLocationApproach.DirectionType.Description,
                         UpstreamApproachDirection = lpp.UpstreamLocationApproach.DirectionType.Description,
                         ResultChartLocation = lpp.ResultChartLocation,
-                        AogTotalBefore = lpp.UpstreamPcd.Count + lpp.DownstreamPcd.Count > 0 ? lpp.AogTotalBefore : null,
+                        AogTotalBefore = lpp.AogTotalBefore,
                         PAogTotalBefore = lpp.PaogTotalBefore,
-                        AogTotalPredicted = lpp.SecondsAdded.HasValue ? lpp.AogTotalPredicted : null,
+                        AogTotalPredicted = lpp.AogTotalPredicted,
                         PAogTotalPredicted = lpp.PaogTotalPredicted,
                         LinkNumber = lpp.LinkNumber,
                         DownstreamVolume = lpp.TotalVolumeDownstream,
@@ -184,13 +211,23 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                 existingOffsetsByLocationIdentifier,
                 cache);
 
-            int? cumulativeChange = 0;
+            var cumulativeChange = 0;
+
+            //Determine the adjustment by adding the previous rows adjustment to the current rows delta
             for (var i = adjustments.Count - 1; i >= 0; i--)
             {
-                cumulativeChange += adjustments[i].Delta;
-                if (options.CycleLength > 0 && cumulativeChange > options.CycleLength)
-                    cumulativeChange -= options.CycleLength;
-                adjustments[i].Adjustment = cumulativeChange;
+                //if the new adjustment is greater than the cycle time than the adjustment should subtract
+                // the cycle time from the current adjustment and the result should be the new adjustment
+                if (cumulativeChange + adjustments[i].Delta > options.CycleLength)
+                {
+                    adjustments[i].Adjustment = cumulativeChange + adjustments[i].Delta - options.CycleLength;
+                    cumulativeChange = cumulativeChange + adjustments[i].Delta - options.CycleLength;
+                }
+                else
+                {
+                    adjustments[i].Adjustment = cumulativeChange + adjustments[i].Delta;
+                    cumulativeChange = cumulativeChange + adjustments[i].Delta;
+                }
             }
             return (adjustments, pairedApproaches);
         }
@@ -205,7 +242,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
         private void AddLastAdjusment(
             RouteLocation routeLocation,
             List<AdjustmentObject> adjustments,
-            Dictionary<string, int?> existingOffsetsByLocationIdentifier,
+            Dictionary<string, int> existingOffsetsByLocationIdentifier,
             LinkPivotRequestCache cache)
         {
             if (routeLocation != null)
@@ -221,11 +258,25 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                     ExistingOffset = GetExistingOffsetValue(
                         existingOffsetsByLocationIdentifier,
                         routeLocation.LocationIdentifier),
+                    PAOGDownstreamBefore = 0,
+                    PAOGDownstreamPredicted = 0,
+                    PAOGUpstreamBefore = 0,
+                    PAOGUpstreamPredicted = 0,
+                    AOGDownstreamBefore = 0,
+                    AOGDownstreamPredicted = 0,
+                    AOGUpstreamBefore = 0,
+                    AOGUpstreamPredicted = 0,
                     DownstreamLocationIdentifier = routeLocation.LocationIdentifier,
                     DownstreamApproachDirection = routeLocation.PrimaryDirection != null ? routeLocation.PrimaryDirection.Description : "",
                     UpstreamApproachDirection = routeLocation.PrimaryDirection != null ? routeLocation.PrimaryDirection?.Description : "",
                     ResultChartLocation = "",
+                    AogTotalBefore = 0,
+                    PAogTotalBefore = 0,
+                    AogTotalPredicted = 0,
+                    PAogTotalPredicted = 0,
                     LinkNumber = adjustments.Count + 1,
+                    DownstreamVolume = 0,
+                    UpstreamVolume = 0
                 });
             }
         }
@@ -241,7 +292,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                 .Where(name => !string.IsNullOrWhiteSpace(name)));
         }
 
-        private int? GetExistingOffset(LinkPivotOptions options, string locationIdentifier, LinkPivotRequestCache cache)
+        private int GetExistingOffset(LinkPivotOptions options, string locationIdentifier, LinkPivotRequestCache cache)
         {
             var start = options.StartDate.ToDateTime(options.StartTime);
             var end = options.EndDate.ToDateTime(options.EndTime);
@@ -257,7 +308,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                     new List<short> { (short)IndianaEnumerations.OffsetLengthChange });
 
             return GetEventOverlappingTime(start, offsetLengthChangeEvents)
-                .FirstOrDefault()?.EventParam;
+                .FirstOrDefault()?.EventParam ?? 0;
         }
 
         private Location GetLatestVersionOfLocation(string locationIdentifier, LinkPivotRequestCache cache)
@@ -280,13 +331,13 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
                 ?? controllerEventLogRepository.GetEventsBetweenDates(locationIdentifier, start, end);
         }
 
-        private static int? GetExistingOffsetValue(
-            Dictionary<string, int?> existingOffsetsByLocationIdentifier,
+        private static int GetExistingOffsetValue(
+            Dictionary<string, int> existingOffsetsByLocationIdentifier,
             string locationIdentifier)
         {
             return existingOffsetsByLocationIdentifier.TryGetValue(locationIdentifier, out var existingOffset)
                 ? existingOffset
-                : null;
+                : 0;
         }
 
         private static List<IndianaEvent> GetEventOverlappingTime(

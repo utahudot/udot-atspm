@@ -39,12 +39,6 @@ const LocationCell = ({
   </TableCell>
 )
 
-const formatArrivals = (count: number | null, percent: number | null) => {
-  if (count == null) return '\u2014'
-  if (percent == null) return count + ' (\u2014)'
-  return `${count} (${percent}%)`
-}
-
 export const LinkPivotApproachLinkComponent = ({
   data,
   corridorSummary,
@@ -63,14 +57,14 @@ export const LinkPivotApproachLinkComponent = ({
   }
 
   const createCells = (
-    totalAogBefore: number | null,
-    totalPaogBefore: number | null,
-    totalAogPredicted: number | null,
-    totalPaogPredicted: number | null,
-    existing: number | null,
-    positive: number | null,
-    negative: number | null,
-    remaining: number | null
+    totalAogBefore: number,
+    totalPaogBefore: number,
+    totalAogPredicted: number,
+    totalPaogPredicted: number,
+    existing: number,
+    positive: number,
+    negative: number,
+    remaining: number
   ) => {
     return (
       <>
@@ -81,7 +75,7 @@ export const LinkPivotApproachLinkComponent = ({
             overflowWrap: 'break-word',
           }}
         >
-          {formatArrivals(totalAogBefore, totalPaogBefore)}
+          {totalAogBefore} ({totalPaogBefore}%)
         </TableCell>
         <TableCell
           style={{
@@ -90,23 +84,16 @@ export const LinkPivotApproachLinkComponent = ({
             overflowWrap: 'break-word',
           }}
         >
-          {formatArrivals(totalAogPredicted, totalPaogPredicted)}
+          {totalAogPredicted} ({totalPaogPredicted}%)
         </TableCell>
         <TableCell width="fit-content">
-          {existing != null &&
-          positive != null &&
-          negative != null &&
-          remaining != null ? (
-            <PieChart
-              id={'upstream'}
-              existing={existing}
-              positive={positive}
-              negative={negative}
-              remaining={remaining}
-            />
-          ) : (
-            '\u2014'
-          )}
+          <PieChart
+            id={'upstream'}
+            existing={existing}
+            positive={positive}
+            negative={negative}
+            remaining={remaining}
+          />
         </TableCell>
       </>
     )
@@ -171,7 +158,6 @@ export const LinkPivotApproachLinkComponent = ({
                               : 'Expand PCD Options'
                           }
                           onClick={(event) => handleIconClick(event, index)}
-                          disabled={row.delta == null}
                           sx={{ cursor: 'pointer' }}
                         >
                           {expanded[index] ? (
@@ -222,10 +208,10 @@ export const LinkPivotApproachLinkComponent = ({
                     row.totalChartNegativeChange,
                     row.totalChartRemaining
                   )}
-                  <TableCell align="center">{row.delta ?? '\u2014'}</TableCell>
+                  <TableCell align="center">{row.delta}</TableCell>
                 </TableRow>
 
-                {expanded[index] && row.delta != null && (
+                {expanded[index] && (
                   <TableRow key={`pcdChart ${index}`}>
                     <TableCell
                       align="center"
@@ -233,7 +219,7 @@ export const LinkPivotApproachLinkComponent = ({
                       sx={{ backgroundColor: theme.palette.background.default }}
                     >
                       <LinkPivotPcdComponent
-                        pcdDto={{ ...row, delta: row.delta }}
+                        pcdDto={row}
                         pcdTimeWindow={pcdTimeWindow}
                       />
                     </TableCell>

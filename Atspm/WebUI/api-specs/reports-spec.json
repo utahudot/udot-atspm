@@ -5776,18 +5776,15 @@
           },
           "delta": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "existingOffset": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "adjustment": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -5821,48 +5818,39 @@
           },
           "paogUpstreamBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "paogUpstreamPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "paogDownstreamBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "paogDownstreamPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "aogUpstreamBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "aogUpstreamPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "aogDownstreamBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "aogDownstreamPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "delta": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "resultChartLocation": {
             "type": "string",
@@ -5880,83 +5868,67 @@
           },
           "aogTotalBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "pAogTotalBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "aogTotalPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "pAogTotalPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartExisting": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartRemaining": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "upstreamChartExisting": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "upstreamChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "upstreamChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "upstreamChartRemaining": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "downstreamChartExisting": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "downstreamChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "downstreamChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "downstreamChartRemaining": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartName": {
             "type": "string",
@@ -6099,8 +6071,7 @@
           },
           "existingTotalPAOG": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "predictedTotalAOG": {
             "type": "number",
@@ -6108,8 +6079,7 @@
           },
           "predictedTotalPAOG": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "predictedVolume": {
             "type": "number",
@@ -6155,123 +6125,99 @@
           },
           "totalAogDownstreamBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogDownstreamBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalAogDownstreamPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogDownstreamPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalAogUpstreamBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogUpstreamBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalAogUpstreamPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogUpstreamPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalAogBefore": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogBefore": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalAogPredicted": {
             "type": "number",
-            "format": "double",
-            "nullable": true
+            "format": "double"
           },
           "totalPaogPredicted": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartExisting": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalChartRemaining": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalUpstreamChartExisting": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalUpstreamChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalUpstreamChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalUpstreamChartRemaining": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalDownstreamChartExisting": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalDownstreamChartPositiveChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalDownstreamChartNegativeChange": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           },
           "totalDownstreamChartRemaining": {
             "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "format": "int32"
           }
         },
         "additionalProperties": false

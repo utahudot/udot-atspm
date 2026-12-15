@@ -131,11 +131,13 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                 var controllerEventLogs = GetEventsBetweenDates(locationIdentifier, start, end, cache);
 
                 if (controllerEventLogs.IsNullOrEmpty())
-                    continue;
+                {
+                    throw new Exception($"No Controller Event Logs found for Location {locationIdentifier}");
+                }
                 var programmedCycleForPlan = controllerEventLogs
                     .GetEventsByEventCodes(start, end, new List<short>() { 132 });
                 var cycleLength = GetEventOverlappingTime(options.StartDate.ToDateTime(options.StartTime), programmedCycleForPlan, "CycleLength").FirstOrDefault();
-                if (cycleLength?.EventParam > 0)
+                if (cycleLength != null)
                     cycleLengths.Add(cycleLength.EventParam);
 
             }

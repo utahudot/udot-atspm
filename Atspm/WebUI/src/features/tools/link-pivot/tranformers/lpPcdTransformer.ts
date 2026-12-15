@@ -46,13 +46,9 @@ function transformData(
   )
 
   return pcdDatas.map((pcdData, index) => {
-    const totalPercent =
-      data.totalPAog == null ? '\u2014' : data.totalPAog + '%'
     const info = createInfoString([
       'Arrivals on Green:',
-      data.pcd[index].totalDetectorHits > 0
-        ? `${data.pcd[index].percentArrivalOnGreen}%`
-        : '—',
+      `${data.pcd[index].percentArrivalOnGreen}%`,
     ])
     pcdData.dataZoom = [
       {
@@ -94,7 +90,7 @@ function transformData(
       )
       const title = createTitle({
         title: `${data.pcd[index].phaseDescription} - ${pcdChartType}`,
-        location: `Total AOG - ${data.totalAog} | ${totalPercent}`,
+        location: `Total AOG - ${data.totalAog} | ${data.totalPAog}%`,
         dateRange,
         info,
       })

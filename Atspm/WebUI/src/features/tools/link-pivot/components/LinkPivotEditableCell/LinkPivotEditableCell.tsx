@@ -105,7 +105,7 @@ const LinkPivotEditableCell = ({
               }
               size="small"
               fullWidth
-              value={value ?? ''}
+              value={value || ''}
               onChange={handleChange}
               onBlur={handleBlur}
               onKeyDown={handleKeyDown}

@@ -9,7 +9,7 @@ import {
   TableRow,
 } from '@mui/material'
 import { useEffect, useMemo, useState } from 'react'
-import { AdjustmentDto } from '../types'
+import { AdjustmentDto, TransformedAdjustmentDto } from '../types'
 
 const HeaderCell = ({
   label,
@@ -28,67 +28,77 @@ interface LinkPivotAdjustmentTableProps {
   cycleLength: number | null
 }
 
-const formatOffset = (value: number | null) => value ?? '\u2014'
+const getTransformedData = (
+  data: AdjustmentDto[]
+): TransformedAdjustmentDto[] => {
+  return data?.map((adjustment, index) => {
+    const existingOffset = adjustment.existingOffset ?? 0
+
+    return {
+      ...adjustment,
+      editLinkData: adjustment.delta,
+      existingOffset,
+      newOffset: existingOffset + adjustment.delta,
+      index: index,
+    }
+  })
+}
 
 const LinkPivotAdjustmentTable = ({
   data,
   cycleLength,
 }: LinkPivotAdjustmentTableProps) => {
-  const [manualEdits, setManualEdits] = useState<Record<number, string>>({})
+  const transformedData = useMemo(() => getTransformedData(data), [data])
+  const [rows, setRows] = useState(transformedData)
 
   useEffect(() => {
-    setManualEdits({})
-  }, [data])
-
-  const rows = useMemo(() => {
-    let cumulativeChange: number | null = 0
-
-    return (data ?? []).reduceRight<
-      {
-        adjustment: AdjustmentDto
-        editValue: string
-        cumulativeChange: number | null
-        targetOffset: number | null
-      }[]
-    >((calculated, adjustment, index) => {
-      const editValue = manualEdits[index] ?? adjustment.delta?.toString() ?? ''
-      const delta = /^[+-]?\d+$/.test(editValue.trim())
-        ? Number(editValue)
-        : null
-
-      cumulativeChange =
-        cumulativeChange != null && delta != null && Number.isSafeInteger(delta)
-          ? cumulativeChange + delta
-          : null
-
-      const existingOffset = adjustment.existingOffset
-      let targetOffset =
-        existingOffset != null && cumulativeChange != null
-          ? existingOffset + cumulativeChange
-          : null
-
-      if (
-        targetOffset != null &&
-        cycleLength != null &&
-        cycleLength > 0 &&
-        Number.isFinite(cycleLength)
-      ) {
-        targetOffset =
-          ((targetOffset % cycleLength) + cycleLength) % cycleLength
-      }
-
-      calculated[index] = {
-        adjustment,
-        editValue,
-        cumulativeChange,
-        targetOffset,
-      }
-      return calculated
-    }, [])
-  }, [data, manualEdits, cycleLength])
+    setRows(transformedData)
+  }, [transformedData])
 
   if (data === undefined) {
     return null
+  }
+
+  const updateLinkDelta = (row: TransformedAdjustmentDto, value: string) => {
+    const updatedRows = rows
+      .map((oldRow) =>
+        oldRow.index === row.index
+          ? {
+              ...oldRow,
+              editLinkData: value !== '' ? parseInt(value) : 0,
+            }
+          : oldRow
+      )
+      .map((oldRow, index) => ({
+        ...oldRow,
+        newOffset: calculateNewOffset(index, oldRow.existingOffset),
+      }))
+    setRows(updatedRows)
+  }
+
+  const calculateNewOffset = (index: number, existingOffset: number) => {
+    let cumulativeChange = 0
+    for (let i = index; i < rows.length; i++) {
+      cumulativeChange += rows[i].editLinkData
+    }
+    const newOffset = cumulativeChange + existingOffset
+    if (
+      typeof cycleLength !== 'number' ||
+      !Number.isFinite(cycleLength) ||
+      cycleLength <= 0
+    ) {
+      return newOffset
+    }
+
+    return newOffset >= cycleLength ? newOffset % cycleLength : newOffset
+  }
+
+  const calculateOffsetToOffset = (index: number) => {
+    let cumulativeChange = 0
+    for (let i = index; i < rows.length; i++) {
+      cumulativeChange += rows[i].editLinkData
+    }
+    return cumulativeChange
   }
 
   return (
@@ -107,57 +117,45 @@ const LinkPivotAdjustmentTable = ({
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows.map(
-              (
-                { adjustment: row, editValue, cumulativeChange, targetOffset },
-                index
-              ) => (
-                <TableRow
-                  key={index}
-                  sx={{
-                    '& .MuiTableCell-body': {
-                      fontSize: '1rem',
-                      lineHeight: 'inherit',
-                    },
+            {rows.map((row, index) => (
+              <TableRow
+                key={index}
+                sx={{
+                  '& .MuiTableCell-body': {
+                    fontSize: '1rem',
+                    lineHeight: 'inherit',
+                  },
+                }}
+              >
+                <TableCell sx={{ width: '160px' }}>{row.linkNumber}</TableCell>
+                <TableCell sx={{ width: '460px' }}>
+                  <Box component="span" sx={{ fontWeight: 700 }}>
+                    {row.locationIdentifier}
+                  </Box>
+                  {' - '}
+                  {row.location}
+                </TableCell>
+                <TableCell sx={{ width: '160px' }}>{row.delta}</TableCell>
+                <LinkPivotEditableCell
+                  value={row.editLinkData}
+                  onUpdate={(value) => {
+                    updateLinkDelta(row, value?.toString() ?? '')
                   }}
-                >
-                  <TableCell sx={{ width: '160px' }}>
-                    {row.linkNumber}
-                  </TableCell>
-                  <TableCell sx={{ width: '460px' }}>
-                    <Box component="span" sx={{ fontWeight: 700 }}>
-                      {row.locationIdentifier}
-                    </Box>
-                    {' - '}
-                    {row.location}
-                  </TableCell>
-                  <TableCell sx={{ width: '160px' }}>
-                    {formatOffset(row.delta)}
-                  </TableCell>
-                  <LinkPivotEditableCell
-                    value={editValue}
-                    onUpdate={(value) => {
-                      setManualEdits((edits) => ({
-                        ...edits,
-                        [index]: value?.toString() ?? '',
-                      }))
-                    }}
-                    sx={{
-                      width: '160px',
-                    }}
-                  />
-                  <TableCell sx={{ width: '160px' }}>
-                    {formatOffset(cumulativeChange)}
-                  </TableCell>
-                  <TableCell sx={{ width: '160px' }}>
-                    {formatOffset(row.existingOffset)}
-                  </TableCell>
-                  <TableCell sx={{ width: '160px' }}>
-                    {formatOffset(targetOffset)}
-                  </TableCell>
-                </TableRow>
-              )
-            )}
+                  sx={{
+                    width: '160px',
+                  }}
+                />
+                <TableCell sx={{ width: '160px' }}>
+                  {calculateOffsetToOffset(index)}
+                </TableCell>
+                <TableCell sx={{ width: '160px' }}>
+                  {row.existingOffset}
+                </TableCell>
+                <TableCell sx={{ width: '160px' }}>
+                  {calculateNewOffset(index, row.existingOffset)}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       </TableContainer>

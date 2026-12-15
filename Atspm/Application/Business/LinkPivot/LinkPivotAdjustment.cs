@@ -19,7 +19,7 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
 {
     public class LinkPivotAdjustment
     {
-        public LinkPivotAdjustment(int linkNumber, string locationIdentifier, string location, int? delta, int? existingOffset, int? adjustment)
+        public LinkPivotAdjustment(int linkNumber, string locationIdentifier, string location, int delta, int existingOffset, int adjustment)
         {
             LinkNumber = linkNumber;
             LocationIdentifier = locationIdentifier;
@@ -32,8 +32,8 @@ namespace Utah.Udot.Atspm.Business.LinkPivot
         public int LinkNumber { get; set; }
         public string LocationIdentifier { get; set; }
         public string Location { get; set; }
-        public int? Delta { get; set; }
-        public int? ExistingOffset { get; set; }
-        public int? Adjustment { get; set; }
+        public int Delta { get; set; }
+        public int ExistingOffset { get; set; }
+        public int Adjustment { get; set; }
     }
 }
