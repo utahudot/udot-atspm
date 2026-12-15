@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import { useLocationWizardStore } from '../LocationSetupWizard/locationSetupWizardStore'
 import { useLocationStore } from '../editLocation/locationStore'
 import ApproachesReconcilationReport from './ApproachesReconcilationReport'
 import useDiscrepancyStatuses from './useDiscrepancyStatuses'
@@ -37,6 +38,7 @@ const categories = {
 }
 beforeEach(() => {
   jest.clearAllMocks()
+  useLocationWizardStore.getState().resetStore()
   useLocationStore.getState().resetStore()
   useLocationStore.setState({ location: { id: 1 } as any })
 })
@@ -363,9 +365,44 @@ it.each([
   ])
   expect(state.hasUnsavedChanges()).toBe(true)
   expect(configRequest).not.toHaveBeenCalled()
-  const finding = screen.queryByText('Not observed: protected phase 1.')
-  if (keepProtected) expect(finding).toBeVisible()
-  else expect(finding).not.toBeInTheDocument()
+  expect(screen.queryByText('Not observed: protected phase 1.')).not.toBeInTheDocument()
+})
+
+it.each([false, true])('keeps a reviewed protected phase during bulk removal (pending pedestrian finding: %s)', async (pedestrian) => {
+  const left = { ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1,
+    permissivePhaseNumber: null, isPermissivePhaseOverlap: false }
+  const through = { id: 12, description: 'SBT PH6', protectedPhaseNumber: 6, permissivePhaseNumber: 4, detectors: [] }
+  useLocationStore.setState({ approaches: [left, through] as any })
+  useLocationWizardStore.getState().setBadApproaches([11, 12])
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    missingPhaseAssignments: [
+      {
+        approachId: 11, role: 'protected', phaseNumber: 1, isOverlap: false,
+        permissiveConversion: {
+          defaultApproachId: 12,
+          options: [{ approachId: 12, phaseNumber: 6, description: through.description }],
+        },
+      },
+      { approachId: 12, role: 'permissive', phaseNumber: 4, isOverlap: false },
+      ...(pedestrian ? [{ approachId: 11, role: 'pedestrian' as const, phaseNumber: 5, isOverlap: false }] : []),
+    ],
+  }} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Review permissive operation' }))
+  fireEvent.click(screen.getByRole('radio', { name: /Protected\/permissive/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(useLocationWizardStore.getState().badApproaches).toEqual(pedestrian ? [11, 12] : [12])
+  fireEvent.click(await screen.findByRole('button', { name: 'Select All' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
+
+  await waitFor(() => expect(useLocationStore.getState().approaches).toEqual([
+    { ...left, permissivePhaseNumber: 6, isProtectedPhaseOverlap: false,
+      pedestrianPhaseNumber: pedestrian ? null : left.pedestrianPhaseNumber },
+    { ...through, permissivePhaseNumber: null, isPermissivePhaseOverlap: false },
+  ]))
+  expect(useLocationWizardStore.getState().badApproaches).toEqual([])
 })
 
 it('prefills Found detector identifiers and keeps a manual identifier when the channel changes', () => {

@@ -98,10 +98,13 @@ export default function NotFoundSection({
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
   const [bulkDeleteRows, setBulkDeleteRows] = useState<MissingDetectorRow[] | null>(null)
-  const applyPermissiveReview = (turn: ConfigApproach) => {
+  const applyPermissiveReview = (turn: ConfigApproach, assignmentId: string) => {
     updateApproach(turn)
-    if (!turn.protectedPhaseNumber &&
-        !missingAssignments.some(a => a.approachId === turn.id && a.role === 'pedestrian'))
+    if (turn.protectedPhaseNumber) updateStatus(assignmentId, 'ignored')
+    const pendingPedestrian = assignments.some(item =>
+      item.assignment.approachId === turn.id && item.assignment.role === 'pedestrian' && pending(item)
+    )
+    if (!pendingPedestrian)
       setBadApproaches(badApproaches.filter(id => id !== turn.id))
     updateStatus(dk('NOT_FOUND_APP', turn.id), 'ignored')
     clear()
@@ -504,7 +507,7 @@ export default function NotFoundSection({
                             review={{ ...missing.assignment, permissiveConversion: conversion }}
                             observed={false}
                             approaches={approaches}
-                            onApply={applyPermissiveReview}
+                            onApply={turn => applyPermissiveReview(turn, missing.id)}
                           />
                         )}
                       </Stack>
