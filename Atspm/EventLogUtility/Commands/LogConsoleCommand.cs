@@ -64,9 +64,9 @@ namespace Utah.Udot.Atspm.EventLogUtility.Commands
             AddGlobalOption(RegionOption);
         }
 
-        public Argument<bool?> DeleteRemoteFileArg { get; set; } = new Argument<bool?>("delete local", "Delete the remote file on the device after downloading");
+        public Argument<bool?> DeleteRemoteFileArg { get; set; } = new Argument<bool?>("delete-remote", "Delete the remote file on the device after downloading");
 
-        public Argument<bool?> DeleteImportSourceArg { get; set; } = new Argument<bool?>("delete source", "Delete the local import source after importing");
+        public Argument<bool?> DeleteImportSourceArg { get; set; } = new Argument<bool?>("delete-source", "Delete the local import source after importing");
 
         public Argument<bool?> PingDeviceArg { get; set; } = new Argument<bool?>("ping", "Ping to verify device is online before downloading");
 
@@ -140,6 +140,38 @@ namespace Utah.Udot.Atspm.EventLogUtility.Commands
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
+            services.AddOptions<DeviceDownloaderConfiguration>("DeviceDownloader")
+                .Configure<BindingContext>((cfg, binding) =>
+                {
+                    var deleteRemote = binding.ParseResult.GetValueForArgument(DeleteRemoteFileArg);
+                    if (deleteRemote.HasValue)
+                    {
+                        cfg.DeleteRemoteFile = deleteRemote.Value;
+                    }
+
+                    var ping = binding.ParseResult.GetValueForArgument(PingDeviceArg);
+                    if (ping.HasValue)
+                    {
+                        cfg.Ping = ping.Value;
+                    }
+
+                    var path = binding.ParseResult.GetValueForOption(PathCommandOption);
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        cfg.BasePath = path;
+                    }
+                });
+
+            services.AddOptions<EventLogImporterConfiguration>("EventLogFileImporter")
+                .Configure<BindingContext>((cfg, binding) =>
+                {
+                    var deleteSource = binding.ParseResult.GetValueForArgument(DeleteImportSourceArg);
+                    if (deleteSource.HasValue)
+                    {
+                        cfg.DeleteSource = deleteSource.Value;
+                    }
+                });
+
             services.AddHostedService<DeviceEventLogHostedService>();
         }
     }
@@ -182,7 +214,7 @@ namespace Utah.Udot.Atspm.EventLogUtility.Commands
 
     public class SignalTimingPlanOffsetHoursOption : Option<int>
     {
-        public SignalTimingPlanOffsetHoursOption() : base("-plan-offset", "Time window (in hours) to compare existing timing plans")
+        public SignalTimingPlanOffsetHoursOption() : base("--plan-offset", "Time window (in hours) to compare existing timing plans")
         {
             AddAlias("-po");
 

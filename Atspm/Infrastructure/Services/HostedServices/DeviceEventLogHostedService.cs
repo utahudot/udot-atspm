@@ -36,27 +36,20 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.HostedServices
     /// <param name="options"></param>
     public class DeviceEventLogHostedService(ILogger<DeviceEventLogHostedService> log, IServiceScopeFactory serviceProvider, IOptions<DeviceEventLoggingConfiguration> options) : HostedServiceBase(log, serviceProvider)
     {
+        private const int DefaultDevicesPerWorkflow = 15;
         private readonly IOptions<DeviceEventLoggingConfiguration> _options = options;
 
         /// <inheritdoc/>
         public override async Task Process(IServiceScope scope, Stopwatch stopwatch, CancellationToken cancellationToken = default)
         {
-            var repo = scope.ServiceProvider.GetService<IDeviceRepository>();
-            var scopeFactory = scope.ServiceProvider.GetService<IServiceScopeFactory>();
+            var repo = scope.ServiceProvider.GetRequiredService<IDeviceRepository>();
+            var scopeFactory = scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
 
             var devices = repo.GetDevicesForLogging(_options.Value.DeviceEventLoggingQueryOptions);
             int targetInstances = _options.Value.WorkflowBatchSize;
-            int devicesPerWorkflow;
-
-            if (_options.Value.DevicesBatchSize > 0)
-            {
-                devicesPerWorkflow = _options.Value.DevicesBatchSize.Value;
-            }
-            else
-            {
-                var totalDevices = await devices.CountAsync(cancellationToken);
-                devicesPerWorkflow = (int)Math.Ceiling((double)totalDevices / targetInstances);
-            }
+            int devicesPerWorkflow = _options.Value.DevicesBatchSize > 0
+                ? _options.Value.DevicesBatchSize.Value
+                : DefaultDevicesPerWorkflow;
 
             Func<DeviceEventLogWorkflow> workflowFactory = () =>
                 new DeviceEventLogWorkflow(

@@ -18,6 +18,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Moq;
+using Utah.Udot.Atspm.Analysis.Common;
+using Utah.Udot.Atspm.Analysis.Plans;
+using Utah.Udot.Atspm.Analysis.PurdueCoordination;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
 using Utah.Udot.Atspm.Extensions;
@@ -35,6 +39,39 @@ namespace ApplicationCoreTests.Analysis.Plans
         public PurdueCoordinationPlanTests(ITestOutputHelper output)
         {
             _output = output;
+        }
+
+        [Theory]
+        [InlineData(60, 0, 10, 0, null)]
+        [InlineData(0, 0, 10, 0, null)]
+        [InlineData(60, 30, 0, 0, null)]
+        [InlineData(300, 1, 100, 1, 3d)]
+        [InlineData(60, 30, 10, 0, 0d)]
+        [InlineData(90, 30, 10, 5, 1.5d)]
+        public void CalculatesPlatoonRatioForPlanAndResult(
+            double totalTime, double greenTime, double volume, double arrivalsOnGreen, double? expected)
+        {
+            var start = new DateTime(2026, 12, 4, 6, 0, 0);
+            var end = start.AddSeconds(totalTime);
+            var cycle = new Mock<ICycleArrivals>();
+            cycle.SetupGet(c => c.Start).Returns(start);
+            cycle.SetupGet(c => c.End).Returns(end);
+            cycle.SetupGet(c => c.TotalTime).Returns(totalTime);
+            cycle.SetupGet(c => c.TotalGreenTime).Returns(greenTime);
+            cycle.SetupGet(c => c.TotalVolume).Returns(volume);
+            cycle.SetupGet(c => c.TotalArrivalOnGreen).Returns(arrivalsOnGreen);
+
+            var plan = new PurdueCoordinationPlan { Start = start, End = end, ArrivalCycles = new[] { cycle.Object } };
+            var result = new PurdueCoordinationResult { Plans = new[] { plan } };
+
+            Assert.Equal(expected, plan.PlatoonRatio);
+            Assert.Equal(expected, result.PlatoonRatio);
+            Assert.Equal(totalTime > 0 ? Math.Round(greenTime / totalTime * 100) : 0, plan.PercentGreen);
+            Assert.Equal(plan.PercentGreen, result.PercentGreen);
+            Assert.Equal(0, plan.PercentYellow);
+            Assert.Equal(0, result.PercentYellow);
+            Assert.Equal(0, plan.PercentRed);
+            Assert.Equal(0, result.PercentRed);
         }
 
         [Fact]

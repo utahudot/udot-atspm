@@ -1,4 +1,4 @@
-﻿#region license
+#region license
 // Copyright 2026 Utah Departement of Transportation
 // for Infrastructure - Utah.Udot.ATSPM.Infrastructure.Workflows/SignalTimingPlansWorkflow.cs
 // 
@@ -17,6 +17,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using System.Threading.Tasks.Dataflow;
+using Utah.Udot.Atspm.Analysis.WorkflowSteps;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
 using Utah.Udot.Atspm.Infrastructure.WorkflowSteps;
 
@@ -40,6 +41,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="parallelProcesses">The maximum degree of parallelism for processing blocks.</param>
         /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
         public SignalTimingPlansWorkflow(IServiceScopeFactory services, int batchSize = 50000, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _batchSize = batchSize;
@@ -56,12 +58,6 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         public GenerateSignalPlansStep GenerateSignalPlansStep { get; private set; }
 
         /// <inheritdoc/>
-        public MergeExistingSignalPlansStep MergeExistingSignalPlansStep { get; private set; }
-
-        /// <inheritdoc/>
-        public ReconcileSignalPlansStep ReconcileSignalPlansStep { get; private set; }
-
-        /// <inheritdoc/>
         public SaveSignalTimingPlansStep SaveSignalTimingPlans { get; private set; }
 
         /// <inheritdoc/>
@@ -69,19 +65,32 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         {
             Steps.Add(BatchEventLogs);
             Steps.Add(GenerateSignalPlansStep);
-            Steps.Add(MergeExistingSignalPlansStep);
-            Steps.Add(ReconcileSignalPlansStep);
             Steps.Add(SaveSignalTimingPlans);
         }
 
         /// <inheritdoc/>
         protected override void InstantiateSteps()
         {
-            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions() { EnsureOrdered = false, CancellationToken = _cancellationToken });
-            GenerateSignalPlansStep = new(new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            MergeExistingSignalPlansStep = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            ReconcileSignalPlansStep = new(new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            SaveSignalTimingPlans = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
+            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                BoundedCapacity = Math.Max(_batchSize * 2, 2),
+                CancellationToken = _cancellationToken
+            });
+            GenerateSignalPlansStep = new(new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
+                CancellationToken = _cancellationToken
+            });
+            SaveSignalTimingPlans = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
+                CancellationToken = _cancellationToken
+            });
         }
 
         /// <inheritdoc/>
@@ -89,12 +98,8 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         {
             Input.LinkTo(BatchEventLogs, new DataflowLinkOptions() { PropagateCompletion = true });
             BatchEventLogs.LinkTo(GenerateSignalPlansStep, new DataflowLinkOptions() { PropagateCompletion = true });
-            GenerateSignalPlansStep.LinkTo(MergeExistingSignalPlansStep, new DataflowLinkOptions() { PropagateCompletion = true });
-            MergeExistingSignalPlansStep.LinkTo(ReconcileSignalPlansStep, new DataflowLinkOptions() { PropagateCompletion = true });
-            ReconcileSignalPlansStep.LinkTo(SaveSignalTimingPlans, new DataflowLinkOptions() { PropagateCompletion = true });
+            GenerateSignalPlansStep.LinkTo(SaveSignalTimingPlans, new DataflowLinkOptions() { PropagateCompletion = true });
             SaveSignalTimingPlans.LinkTo(Output, new DataflowLinkOptions() { PropagateCompletion = true });
         }
     }
 }
-
-

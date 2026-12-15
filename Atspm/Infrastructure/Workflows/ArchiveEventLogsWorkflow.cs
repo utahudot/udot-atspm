@@ -40,6 +40,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <param name="parallelProcesses">The maximum degree of parallelism for the archival step.</param>
         /// <param name="cancellationToken">The token to monitor for workflow cancellation.</param>
         public ArchiveEventLogsWorkflow(IServiceScopeFactory services, int batchSize = 50000, int parallelProcesses = 50, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _batchSize = batchSize;
@@ -67,9 +68,26 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         /// <inheritdoc/>
         protected override void InstantiateSteps()
         {
-            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions() { EnsureOrdered = false, CancellationToken = _cancellationToken });
-            ArchiveDeviceData = new(new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken });
-            SaveEventsToRepo = new(_services, new ExecutionDataflowBlockOptions() { EnsureOrdered = false, MaxDegreeOfParallelism = 1, CancellationToken = _cancellationToken });
+            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                BoundedCapacity = Math.Max(_batchSize * 2, 2),
+                CancellationToken = _cancellationToken
+            });
+            ArchiveDeviceData = new(new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = _parallelProcesses,
+                BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
+                CancellationToken = _cancellationToken
+            });
+            SaveEventsToRepo = new(_services, new ExecutionDataflowBlockOptions()
+            {
+                EnsureOrdered = false,
+                MaxDegreeOfParallelism = 1,
+                BoundedCapacity = Math.Max(_parallelProcesses * 4, 16),
+                CancellationToken = _cancellationToken
+            });
         }
 
         /// <inheritdoc/>

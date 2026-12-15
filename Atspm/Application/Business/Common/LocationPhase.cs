@@ -75,15 +75,7 @@ namespace Utah.Udot.Atspm.Business.Common
             }
         }
 
-        public double PlatoonRatio
-        {
-            get
-            {
-                if (TotalVolume > 0)
-                    return Math.Round(PercentArrivalOnGreen / PercentGreen, 2);
-                return 0;
-            }
-        }
+        public double? PlatoonRatio => PurdueCoordinationRatios.CalculatePlatoonRatio(TotalArrivalOnGreen, TotalVolume, TotalGreenTimeSeconds, TotalTime);
 
         public double TotalArrivalOnGreen => Cycles.Sum(d => d.TotalArrivalOnGreen);
         public double TotalArrivalOnRed => Cycles.Sum(d => d.TotalArrivalOnRed);

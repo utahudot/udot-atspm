@@ -17,6 +17,7 @@
 
 using System.Net;
 using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 
 namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 {
@@ -34,7 +35,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
         ///<inheritdoc/>
         public abstract bool IsConnected { get; }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public async Task ConnectAsync(IPEndPoint connection, NetworkCredential credentials, int connectionTimeout = 2000, int operationTimeout = 2000, Dictionary<string, string> connectionProperties = null, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
@@ -47,13 +48,17 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 
                 await Connect(connection, credentials, connectionTimeout, operationTimeout, connectionProperties, token);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
                 throw new DownloaderClientConnectionException(credentials?.Domain, this, e.Message, e);
             }
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public async Task DeleteResourceAsync(Uri resource, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
@@ -67,39 +72,42 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 
                 await DeleteResource(resource, token);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
                 throw new DownloaderClientDeleteResourceException(resource, this, e.Message, e);
             }
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public async Task DisconnectAsync(CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
-
-            //if (!IsConnected)
-            //    throw new DownloaderClientConnectionException(null, this, "Client not connected");
 
             try
             {
                 await Disconnect(token);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
                 throw new DownloaderClientConnectionException(null, this, e.Message, e);
             }
-
-            await Task.CompletedTask;
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public async Task<FileInfo> DownloadResourceAsync(Uri local, Uri remote, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
 
-            //if (!IsConnected)
-            //    throw new DownloaderClientConnectionException(null, this, "Client not connected");
+            if (!IsConnected)
+                throw new DownloaderClientConnectionException(null, this, "Client not connected");
 
             try
             {
@@ -112,12 +120,16 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
 
                 if (TryCreateFileInfo(local, out FileInfo file))
                 {
-                    file.Directory.Create();
+                    file.Directory?.Create();
 
                     return await DownloadResource(file, remote, token);
                 }
-                else
-                    throw new FileNotFoundException(local.LocalPath);
+
+                throw new UriFormatException($"Invalid local file path: {local.LocalPath}");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception e)
             {
@@ -125,7 +137,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             }
         }
 
-        ///<inheritdoc/>
+        /// <inheritdoc/>
         public async Task<IEnumerable<Uri>> ListResourcesAsync(string path, CancellationToken token = default, params string[] query)
         {
             token.ThrowIfCancellationRequested();
@@ -137,32 +149,51 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.DownloaderClients
             {
                 return await ListResources(path, token, query);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
-                throw new DownloaderClientListResourcesException(path, this, e.Message);
+                throw new DownloaderClientListResourcesException(path, this, e.Message, e);
             }
         }
 
         #endregion
 
         /// <summary>
-        /// Tries and creates a <see cref="FileInfo"/> instance from a valid <see cref="Uri"/> with a <see cref="Uri.UriSchemeFile"/> schema
+        /// Tries to create a <see cref="FileInfo"/> instance from a valid <see cref="Uri"/> with a <see cref="Uri.UriSchemeFile"/> scheme.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="uri">The local file URI.</param>
+        /// <param name="file">The resulting <see cref="FileInfo"/> if valid; otherwise <see langword="null"/>.</param>
+        /// <returns><see langword="true"/> if a valid <see cref="FileInfo"/> was created; otherwise <see langword="false"/>.</returns>
         protected bool TryCreateFileInfo(Uri uri, out FileInfo file)
         {
-            if (uri.IsFile && uri.IsUnc && uri.Host == "localhost")
+            if (uri != null && uri.IsFile)
             {
-                var path = uri.LocalPath.Replace("\\\\localhost\\", "");
+                string path = null;
 
-                var fileCheck = !Path.GetFileName(path).Any(a => Path.GetInvalidFileNameChars().Contains(a));
-                var extCheck = Path.HasExtension(path);
-                if (fileCheck && extCheck)
+                if (uri.IsUnc && string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
                 {
-                    file = new FileInfo(path);
-                    return true;
+                    path = uri.LocalPath.Replace("\\\\localhost\\", string.Empty, StringComparison.OrdinalIgnoreCase);
+                }
+                else if (!uri.IsUnc)
+                {
+                    path = uri.LocalPath;
+                }
+
+                if (!string.IsNullOrWhiteSpace(path) && !path.HasInvalidPathChars())
+                {
+                    var fileName = Path.GetFileName(path);
+
+                    var fileCheck = !string.IsNullOrWhiteSpace(fileName) && !fileName.HasInvalidFileNameChars();
+                    var extCheck = Path.HasExtension(path);
+
+                    if (fileCheck && extCheck)
+                    {
+                        file = new FileInfo(path);
+                        return true;
+                    }
                 }
             }
 
