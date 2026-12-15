@@ -51,4 +51,5 @@ export interface TimeSpacePhaseLayout<T extends TimeSpaceCoreRow> {
   minDisplayDistance: number
   maxDisplayDistance: number
   chartHeight: number
+  yAxisPadding: number
 }

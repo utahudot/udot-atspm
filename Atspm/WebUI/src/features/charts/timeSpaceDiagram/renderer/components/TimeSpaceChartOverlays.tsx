@@ -1,4 +1,5 @@
 import type {
+  GreenStartInfoButton,
   LocationToggleButton,
   OffsetResetButton,
 } from '@/features/charts/timeSpaceDiagram/renderer/utils/timeSpaceChartGeometry'
@@ -15,13 +16,26 @@ import {
 } from '@/features/charts/timeSpaceDiagram/renderer/utils/timeSpaceStickyAxes'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
-import { Box, IconButton, Tooltip, Typography } from '@mui/material'
+import {
+  Box,
+  IconButton,
+  Paper,
+  Popper,
+  Tooltip,
+  Typography,
+} from '@mui/material'
 import type { ECharts, EChartsOption } from 'echarts'
-import type { RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import CloseIcon from '@mui/icons-material/Close'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import {
+  getGreenStartRows,
+  TIME_SPACE_AVERAGE_CARD_LAYOUT,
+} from '../../core/labels/timeSpaceLocationCards'
+import { CHART_CONTENT_PADDING } from '../utils/timeSpaceChartLayout'
+import { getDirectionAccentColor } from '@/features/locations/utils/directionAccent'
 
 const LOCATION_TOGGLE_ICON_SIZE = 18
-const OFFSET_RESET_OVERLAY_OFFSET_X = 15
-const OFFSET_RESET_OVERLAY_OFFSET_Y = 15
 
 type TimeSpaceLocationToggleOverlayProps = {
   buttons: LocationToggleButton[]
@@ -186,8 +200,8 @@ export function TimeSpaceOffsetResetOverlay({
             sx={{
               pointerEvents: 'auto',
               position: 'absolute',
-              left: `${button.left + OFFSET_RESET_OVERLAY_OFFSET_X}px`,
-              top: `${button.top + OFFSET_RESET_OVERLAY_OFFSET_Y}px`,
+              left: `${button.left + CHART_CONTENT_PADDING}px`,
+              top: `${button.top + CHART_CONTENT_PADDING}px`,
               width: `${button.width}px`,
               height: `${button.height}px`,
               display: 'block',
@@ -418,5 +432,287 @@ export function TimeSpaceStickyBottomAxisOverlay({
         </Box>
       </Box>
     </Box>
+  )
+}
+
+type TimeSpaceGreenStartOverlayProps = {
+  buttons: GreenStartInfoButton[]
+  containerRef: RefObject<HTMLDivElement | null>
+}
+
+export function TimeSpaceGreenStartOverlay({ buttons, containerRef }: TimeSpaceGreenStartOverlayProps) {
+  const popupId = useId()
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const [activeLocation, setActiveLocation] = useState<string | null>(null)
+  const [pinnedLocation, setPinnedLocation] = useState<string | null>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const details = buttons.find((button) => button.location === activeLocation)
+
+  const cancelClose = () => {
+    if (closeTimer.current != null) clearTimeout(closeTimer.current)
+  }
+  const close = () => {
+    cancelClose()
+    setActiveLocation(null)
+    setPinnedLocation(null)
+  }
+  const scheduleClose = () => {
+    cancelClose()
+    if (pinnedLocation == null) closeTimer.current = setTimeout(close, 150)
+  }
+  const show = (element: HTMLButtonElement, location: string) => {
+    cancelClose()
+    if (pinnedLocation != null && pinnedLocation !== location) return
+    setAnchor(element)
+    setActiveLocation(location)
+  }
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current != null) clearTimeout(closeTimer.current)
+    },
+    []
+  )
+  useEffect(() => {
+    if (!details) {
+      setActiveLocation(null)
+      setPinnedLocation(null)
+      return
+    }
+    const handleOutside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !anchor?.contains(event.target) &&
+        !popupRef.current?.contains(event.target)
+      ) {
+        setActiveLocation(null)
+        setPinnedLocation(null)
+      }
+    }
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      anchor?.focus()
+      setActiveLocation(null)
+      setPinnedLocation(null)
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    document.addEventListener('keydown', handleEscape, true)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside)
+      document.removeEventListener('keydown', handleEscape, true)
+    }
+  }, [anchor, details])
+
+  return (
+    <>
+      <Box
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 2,
+        }}
+      >
+        {buttons.map((button) => (
+          <IconButton
+            key={button.location}
+            aria-label={`Show green start calculation for location ${button.location}`}
+            aria-haspopup="dialog"
+            aria-expanded={activeLocation === button.location}
+            aria-controls={
+              activeLocation === button.location ? popupId : undefined
+            }
+            onMouseEnter={(event) => show(event.currentTarget, button.location)}
+            onMouseLeave={scheduleClose}
+            onFocus={(event) => show(event.currentTarget, button.location)}
+            onBlur={scheduleClose}
+            onClick={(event) => {
+              if (pinnedLocation === button.location) close()
+              else {
+                cancelClose()
+                setAnchor(event.currentTarget)
+                setActiveLocation(button.location)
+                setPinnedLocation(button.location)
+              }
+            }}
+            sx={{
+              position: 'absolute',
+              left: button.left,
+              top: button.top,
+              width: TIME_SPACE_AVERAGE_CARD_LAYOUT.infoButtonSize,
+              height: TIME_SPACE_AVERAGE_CARD_LAYOUT.infoButtonSize,
+              p: 0,
+              color: '#64748B',
+              pointerEvents: 'auto',
+              '&:hover, &:focus-visible': {
+                color: '#2563EB',
+                bgcolor: '#EFF6FF',
+              },
+            }}
+          >
+            <InfoOutlinedIcon sx={{ fontSize: 15 }} />
+          </IconButton>
+        ))}
+      </Box>
+      <Popper
+        open={Boolean(details && anchor)}
+        anchorEl={anchor}
+        container={() => containerRef.current}
+        placement="right-start"
+        popperOptions={{ strategy: 'fixed' }}
+        modifiers={[
+          { name: 'offset', options: { offset: [0, 12] } },
+          { name: 'flip', options: { padding: 12 } },
+          { name: 'preventOverflow', options: { padding: 12 } },
+        ]}
+        sx={{
+          zIndex: 6,
+          maxWidth: 'calc(100vw - 24px)',
+        }}
+      >
+        {details && (
+          <Paper
+            id={popupId}
+            ref={popupRef}
+            role="dialog"
+            aria-label={`Green start calculation for location ${details.location}`}
+            onMouseEnter={cancelClose}
+            onMouseLeave={scheduleClose}
+            onFocus={cancelClose}
+            onBlur={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null
+                )
+              )
+                scheduleClose()
+            }}
+            elevation={0}
+            sx={{
+              width: 'max-content',
+              maxWidth: '100%',
+              maxHeight: 'calc(100vh - 24px)',
+              overflow: 'auto',
+              p: 2,
+              borderRadius: 2,
+              border: '1px solid #CBD5E1',
+              boxShadow: '0 8px 28px rgba(15,23,42,0.16)',
+              bgcolor: '#FFFFFF',
+              color: '#0F172A',
+            }}
+          >
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 2,
+                mb: 1.5,
+              }}
+            >
+              <Box>
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>
+                  Green start calculation
+                </Typography>
+                <Typography sx={{ fontSize: 11, color: '#64748B' }}>
+                  Location {details.location} · seconds from chart start
+                </Typography>
+              </Box>
+              <IconButton
+                size="small"
+                aria-label="Close green start calculation"
+                onClick={() => {
+                  anchor?.focus()
+                  close()
+                }}
+                sx={{ p: 0.25 }}
+              >
+                <CloseIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Box>
+            <Box
+              component="table"
+              sx={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: 12,
+                fontVariantNumeric: 'tabular-nums',
+                '& th, & td': { px: 1, py: 0.75 },
+                '& th:first-of-type': { pl: 0 },
+                '& td': { textAlign: 'right', whiteSpace: 'nowrap' },
+              }}
+            >
+              <thead>
+                <tr>
+                  <th scope="col" />
+                  <>
+                    {details.phases.map((phase, index) => (
+                      <Box
+                        component="th"
+                        scope="col"
+                        key={index}
+                        sx={{
+                          textAlign: 'right',
+                          color: getDirectionAccentColor(phase.direction),
+                          fontSize: 11,
+                        }}
+                      >
+                        {phase.direction} · P{phase.phaseNumber}
+                      </Box>
+                    ))}
+                  </>
+                </tr>
+              </thead>
+              <tbody>
+                {getGreenStartRows(
+                  details.phases,
+                  details.greenStarts,
+                  details.userShift
+                ).map((row, index, rows) => {
+                  const isTotal = index === rows.length - 1
+                  return (
+                    <Box
+                      component="tr"
+                      key={row.label}
+                      sx={
+                        isTotal
+                          ? {
+                              borderTop: '1px solid #E2E8F0',
+                              fontWeight: 700,
+                              bgcolor: '#F8FAFC',
+                            }
+                          : undefined
+                      }
+                    >
+                      <Box
+                        component="th"
+                        scope="row"
+                        sx={{
+                          textAlign: 'left',
+                          fontWeight: isTotal ? 700 : 400,
+                          color: isTotal ? 'inherit' : '#475569',
+                        }}
+                      >
+                        {row.label}
+                      </Box>
+                      {row.values.map((value, phaseIndex) => (
+                        <td
+                          key={phaseIndex}
+                          style={{ color: getDirectionAccentColor(details.phases[phaseIndex].direction) }}
+                        >
+                          {value}
+                        </td>
+                      ))}
+                    </Box>
+                  )
+                })}
+              </tbody>
+            </Box>
+          </Paper>
+        )}
+      </Popper>
+    </>
   )
 }

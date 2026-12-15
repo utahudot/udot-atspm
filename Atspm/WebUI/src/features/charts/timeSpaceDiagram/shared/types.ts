@@ -108,7 +108,13 @@ export interface TimeSpaceBaseData extends RawTimeSpaceBaseData {
 
 export interface RawTimeSpaceAverageData extends TimeSpaceBaseData {
   order: number
+  direction?: string
   offset: number | null
+  ringOffset?: number | null
+  ringAdjustment?: number | null
+  percentileSplitAdjustment?: number | null
+  precedingPercentileSplits?: number | null
+  minimumTimeBeforeCoordinatedPhase?: number | null
   cycleLength: number | null
   programmedSplit: number
   coordinatedPhases: boolean

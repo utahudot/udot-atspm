@@ -57,6 +57,36 @@ function buildRows() {
 }
 
 describe('buildTimeSpacePhaseLayout distance spacing modes', () => {
+  it.each(['distance', 'sequence', 'hybrid'] as const)(
+    'leaves room for average cards and badges in %s spacing',
+    (distanceSpacingMode) => {
+      const layout = buildTimeSpacePhaseLayout(buildRows(), {
+        distanceSpacingMode,
+        cardSpacing: { minimumRowGap: 176, edgePadding: 76 },
+      })
+      const plotHeight = layout.chartHeight - 30 - 80
+      const range =
+        layout.maxDisplayDistance -
+        layout.minDisplayDistance +
+        layout.yAxisPadding * 2
+      for (let i = 1; i < layout.locationCenterDistanceData.length; i++) {
+        const gapPx =
+          ((layout.locationCenterDistanceData[i] -
+            layout.locationCenterDistanceData[i - 1]) /
+            range) *
+          plotHeight
+        expect(gapPx).toBeGreaterThanOrEqual(175.99)
+      }
+      expect((layout.yAxisPadding / range) * plotHeight).toBeGreaterThanOrEqual(
+        75.99
+      )
+      expect(
+        ((layout.opposingDistanceData[2] - layout.primaryDistanceData[0]) /
+          range) *
+          plotHeight
+      ).toBeCloseTo(17, 1)
+    }
+  )
   it('uses actual scaled route distances in distance-based mode', () => {
     const layout = buildTimeSpacePhaseLayout(buildRows(), {
       distanceSpacingMode: 'distance',

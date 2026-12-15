@@ -106,7 +106,12 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             try
             {
                 var phaseEventCodes = new List<short>(eventCodes);
-                phaseEventCodes.AddRange(TimeSpaceService.GetCycleCodes(primaryPhase.UseOverlap));
+                // Non-coordinated reference points require the preceding controller phases, including for overlaps.
+                phaseEventCodes.AddRange(TimeSpaceService.GetCycleCodes(false));
+                if (primaryPhase.UseOverlap)
+                {
+                    phaseEventCodes.AddRange(TimeSpaceService.GetCycleCodes(true));
+                }
                 var approachEvents = GetApproachEvents(currentControllerEventLogs, phaseEventCodes, parameter);
                 var locationIdentifier = primaryPhase.Approach.Location.LocationIdentifier;
                 var sequenceForLocation = parameter.Sequence?.Find(item => item.LocationIdentifier == locationIdentifier)?.Sequence ?? new int[4][];

@@ -21,6 +21,20 @@ import {
   TIME_SPACE_LOCATION_CARD_LAYOUT,
 } from '@/features/charts/timeSpaceDiagram/shared/transformers/timeSpaceTransformerBase'
 import type { ECharts, EChartsOption, SeriesOption } from 'echarts'
+import {
+  getTimeSpaceLocationCardGeometry,
+  TIME_SPACE_AVERAGE_CARD_LAYOUT,
+  type TimeSpaceCardVariant,
+  type GreenStartDetails,
+} from '../../core/labels/timeSpaceLocationCards'
+import { CHART_CONTENT_PADDING } from './timeSpaceChartLayout'
+
+export type GreenStartInfoButton = GreenStartDetails & {
+  left: number
+  top: number
+  greenStarts: unknown[]
+  userShift: number
+}
 
 export type LocationToggleButton = {
   left: number
@@ -44,6 +58,7 @@ type LocationAxisDatum = {
   offset: number
   time: string | number
   userAdjustment: number
+  variant: TimeSpaceCardVariant
 }
 
 type GridRectProvider = ECharts & {
@@ -169,6 +184,8 @@ function getLocationAxisData(option?: EChartsOption): LocationAxisDatum[] {
         location,
         offset: Number.isFinite(offset) ? offset : 0,
         userAdjustment: Number.isFinite(userAdjustment) ? userAdjustment : 0,
+        variant:
+          value.length > 8 ? ('average' as const) : ('historic' as const),
       }
     })
     .filter((item): item is LocationAxisDatum => item !== null)
@@ -216,22 +233,17 @@ export function buildLocationToggleButtons(
     dotOffset,
     cardGapToDot,
     headerHeight,
-    bodyHeight,
     headerActionSize,
     headerActionRight,
-    headerActionOverlayOffsetX,
-    headerActionOverlayOffsetY,
-    verticalOffsetY,
   } = TIME_SPACE_LOCATION_CARD_LAYOUT
 
-  const cardHeight = headerHeight + bodyHeight
   const xTextRight = gridLeft - gridGap
   const xDot = xTextRight + dotOffset
   const cardRight = xDot - cardGapToDot
   const iconLeft = cardRight - headerActionRight - headerActionSize
 
   return locationAxisData
-    .map(({ distance, location, time }) => {
+    .map(({ distance, location, time, variant }) => {
       const pixel = getChartPixel(chart, time, distance)
       if (!pixel) return null
 
@@ -241,15 +253,15 @@ export function buildLocationToggleButtons(
         return null
       }
 
-      const cardTop = y - cardHeight / 2 + verticalOffsetY
+      const { cardTop } = getTimeSpaceLocationCardGeometry(gridLeft, y, variant)
 
       return {
         location,
-        left: iconLeft + headerActionOverlayOffsetX,
+        left: iconLeft + CHART_CONTENT_PADDING,
         top:
           cardTop +
           (headerHeight - headerActionSize) / 2 +
-          headerActionOverlayOffsetY,
+          CHART_CONTENT_PADDING,
       }
     })
     .filter((item): item is LocationToggleButton => item !== null)
@@ -268,7 +280,15 @@ export function buildOffsetResetButtons(
 
   return locationAxisData
     .map(
-      ({ actualOffset, distance, location, offset, time, userAdjustment }) => {
+      ({
+        actualOffset,
+        distance,
+        location,
+        offset,
+        time,
+        userAdjustment,
+        variant,
+      }) => {
         if (!Number.isFinite(offset)) {
           return null
         }
@@ -285,7 +305,8 @@ export function buildOffsetResetButtons(
           gridLeft,
           y,
           formatSignedOffsetSeconds(offset),
-          false
+          false,
+          variant
         )
 
         return {
@@ -299,4 +320,49 @@ export function buildOffsetResetButtons(
       }
     )
     .filter((item): item is OffsetResetButton => item !== null)
+}
+
+export function buildGreenStartInfoButtons(
+  chart: ECharts,
+  option: EChartsOption
+): GreenStartInfoButton[] {
+  const series = (
+    Array.isArray(option.series) ? option.series : [option.series]
+  ).find((entry) => entry?.name === 'Location axis') as
+    { data?: unknown[]; greenStartDetails?: GreenStartDetails[] } | undefined
+  const details = series?.greenStartDetails
+  if (!details?.length) return []
+  const gridLeft = getGridLeft(chart, option)
+  const axisData = getLocationAxisData(option)
+  return details.flatMap((detail) => {
+    const datum = axisData.find((entry) => entry.location === detail.location)
+    if (!datum) return []
+    const pixel = getChartPixel(chart, datum.time, datum.distance)
+    if (!pixel) return []
+    const { cardTop, bodyRightX } = getTimeSpaceLocationCardGeometry(
+      gridLeft,
+      pixel[1],
+      'average'
+    )
+    const values = series?.data?.find(
+      (entry) => Array.isArray(entry) && String(entry[2]) === detail.location
+    )
+    return [
+      {
+        ...detail,
+        left:
+          bodyRightX -
+          TIME_SPACE_AVERAGE_CARD_LAYOUT.infoButtonSize +
+          CHART_CONTENT_PADDING,
+        top:
+          cardTop +
+          TIME_SPACE_AVERAGE_CARD_LAYOUT.headerHeight +
+          TIME_SPACE_AVERAGE_CARD_LAYOUT.bodyHeight +
+          2 +
+          CHART_CONTENT_PADDING,
+        greenStarts: Array.isArray(values) ? values.slice(8, 10) : [],
+        userShift: datum.userAdjustment,
+      },
+    ]
+  })
 }

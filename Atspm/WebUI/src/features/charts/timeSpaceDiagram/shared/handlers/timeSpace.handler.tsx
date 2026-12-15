@@ -6,17 +6,14 @@ import {
   hasModifiedOffset,
   TIME_SPACE_LOCATION_AXIS_SERIES_ID,
 } from '../transformers/timeSpaceTransformerBase'
+import { getGridRect } from '../../renderer/utils/timeSpaceChartGeometry'
 
 const HIT_TOLERANCE = 10
 const STEP_MS = 1000
 const DEFAULT_CYCLE_LENGTH_MS = 180 * STEP_MS
 
 type SeriesKind =
-  | 'point'
-  | 'point-with-gaps'
-  | 'range'
-  | 'offset'
-  | 'location-axis'
+  'point' | 'point-with-gaps' | 'range' | 'offset' | 'location-axis'
 
 const SERIES_ID_PREFIXES = [
   'Cycle Continuation',
@@ -354,10 +351,11 @@ function getOffsetRowBounds(
   }
 
   const badgeLayout = getTimeSpaceLocationOffsetBadgeLayout(
-    getPrimaryGridLeft(option),
+    getGridRect(chart, option).x,
     pixel[1],
     String(datum[5] ?? ''),
-    false
+    false,
+    datum.length > 8 ? 'average' : 'historic'
   )
 
   return {
@@ -366,23 +364,6 @@ function getOffsetRowBounds(
     right: badgeLayout.overlayX + badgeLayout.overlayWidth,
     top: badgeLayout.overlayY,
   }
-}
-
-function getPrimaryGridLeft(option: EChartsOption) {
-  const grid = Array.isArray(option.grid) ? option.grid[0] : option.grid
-
-  if (typeof grid?.left === 'number' && Number.isFinite(grid.left)) {
-    return grid.left
-  }
-
-  if (typeof grid?.left === 'string') {
-    const parsed = Number.parseFloat(grid.left)
-    if (Number.isFinite(parsed)) {
-      return parsed
-    }
-  }
-
-  return 0
 }
 
 function getSeriesDatumValue(datum: unknown) {

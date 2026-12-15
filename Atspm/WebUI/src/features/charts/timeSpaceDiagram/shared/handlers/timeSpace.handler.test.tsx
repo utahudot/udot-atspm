@@ -260,11 +260,7 @@ function buildOptionWithAssociatedSeries(): EChartsOption {
       },
       {
         id: 'AC 1 Eastbound row-0 primary',
-        data: [
-          ['2026-03-20T00:00:02Z', 8],
-          ['2026-03-20T00:00:04Z', 10],
-          null,
-        ],
+        data: [['2026-03-20T00:00:02Z', 8], ['2026-03-20T00:00:04Z', 10], null],
       },
       {
         id: 'SBP 1 Eastbound row-0 primary',
@@ -413,7 +409,8 @@ function doubleClickOffsetBox(chart: MockChart, locationId: string) {
     gridLeft,
     Number(datum[1]),
     formatSignedOffsetSeconds(Number(datum[5] ?? 0)),
-    false
+    false,
+    datum.length > 8 ? 'average' : 'historic'
   )
 
   act(() => {
@@ -472,6 +469,48 @@ function shiftTimestamp(value: string, offsetMs: number) {
 }
 
 describe('useTimeSpaceHandler', () => {
+  it('resets a dragged average offset using the taller card and the resized plot position', () => {
+    const option = buildOption()
+    const series = Array.isArray(option.series) ? option.series : []
+    const axis = series.find(
+      (entry) => entry?.id === TIME_SPACE_LOCATION_AXIS_SERIES_ID
+    )
+    if (!axis || !Array.isArray(axis.data))
+      throw new Error('Missing location data')
+    axis.data = axis.data.map((datum) =>
+      Array.isArray(datum) ? [...datum.slice(0, 8), 46, 36] : datum
+    )
+    const chart = new MockChart(option)
+    Object.assign(chart, {
+      getModel: () => ({
+        getComponent: () => ({
+          coordinateSystem: { getRect: () => ({ x: 320, width: 200 }) },
+        }),
+      }),
+    })
+    renderHook(() => useTimeSpaceHandler(chart as unknown as ECharts, 0))
+    dragGroup(chart, 10, 5000)
+    expect(getLocationAxisUserAdjustments(chart)).toEqual([5, 0])
+    const badge = getTimeSpaceLocationOffsetBadgeLayout(
+      320,
+      10,
+      '5s',
+      false,
+      'average'
+    )
+    act(() =>
+      chart.zrHandlers.dblclick?.[0]({
+        offsetX: badge.highlightX + badge.highlightWidth / 2,
+        offsetY: badge.highlightY + badge.highlightHeight / 2,
+      })
+    )
+    expect(getLocationAxisUserAdjustments(chart)).toEqual([0, 0])
+    const current = getSeriesData(
+      chart,
+      TIME_SPACE_LOCATION_AXIS_SERIES_ID
+    ) as unknown[][]
+    expect(current[0].slice(8)).toEqual([46, 36])
+  })
   it('does not drag cycle overlays when cycle dragging is disabled', () => {
     const chart = new MockChart(buildOption())
 
