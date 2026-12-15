@@ -70,22 +70,12 @@ public class DetectorTransferServiceTests
     }
 
     [TestMethod]
-    public async Task BulkTransferKeepsEmptySourceByDefault()
+    public async Task BulkTransferKeepsEmptySource()
     {
         Assert.IsTrue(await TransferAsync(new(1, 2, [10, 11])));
         Assert.AreEqual(3, await context.Set<Detector>().CountAsync(d => d.ApproachId == 2));
         Assert.IsTrue(await context.Set<Approach>().AnyAsync(a => a.Id == 1));
         Assert.IsNull(await context.Set<Approach>().Where(a => a.Id == 2).Select(a => a.PermissivePhaseNumber).SingleAsync());
-    }
-
-    [TestMethod]
-    public async Task SourceRemovalRequiresReviewOfEveryDetector()
-    {
-        Assert.IsFalse(await TransferAsync(new(1, 2, [10], RemoveSource: true)));
-        Assert.AreEqual(2, await context.Set<Detector>().CountAsync(d => d.ApproachId == 1));
-        Assert.IsTrue(await TransferAsync(new(1, 2, [10], [11], RemoveSource: true)));
-        Assert.IsFalse(await context.Set<Approach>().AnyAsync(a => a.Id == 1));
-        Assert.IsFalse(await context.Set<Detector>().AnyAsync(d => d.Id == 11));
     }
 
     [TestMethod]
@@ -95,56 +85,22 @@ public class DetectorTransferServiceTests
         Assert.IsFalse(await TransferAsync(new(1, 5, [10])));
         Assert.IsFalse(await TransferAsync(new(1, 3, [10, 11])));
         Assert.IsFalse(await TransferAsync(new(1, 2, [10, 10])));
-        Assert.IsFalse(await TransferAsync(new(1, 2, [10], [10])));
-        Assert.IsFalse(await TransferAsync(new(1, 2, [10], [12])));
+        Assert.IsFalse(await TransferAsync(new(1, 2, [])));
+        Assert.IsFalse(await TransferAsync(new(1, 2, [0])));
         Assert.IsFalse(await TransferAsync(new(1, 2, [10, 12])));
         Assert.AreEqual(2, await context.Set<Detector>().CountAsync(d => d.ApproachId == 1));
         Assert.IsTrue(await context.Set<Detector>().AnyAsync(d => d.Id == 12 && d.ApproachId == 2));
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task BulkTransferRollsBackIfMoveOrSourceRemovalFails(bool deleteInactive)
+    public async Task BulkTransferRollsBackIfOnlySomeDetectorsMove()
     {
-        var request = deleteInactive
-            ? new DetectorTransferRequest(1, 2, [10], [11])
-            : new DetectorTransferRequest(1, 2, [10, 11]);
         await context.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER SkipOneMove BEFORE UPDATE OF ApproachId ON Detectors WHEN OLD.Id = 10
             BEGIN SELECT RAISE(IGNORE); END;
             """);
-        Assert.IsFalse(await TransferAsync(request with { RemoveSource = true }));
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM Detectors WHERE Id IN (10,11) AND ApproachId = 1";
-        Assert.AreEqual(2L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT PermissivePhaseNumber FROM Approaches WHERE Id = 2";
-        Assert.AreEqual(System.DBNull.Value, await command.ExecuteScalarAsync());
-        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER SkipOneMove");
 
-        await context.Database.ExecuteSqlRawAsync("""
-            CREATE TRIGGER KeepSource BEFORE DELETE ON Approaches WHEN OLD.Id = 1
-            BEGIN SELECT RAISE(IGNORE); END;
-            """);
-        Assert.IsFalse(await TransferAsync(request with { RemoveSource = true }));
-        command.CommandText = "SELECT count(*) FROM Detectors WHERE Id IN (10,11) AND ApproachId = 1";
-        Assert.AreEqual(2L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT PermissivePhaseNumber FROM Approaches WHERE Id = 2";
-        Assert.AreEqual(System.DBNull.Value, await command.ExecuteScalarAsync());
-        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER KeepSource");
-
-        Assert.IsTrue(await TransferAsync(request with { RemoveSource = true }));
-        Assert.IsFalse(await TransferAsync(request with { RemoveSource = true }));
-
-        command.CommandText = "SELECT count(*) FROM Detectors WHERE Id IN (10,11) AND ApproachId = 2 AND MovementType = 3";
-        Assert.AreEqual((long)request.DetectorIds.Length, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT count(*) FROM Detectors WHERE Id = 11";
-        Assert.AreEqual(deleteInactive ? 0L : 1L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT PermissivePhaseNumber FROM Approaches WHERE Id = 2 AND ProtectedPhaseNumber = 6";
-        Assert.AreEqual(System.DBNull.Value, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT count(*) FROM Approaches WHERE Id = 1";
-        Assert.AreEqual(0L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT count(*) FROM Approaches WHERE Id IN (3,5) AND PermissivePhaseNumber IS NULL";
-        Assert.AreEqual(2L, await command.ExecuteScalarAsync());
+        Assert.IsFalse(await TransferAsync(new(1, 2, [10, 11])));
+        Assert.AreEqual(2, await context.Set<Detector>().CountAsync(d => d.ApproachId == 1));
     }
 }
