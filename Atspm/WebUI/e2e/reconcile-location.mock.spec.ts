@@ -30,8 +30,12 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
 
   const fixture = loadMockScenario(index)
   if (approachScenario) fixture.approaches = approachScenario.location.approaches.map(a => ({
-    ...a, directionTypeId: 'NA',
-    detectors: a.detectors.map(d => ({ ...d, detectionTypes: [], movementType: 'T', laneType: 'V', detectionHardware: 'Video' })),
+    ...a,
+    directionTypeId: 'directionTypeId' in a ? (a.directionTypeId === 2 ? 'SB' : 'NB') : 'NA',
+    detectors: a.detectors.map(d => ({
+      ...d, detectionTypes: [], laneType: 'V', detectionHardware: 'Video',
+      movementType: 'movementType' in d && d.movementType === 3 ? 'L' : 'T',
+    })),
   })) as any
   if (unusedZone) {
     fixture.inventory[0].names.push('SB-36')
@@ -609,6 +613,16 @@ for (const scenario of approachScenarios) {
       if (!missing.length) continue
       const target = expectedApproaches.find(a => a.id === before.id)
       const card = page.getByRole('region', { name: `Current configuration: ${before.description}` })
+      if (missing.some(a => a.permissiveConversion)) {
+        await card.getByRole('button', { name: 'Convert to permissive' }).click()
+        const conversion = page.getByRole('dialog', { name: 'Convert left turn to permissive' })
+        await expect(conversion.getByRole('combobox', { name: 'Permissive phase' })).toContainText('Phase 6 · SBT PH6')
+        await conversion.getByRole('button', { name: 'Convert to permissive' }).click()
+        await expect(card.getByRole('button', { name: 'Convert to permissive' })).toHaveCount(0)
+        target.protectedPhaseNumber = 0
+        target.permissivePhaseNumber = 6
+        continue
+      }
       const retainedVehicle = ['protected', 'permissive'].some(role =>
         Number((before as any)[`${role}PhaseNumber`]) > 0 && !missing.some(a => a.role === role))
       if (!retainedVehicle) {
@@ -617,7 +631,7 @@ for (const scenario of approachScenarios) {
         if (missing.filter(a => a.role !== 'pedestrian').length === 1)
           await expect(card.getByRole('button', { name: /^Remove (protected|permissive)/ })).toHaveCount(0)
         const deleteApproach = card.getByRole('button', { name: /^Delete entire approach:/ })
-        if (!result.removedApproachIds.includes(before.id)) {
+        if (!result.removedApproachIds.some(id => id === before.id)) {
           await expect(deleteApproach).toHaveCount(0)
           continue
         }
@@ -647,6 +661,15 @@ for (const scenario of approachScenarios) {
         .locator('../../..').getByRole('button', { name: 'save approach', exact: true }).click()
       await expect.poll(() => state.writes.length).toBe(index + 1)
       await expect(page.getByText('Approach saved successfully', { exact: true }).first()).toBeVisible()
+    }
+    if (scenario.name === 'Convert SBL PH1 to permissive') {
+      expect(state.writes.find(a => a.id === 11)).toMatchObject({
+        protectedPhaseNumber: 0, permissivePhaseNumber: 6,
+        detectors: [
+          { id: 1038, approachId: 11, detectorChannel: 38 },
+          { id: 1338, approachId: 11, detectorChannel: 338 },
+        ],
+      })
     }
     const configuration = (a: any) => ({
       description: a.description,

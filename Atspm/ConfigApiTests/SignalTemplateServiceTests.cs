@@ -15,7 +15,22 @@ public class SignalTemplateServiceTests
     private static IndianaEvent E(short code, short number) => new() { EventCode = code, EventParam = number };
 
     [TestMethod]
-    public void MissingLeftTurnDefaultsToItsObservedThroughPhaseAndFindsOppositionByDirection()
+    public void AmbiguousThroughPhasesRequireAnExplicitChoice()
+    {
+        var approaches = new[] { 1, 6, 10 }.Select(phase => new Approach
+        {
+            Id = phase, ProtectedPhaseNumber = phase, DirectionTypeId = DirectionTypes.SB,
+            Detectors = [new Detector { DetectorChannel = phase, MovementType = phase == 1 ? MovementTypes.L : MovementTypes.T }]
+        }).ToArray();
+        var report = SignalTemplateService.ModifyLocationWithEvents(Site(approaches),
+            new[] { E(1, 6), E(1, 10), E(82, 1), E(82, 6), E(82, 10) });
+        var conversion = report.MissingPhaseAssignments.Single().PermissiveConversion!;
+        Assert.IsNull(conversion.DefaultApproachId);
+        CollectionAssert.AreEqual(new[] { 6, 10 }, conversion.Options.Select(o => o.PhaseNumber).ToArray());
+    }
+
+    [TestMethod]
+    public void MissingLeftTurnDefaultsToItsObservedSameDirectionThroughPhase()
     {
         static Approach ApproachFor(int phase, DirectionTypes direction, MovementTypes movement) =>
             new() { Id = phase, ProtectedPhaseNumber = phase, DirectionTypeId = direction,
@@ -39,8 +54,7 @@ public class SignalTemplateServiceTests
         var conversion = report.MissingPhaseAssignments.Single(item => item.ApproachId == 7).PermissiveConversion!;
 
         Assert.AreEqual(10, conversion.DefaultApproachId);
-        Assert.AreEqual(12, conversion.Options.Single(option => option.PhaseNumber == 10).OpposingPhaseNumber);
-        Assert.AreEqual(10, conversion.Options.Single(option => option.PhaseNumber == 12).OpposingPhaseNumber);
+        Assert.AreEqual(10, conversion.Options.Single(o => o.ApproachId == conversion.DefaultApproachId).PhaseNumber);
         CollectionAssert.AreEqual(new[] { 10, 12, 14 }, conversion.Options.Select(option => option.PhaseNumber).ToArray());
         Assert.IsNull(report.MissingPhaseAssignments.Single(item => item.ApproachId == 16).PermissiveConversion);
     }

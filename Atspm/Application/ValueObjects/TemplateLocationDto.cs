@@ -71,7 +71,7 @@ namespace Utah.Udot.Atspm.ValueObjects
         public PermissiveConversionDto? PermissiveConversion { get; set; }
     }
 
-    public record PermissivePhaseOptionDto(int ApproachId, int PhaseNumber, string Description, int? OpposingPhaseNumber);
+    public record PermissivePhaseOptionDto(int ApproachId, int PhaseNumber, string Description);
 
     public record PermissiveConversionDto(
         IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId);

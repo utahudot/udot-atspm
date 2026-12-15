@@ -310,74 +310,50 @@ const missing = [
 ]
 
 it.each([
-  { selective: false, existing: 3, overlap: false },
-  { selective: true, existing: 4, overlap: true },
-  { selective: false, existing: 4, overlap: false },
-  { selective: undefined, existing: null, overlap: false },
-])('transfers detectors with permissive $existing, overlap $overlap and selective deletion $selective', async ({ selective, existing, overlap }) => {
-  const left = { ...mixedApproach(), description: 'EBL PH7', protectedPhaseNumber: 7 }
+  { defaultId: 12, selectedPhase: 6 },
+  { defaultId: null, selectedPhase: 2 },
+])('converts the left turn in place with default approach $defaultId', ({ defaultId, selectedPhase }) => {
+  const left = { ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1 }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
-  useLocationStore.getState().setLocation({
-    id: 1,
-    approaches: [
-      left,
-      { id: 12, description: 'EBT PH4', protectedPhaseNumber: 4, detectors: [] },
-      { id: 13, description: 'WBT PH8', protectedPhaseNumber: 8, permissivePhaseNumber: existing,
-        isPermissivePhaseOverlap: overlap, detectors: [] },
-    ],
-  } as any)
+  const through = [
+    { id: 12, description: 'SBT PH6', protectedPhaseNumber: 6, permissivePhaseNumber: 4, detectors: [] },
+    { id: 13, description: 'NBT PH2', protectedPhaseNumber: 2, detectors: [] },
+  ]
+  useLocationStore.getState().setLocation({ id: 1, approaches: [left, ...through] } as any)
+  const before = JSON.parse(JSON.stringify(useLocationStore.getState().approaches))
   render(<ApproachesReconcilationReport categories={{
     ...categories,
-    detectorActivationCounts: selective === undefined ? { '118': 252 } : { '118': 252, '119': 0 },
+    detectorActivationCounts: { '118': 252, '119': 0 },
     missingPhaseAssignments: [{
-      approachId: 11, role: 'protected', phaseNumber: 7, isOverlap: false,
+      approachId: 11, role: 'protected', phaseNumber: 1, isOverlap: false,
       permissiveConversion: {
-        options: [
-          { approachId: 12, phaseNumber: 4, description: 'EBT PH4', opposingPhaseNumber: 8 },
-          { approachId: 13, phaseNumber: 8, description: 'WBT PH8', opposingPhaseNumber: overlap ? null : 4 },
-        ],
-        defaultApproachId: 12,
+        options: through.map(a => ({ approachId: a.id, phaseNumber: a.protectedPhaseNumber, description: a.description })),
+        defaultApproachId: defaultId,
       },
     }],
   }} />)
 
   fireEvent.click(screen.getByRole('button', { name: 'Convert to permissive' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Convert left turn to permissive' }))
-  const phase = dialog.getByRole('combobox', { name: 'Destination through approach' })
-  expect(phase).toHaveTextContent('Phase 4 · EBT PH4')
-  expect(dialog.getByText('Permissive phase to save: 8 (opposing through phase)')).toBeVisible()
-  const option = dialog.getByRole('checkbox', { name: /move only detectors with activations/i })
-  expect(option).not.toBeChecked()
-  if (selective === undefined) expect(option).toBeDisabled()
-  if (selective) {
-    fireEvent.click(option)
-    expect(dialog.getByRole('alert')).toHaveTextContent('119 with zero activations')
+  const phase = dialog.getByRole('combobox', { name: 'Permissive phase' })
+  const confirm = dialog.getByRole('button', { name: 'Convert to permissive' })
+  if (defaultId) {
+    expect(phase).toHaveTextContent('Phase 6 · SBT PH6')
+  } else {
+    expect(confirm).toBeDisabled()
+    fireEvent.mouseDown(phase)
+    fireEvent.click(screen.getByRole('option', { name: 'Phase 2 · NBT PH2' }))
   }
-  fireEvent.mouseDown(phase)
-  expect(screen.getAllByRole('option')).toHaveLength(2)
-  fireEvent.click(screen.getByRole('option', { name: 'Phase 8 · WBT PH8' }))
-  expect(dialog.getByText(existing
-    ? `Existing permissive ${overlap ? 'overlap' : 'phase'} ${existing} will stay unchanged.`
-    : 'Permissive phase to save: 4 (opposing through phase)')).toBeVisible()
-  fireEvent.click(dialog.getByRole('button', { name: existing ? 'Transfer detectors' : 'Convert to permissive' }))
-
-  await waitFor(() => expect(useLocationStore.getState().approaches.find(approach => approach.id === 13)).toMatchObject({
-    protectedPhaseNumber: 8,
-    permissivePhaseNumber: existing ?? 4,
-    isPermissivePhaseOverlap: overlap,
-    detectors: (selective ? left.detectors.slice(0, 1) : left.detectors)
-      .map(detector => ({ ...detector, approachId: 13 })),
-  }))
-  expect(useLocationStore.getState().approaches.some(approach => approach.id === 11)).toBe(false)
-  expect(screen.queryByRole('region', { name: 'Current configuration: EBL PH7' })).not.toBeInTheDocument()
-  expect(useLocationStore.getState().hasUnsavedChanges()).toBe(false)
-  expect(configRequest).toHaveBeenCalledWith({
-    method: 'POST',
-    url: '/Approach/11/TransferPermissiveDetectors',
-    data: { sourcePhase: 7, targetApproachId: 13, targetPhase: 8,
-      ...(existing ? { keepPermissive: { number: existing, isOverlap: overlap } } : { opposingPhase: 4 }),
-      detectorIds: selective ? [99] : [99, 100], detectorIdsToDelete: selective ? [100] : [] },
-  })
+  fireEvent.click(confirm)
+  const state = useLocationStore.getState()
+  expect(state.approaches).toEqual([
+    { ...before[0], protectedPhaseNumber: 0, permissivePhaseNumber: selectedPhase,
+      isProtectedPhaseOverlap: false, isPermissivePhaseOverlap: false },
+    ...before.slice(1),
+  ])
+  expect(state.hasUnsavedChanges()).toBe(true)
+  expect(configRequest).not.toHaveBeenCalled()
+  expect(screen.queryByText('Not observed: protected phase 1.')).not.toBeInTheDocument()
 })
 
 it('prefills Found detector identifiers and keeps a manual identifier when the channel changes', () => {

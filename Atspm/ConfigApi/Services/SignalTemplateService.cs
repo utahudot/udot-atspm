@@ -173,8 +173,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     approach.DirectionTypeId == turn.DirectionTypeId).ToArray();
                 assignment.PermissiveConversion = new PermissiveConversionDto(
                     options.Select(approach => new PermissivePhaseOptionDto(
-                        approach.Id, approach.ProtectedPhaseNumber, approach.Description,
-                        approach.FindOpposingThroughPhase(sourceLocation.Approaches))).ToArray(),
+                        approach.Id, approach.ProtectedPhaseNumber, approach.Description)).ToArray(),
                     sameDirection.Length == 1 ? sameDirection[0].Id : null);
             }
 

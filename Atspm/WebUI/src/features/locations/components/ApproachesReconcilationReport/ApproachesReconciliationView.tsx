@@ -55,7 +55,6 @@ export function ApproachesReconciliationView({
   updateApproach,
   deleteDetector,
   reassignDetector,
-  transferPermissiveDetectors,
   addApproach,
   addDetector,
   onIgnore,
@@ -76,7 +75,6 @@ export function ApproachesReconciliationView({
     deleteApproach: (approach: ConfigApproach) => void | Promise<boolean>
     deleteDetector: (id: number) => void | Promise<boolean>
     reassignDetector?: LocationStore['reassignDetector']
-    transferPermissiveDetectors?: LocationStore['transferPermissiveDetectors']
     errors?: LocationStore['errors']
     onIgnore?: () => void
     detectionTypes?: import('@/features/locations/types').DetectionType[]
@@ -296,7 +294,6 @@ export function ApproachesReconciliationView({
             deleteApproach={deleteApproach}
             deleteDetector={deleteDetector}
             reassignDetector={reassignDetector}
-            transferPermissiveDetectors={transferPermissiveDetectors}
             detectorActivationCounts={categories.detectorActivationCounts}
             onIgnore={onIgnore}
           />

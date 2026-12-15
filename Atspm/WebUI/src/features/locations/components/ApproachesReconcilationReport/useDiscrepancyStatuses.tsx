@@ -8,7 +8,7 @@ export interface MissingPhaseAssignment {
   phaseNumber: number
   isOverlap: boolean
   permissiveConversion?: {
-    options: { approachId: number; phaseNumber: number; description: string; opposingPhaseNumber: number | null }[]
+    options: { approachId: number; phaseNumber: number; description: string }[]
     defaultApproachId: number | null
   } | null
 }
