@@ -311,13 +311,40 @@ const missing = [
   },
 ]
 
-it.each([true, false])('updates pedestrian fields after a manual phase edit only when locked (%s)', (locked) => {
-  const approach = { ...mixedApproach(), pedestrianPhaseNumber: 3, pedestrianDetectors: '3' }
+it('preserves pedestrian fields when attaching a protected overlap at a locked location', () => {
+  const approach = {
+    ...mixedApproach(), protectedPhaseNumber: 0, permissivePhaseNumber: 6,
+    pedestrianPhaseNumber: 4, pedestrianDetectors: '17,18',
+  }
+  useLocationStore.getState().setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
+  render(<ApproachesReconcilationReport
+    categories={categories}
+    reference={{
+      approaches: [{ protectedPhaseNumber: 3, isProtectedPhaseOverlap: true }],
+      matches: { phases: {}, overlaps: { 3: { approachIndex: 0, permissive: false, destinationId: 11 } }, channels: {} },
+    }}
+  />)
+  fireEvent.click(screen.getByRole('button', { name: /Review overlap 3/ }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Configure approaches before adding' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Apply approach changes' }))
+  expect(useLocationStore.getState().approaches).toEqual([
+    { ...approach, protectedPhaseNumber: 3, isProtectedPhaseOverlap: true },
+  ])
+})
+
+it.each([
+  { locked: true, detectors: '3', expected: '6' },
+  { locked: false, detectors: '3', expected: '3' },
+  { locked: true, detectors: '17,18', expected: '17,18' },
+  { locked: true, detectors: '17', expected: '17' },
+])('edits a protected phase with pedestrian detectors $detectors and lock=$locked', ({ locked, detectors, expected }) => {
+  const approach = { ...mixedApproach(), pedestrianPhaseNumber: 3, pedestrianDetectors: detectors }
   useLocationStore.getState().setLocation({
     id: 1, pedsAre1to1: locked, approaches: [approach],
   } as any)
   render(<ApproachesReconcilationReport categories={{ ...categories, missingPhaseAssignments: missing }} />)
   const card = screen.getByRole('region', { name: 'Current configuration: Mixed approach' })
+  if (detectors !== '3') expect(within(card).getByText(detectors)).toBeVisible()
   const cell = card.querySelector<HTMLElement>('[data-row="0"][data-col="2"]')!
   fireEvent.focusIn(cell)
   fireEvent.doubleClick(within(cell).getByText('3'))
@@ -328,7 +355,8 @@ it.each([true, false])('updates pedestrian fields after a manual phase edit only
   const { approaches, savedApproaches } = useLocationStore.getState()
   expect(Number(approaches[0].protectedPhaseNumber)).toBe(6)
   expect(approaches[0].pedestrianPhaseNumber).toBe(locked ? 6 : 3)
-  expect(approaches[0].pedestrianDetectors).toBe(locked ? '6' : '3')
+  expect(approaches[0].pedestrianDetectors).toBe(expected)
+  if (detectors !== '3') expect(within(card).getByText(detectors)).toBeVisible()
   expect(savedApproaches[0]).toEqual(approach)
 })
 

@@ -162,7 +162,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateApproach: (updatedApproach) => {
-      const { approaches, location } = get()
+      const { approaches, location, savedApproaches } = get()
       const idx = approaches.findIndex((a) => a.id === updatedApproach.id)
 
       if (idx === -1) {
@@ -172,9 +172,12 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
 
       const copy = [...approaches]
       const phase = updatedApproach.protectedPhaseNumber
-      copy[idx] = location?.pedsAre1to1 && phase !== approaches[idx].protectedPhaseNumber
-        ? { ...updatedApproach, ...lockedPedestrianFields(phase) }
-        : updatedApproach
+      copy[idx] = updatedApproach
+      if (location?.pedsAre1to1 && !updatedApproach.isProtectedPhaseOverlap &&
+          (phase !== approaches[idx].protectedPhaseNumber || approaches[idx].isProtectedPhaseOverlap)) {
+        const original = savedApproaches.find(a => a.id === updatedApproach.id) ?? approaches[idx]
+        copy[idx] = { ...updatedApproach, ...lockedPedestrianFields(phase, original) }
+      }
       set({ approaches: copy })
     },
 

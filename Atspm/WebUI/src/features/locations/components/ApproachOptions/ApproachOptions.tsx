@@ -147,7 +147,7 @@ const ApproachOptions = () => {
   const { data: zones = {}, isFetching: loadingZones, refetch: refreshZones } = useQuery(
     ['device-zones', location?.id, zoneDevices.map(device => device.id)],
     () => getZones(zoneDevices),
-    { enabled: showZones && zoneDevices.length > 0, cacheTime: 0 }
+    { enabled: showZones && zoneDevices.length > 0, cacheTime: 0, refetchOnWindowFocus: false }
   )
   const [wizardReviewLocationId, setWizardReviewLocationId] = useState<number>()
   const [reconciliationDate, setReconciliationDate] = useState(() =>
@@ -311,7 +311,8 @@ const ApproachOptions = () => {
 
     const updatedApproaches = combinedLocation.approaches.map((approach) => ({
       ...approach,
-      ...lockedPedestrianFields(nextPedsAre1to1 ? approach.protectedPhaseNumber : null),
+      ...(!approach.isProtectedPhaseOverlap &&
+        lockedPedestrianFields(nextPedsAre1to1 ? approach.protectedPhaseNumber : null, approach)),
     }))
 
     updateApproachesInStore(updatedApproaches)
@@ -569,7 +570,7 @@ const ApproachOptions = () => {
         <DialogContent sx={{ fontSize: '0.9rem', color: 'text.secondary' }}>
           {combinedLocation.pedsAre1to1
             ? 'This will allow you to edit each pedestrian phase individually for every approach.'
-            : 'This will force every pedestrian phase to mirror its protected phase and disable individual edits.'}
+            : 'Pedestrian phases will follow regular protected phases. Custom detector assignments and protected overlaps will stay unchanged.'}
         </DialogContent>
 
         <DialogActions>

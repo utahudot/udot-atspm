@@ -112,8 +112,9 @@ export default function FoundPhasesSection({
       isProtectedPhaseOverlap,
       permissivePhaseNumber: approach?.permissivePhaseNumber ?? (match?.permissive ? phase : null),
       isPermissivePhaseOverlap: approach?.isPermissivePhaseOverlap ?? Boolean(match?.permissive && isOverlap),
-      pedestrianPhaseNumber: lockPeds ? protectedPhaseNumber : approach?.pedestrianPhaseNumber ?? null,
-      pedestrianDetectors: lockPeds ? String(protectedPhaseNumber) : approach?.pedestrianDetectors ?? '',
+      ...(lockPeds
+        ? lockedPedestrianFields(protectedPhaseNumber, approach)
+        : { pedestrianPhaseNumber: approach?.pedestrianPhaseNumber ?? null, pedestrianDetectors: approach?.pedestrianDetectors ?? '' }),
       isPedestrianPhaseOverlap: lockPeds ? false : approach?.isPedestrianPhaseOverlap ?? false,
       directionTypeId: approach?.directionTypeId ?? ('NA' as unknown as ConfigApproach['directionTypeId']),
       mph: approach?.mph ?? null,
@@ -122,12 +123,17 @@ export default function FoundPhasesSection({
   }
 
   const attachPhase = (existing: ConfigApproach, phase: number) => {
-    if (!existing.protectedPhaseNumber && matches?.[phase]?.permissive === false)
-      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
+    if (!existing.protectedPhaseNumber &&
+        (existing.permissivePhaseNumber || matches?.[phase]?.permissive === false)) {
+      return {
+        ...existing,
+        protectedPhaseNumber: phase,
+        isProtectedPhaseOverlap: isOverlap,
+        ...(pedsAre1to1 && !isOverlap && lockedPedestrianFields(phase, existing)),
+      }
+    }
     if (!existing.permissivePhaseNumber)
       return { ...existing, permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
-    if (!existing.protectedPhaseNumber)
-      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
     return existing
   }
 
@@ -176,12 +182,10 @@ export default function FoundPhasesSection({
           ...draft,
           protectedPhaseNumber: normalizePhase(draft.protectedPhaseNumber),
           permissivePhaseNumber: normalizePhase(draft.permissivePhaseNumber),
-          ...(pedsAre1to1 && !draft.isProtectedPhaseOverlap
-            ? lockedPedestrianFields(draft.protectedPhaseNumber)
-            : { pedestrianPhaseNumber: normalizePhase(draft.pedestrianPhaseNumber) }),
+          pedestrianPhaseNumber: normalizePhase(draft.pedestrianPhaseNumber),
         }
         if (targets[index] && updateApproach) {
-          const current = approaches.find((a) => a.id === targets[index])
+          const current = approaches.find(a => a.id === targets[index])
           if (!current) return
           updateApproach({
             ...properties,
@@ -338,12 +342,15 @@ export default function FoundPhasesSection({
                   )}
                   <ApproachEditorGrid
                     approach={draft}
-                    pedsAre1to1={pedsAre1to1 && !draft.isProtectedPhaseOverlap}
-                    updateApproach={(updated) =>
+                    pedsAre1to1={pedsAre1to1}
+                    updateApproach={(updated) => {
+                      const next = pedsAre1to1 && !updated.isProtectedPhaseOverlap
+                        ? { ...updated, ...lockedPedestrianFields(updated.protectedPhaseNumber, draft) }
+                        : updated
                       setDrafts((current) =>
-                        current.map((a, i) => (i === index ? updated : a))
+                        current.map((a, i) => (i === index ? next : a))
                       )
-                    }
+                    }}
                   />
                 </Box>
               ))}

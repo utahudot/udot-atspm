@@ -1,8 +1,20 @@
-// Text cells supply strings while editing. Zero is a valid permissive-only phase.
-export function lockedPedestrianFields(protectedPhase: number | string | null | undefined) {
+type PedestrianSource = {
+  protectedPhaseNumber?: number | string | null
+  pedestrianDetectors?: string | null
+  isProtectedPhaseOverlap?: boolean
+}
+
+// Only detector numbers that mirrored the previous phase should follow a phase edit.
+export function lockedPedestrianFields(
+  protectedPhase: number | string | null | undefined,
+  previous?: PedestrianSource
+) {
   const phase = protectedPhase == null || protectedPhase === '' ? null : Number(protectedPhase)
+  const detectors = previous?.pedestrianDetectors
+  const custom = detectors?.trim() &&
+    (previous?.isProtectedPhaseOverlap || detectors.trim() !== String(previous?.protectedPhaseNumber))
   return {
     pedestrianPhaseNumber: phase,
-    pedestrianDetectors: phase?.toString() ?? null,
+    pedestrianDetectors: custom ? detectors : phase?.toString() ?? null,
   }
 }
