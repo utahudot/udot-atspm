@@ -18,6 +18,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
+import { lockedPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import type { ConfigApproach } from '../editLocation/locationStore'
 import type { FoundItemReference } from './ApproachesReconciliationView'
 import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
@@ -101,7 +102,7 @@ export default function FoundPhasesSection({
     const protectedPhaseNumber = approach?.protectedPhaseNumber ?? (match?.permissive ? 0 : phase)
     const isProtectedPhaseOverlap = approach?.isProtectedPhaseOverlap ??
       (!match?.permissive && isOverlap)
-    const lockPeds = pedsAre1to1 && !isProtectedPhaseOverlap && protectedPhaseNumber > 0
+    const lockPeds = pedsAre1to1 && !isProtectedPhaseOverlap
     return {
       id: index + 1,
       description: approach?.description || 'New Approach',
@@ -175,18 +176,9 @@ export default function FoundPhasesSection({
           ...draft,
           protectedPhaseNumber: normalizePhase(draft.protectedPhaseNumber),
           permissivePhaseNumber: normalizePhase(draft.permissivePhaseNumber),
-          pedestrianPhaseNumber:
-            pedsAre1to1 &&
-            !draft.isProtectedPhaseOverlap &&
-            Number(draft.protectedPhaseNumber) > 0
-              ? normalizePhase(draft.protectedPhaseNumber)
-              : normalizePhase(draft.pedestrianPhaseNumber),
-          pedestrianDetectors:
-            pedsAre1to1 &&
-            !draft.isProtectedPhaseOverlap &&
-            Number(draft.protectedPhaseNumber) > 0
-              ? String(draft.protectedPhaseNumber)
-              : draft.pedestrianDetectors,
+          ...(pedsAre1to1 && !draft.isProtectedPhaseOverlap
+            ? lockedPedestrianFields(draft.protectedPhaseNumber)
+            : { pedestrianPhaseNumber: normalizePhase(draft.pedestrianPhaseNumber) }),
         }
         if (targets[index] && updateApproach) {
           const current = approaches.find((a) => a.id === targets[index])
@@ -346,11 +338,7 @@ export default function FoundPhasesSection({
                   )}
                   <ApproachEditorGrid
                     approach={draft}
-                    pedsAre1to1={
-                      pedsAre1to1 &&
-                      !draft.isProtectedPhaseOverlap &&
-                      Number(draft.protectedPhaseNumber) > 0
-                    }
+                    pedsAre1to1={pedsAre1to1 && !draft.isProtectedPhaseOverlap}
                     updateApproach={(updated) =>
                       setDrafts((current) =>
                         current.map((a, i) => (i === index ? updated : a))

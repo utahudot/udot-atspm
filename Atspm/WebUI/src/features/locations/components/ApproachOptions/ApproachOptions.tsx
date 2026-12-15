@@ -5,6 +5,7 @@ import ApproachesReconcilationReport from '@/features/locations/components/Appro
 import { LocationDiscrepancyReport } from '@/features/locations/components/ApproachesReconcilationReport/useDiscrepancyStatuses'
 import { NavigationProvider } from '@/features/locations/components/Cell/CellNavigation'
 import DetectorsInfo from '@/features/locations/components/DetectorsInfo/detectorsInfo'
+import { lockedPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import EditApproach from '@/features/locations/components/editApproach/EditApproach'
 import { useLocationStore } from '@/features/locations/components/editLocation/locationStore'
 import { useLocationWizardStore } from '@/features/locations/components/LocationSetupWizard/locationSetupWizardStore'
@@ -310,12 +311,7 @@ const ApproachOptions = () => {
 
     const updatedApproaches = combinedLocation.approaches.map((approach) => ({
       ...approach,
-      pedestrianDetectors: nextPedsAre1to1
-        ? approach.protectedPhaseNumber?.toString()
-        : null,
-      pedestrianPhaseNumber: nextPedsAre1to1
-        ? approach.protectedPhaseNumber
-        : null,
+      ...lockedPedestrianFields(nextPedsAre1to1 ? approach.protectedPhaseNumber : null),
     }))
 
     updateApproachesInStore(updatedApproaches)

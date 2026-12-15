@@ -56,6 +56,7 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
   const location = {
     id: locationId,
     locationIdentifier: 'MOCK',
+    pedsAre1to1: approachScenario?.location.pedsAre1to1 ?? false,
     primaryName: 'Mock',
     secondaryName: 'Intersection',
     latitude: 40,
@@ -642,6 +643,7 @@ for (const scenario of approachScenarios) {
         await apply.click()
         await expect(review).toHaveCount(0)
         target.protectedPhaseNumber = observedReview ? 1 : 0
+        if (scenario.location.pedsAre1to1) target.pedestrianPhaseNumber = target.protectedPhaseNumber
         target.permissivePhaseNumber = observedReview ? 2 : 6
         continue
       }
@@ -688,6 +690,8 @@ for (const scenario of approachScenarios) {
       expect(state.writes.find(a => a.id === 11)).toMatchObject({
         protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
         permissivePhaseNumber: result.permissiveReviews?.length ? 2 : 6,
+        pedestrianPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
+        pedestrianDetectors: result.permissiveReviews?.length ? '1' : '0',
         detectors: [
           { id: 1038, approachId: 11, detectorChannel: 38 },
           { id: 1338, approachId: 11, detectorChannel: 338 },

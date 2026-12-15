@@ -311,23 +311,48 @@ const missing = [
   },
 ]
 
+it.each([true, false])('updates pedestrian fields after a manual phase edit only when locked (%s)', (locked) => {
+  const approach = { ...mixedApproach(), pedestrianPhaseNumber: 3, pedestrianDetectors: '3' }
+  useLocationStore.getState().setLocation({
+    id: 1, pedsAre1to1: locked, approaches: [approach],
+  } as any)
+  render(<ApproachesReconcilationReport categories={{ ...categories, missingPhaseAssignments: missing }} />)
+  const card = screen.getByRole('region', { name: 'Current configuration: Mixed approach' })
+  const cell = card.querySelector<HTMLElement>('[data-row="0"][data-col="2"]')!
+  fireEvent.focusIn(cell)
+  fireEvent.doubleClick(within(cell).getByText('3'))
+  const input = within(card).getByDisplayValue('3')
+  fireEvent.change(input, { target: { value: '6' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+
+  const { approaches, savedApproaches } = useLocationStore.getState()
+  expect(Number(approaches[0].protectedPhaseNumber)).toBe(6)
+  expect(approaches[0].pedestrianPhaseNumber).toBe(locked ? 6 : 3)
+  expect(approaches[0].pedestrianDetectors).toBe(locked ? '6' : '3')
+  expect(savedApproaches[0]).toEqual(approach)
+})
+
 it.each([
-  { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: false, opposing: 13 },
+  { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: false, opposing: 13, locked: true },
+  { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: false, opposing: 13, locked: false },
   { defaultId: 12, selectedPhase: 6, keepProtected: true, fya: false, opposing: 13 },
   { defaultId: null, selectedPhase: 2, keepProtected: false, fya: false, opposing: 13 },
   { defaultId: 12, selectedPhase: 6, keepProtected: false, fya: true, opposing: 13 },
   { defaultId: 12, selectedPhase: 2, keepProtected: true, fya: true, opposing: 13 },
   { defaultId: 12, selectedPhase: 2, keepProtected: true, fya: true, opposing: null },
-])('converts in place with FYA=$fya, protected=$keepProtected, same=$defaultId, opposing=$opposing', ({
-  defaultId, selectedPhase, keepProtected, fya, opposing,
+])('converts in place with FYA=$fya, protected=$keepProtected, same=$defaultId, opposing=$opposing, locked=$locked', ({
+  defaultId, selectedPhase, keepProtected, fya, opposing, locked = false,
 }) => {
-  const left = { ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1 }
+  const left = {
+    ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1,
+    pedestrianPhaseNumber: locked ? 1 : 5, pedestrianDetectors: locked ? '1' : '17,18',
+  }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
   const through = [
     { id: 12, description: 'SBT PH6', protectedPhaseNumber: 6, permissivePhaseNumber: 4, detectors: [] },
     { id: 13, description: 'NBT PH2', protectedPhaseNumber: 2, detectors: [] },
   ]
-  useLocationStore.getState().setLocation({ id: 1, approaches: [left, ...through] } as any)
+  useLocationStore.getState().setLocation({ id: 1, pedsAre1to1: locked, approaches: [left, ...through] } as any)
   const before = JSON.parse(JSON.stringify(useLocationStore.getState().approaches))
   render(<ApproachesReconcilationReport categories={{
     ...categories,
@@ -360,6 +385,7 @@ it.each([
   const state = useLocationStore.getState()
   expect(state.approaches).toEqual([
     { ...before[0], protectedPhaseNumber: keepProtected ? 1 : 0, permissivePhaseNumber: selectedPhase,
+      ...(locked && !keepProtected && { pedestrianPhaseNumber: 0, pedestrianDetectors: '0' }),
       isProtectedPhaseOverlap: false, isPermissivePhaseOverlap: false },
     ...before.slice(1),
   ])

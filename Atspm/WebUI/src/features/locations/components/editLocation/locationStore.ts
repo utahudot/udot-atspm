@@ -22,6 +22,7 @@ import {
   Location,
 } from '@/api/config'
 import { configRequest } from '@/lib/axios'
+import { lockedPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import { devtools } from 'zustand/middleware'
 import { createWithEqualityFn } from 'zustand/traditional'
 
@@ -161,7 +162,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateApproach: (updatedApproach) => {
-      const { approaches } = get()
+      const { approaches, location } = get()
       const idx = approaches.findIndex((a) => a.id === updatedApproach.id)
 
       if (idx === -1) {
@@ -170,7 +171,10 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       }
 
       const copy = [...approaches]
-      copy[idx] = updatedApproach
+      const phase = updatedApproach.protectedPhaseNumber
+      copy[idx] = location?.pedsAre1to1 && phase !== approaches[idx].protectedPhaseNumber
+        ? { ...updatedApproach, ...lockedPedestrianFields(phase) }
+        : updatedApproach
       set({ approaches: copy })
     },
 

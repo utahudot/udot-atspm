@@ -2477,7 +2477,7 @@
           "description": "SBL PH1",
           "protectedPhaseNumber": 1,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 1,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2495,14 +2495,15 @@
               "movementType": 3
             }
           ],
-          "directionTypeId": 2
+          "directionTypeId": 2,
+          "pedestrianDetectors": "1"
         },
         {
           "id": 12,
           "description": "NBT PH2",
           "protectedPhaseNumber": 2,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 2,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2514,14 +2515,15 @@
               "movementType": 1
             }
           ],
-          "directionTypeId": 1
+          "directionTypeId": 1,
+          "pedestrianDetectors": "2"
         },
         {
           "id": 13,
           "description": "SBT PH6",
           "protectedPhaseNumber": 6,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 6,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2533,9 +2535,11 @@
               "movementType": 1
             }
           ],
-          "directionTypeId": 2
+          "directionTypeId": 2,
+          "pedestrianDetectors": "6"
         }
-      ]
+      ],
+      "pedsAre1to1": true
     },
     "events": [
       {
@@ -2569,8 +2573,8 @@
       "categoryStatus": {
         "vehiclePhases": "Discrepancies",
         "vehicleOverlaps": "NoData",
-        "pedestrianPhases": "NoData",
-        "pedestrianOverlaps": "NoData",
+        "pedestrianPhases": null,
+        "pedestrianOverlaps": null,
         "detectorChannels": "Matched"
       },
       "loggedButUnusedProtectedOrPermissivePhases": [],
@@ -2625,7 +2629,7 @@
           "description": "SBL PH1",
           "protectedPhaseNumber": 1,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 1,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2643,14 +2647,15 @@
               "movementType": 3
             }
           ],
-          "directionTypeId": 2
+          "directionTypeId": 2,
+          "pedestrianDetectors": "1"
         },
         {
           "id": 12,
           "description": "NBT PH2",
           "protectedPhaseNumber": 2,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 2,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2662,14 +2667,15 @@
               "movementType": 1
             }
           ],
-          "directionTypeId": 1
+          "directionTypeId": 1,
+          "pedestrianDetectors": "2"
         },
         {
           "id": 13,
           "description": "SBT PH6",
           "protectedPhaseNumber": 6,
           "permissivePhaseNumber": null,
-          "pedestrianPhaseNumber": null,
+          "pedestrianPhaseNumber": 6,
           "isProtectedPhaseOverlap": false,
           "isPermissivePhaseOverlap": false,
           "isPedestrianPhaseOverlap": false,
@@ -2681,9 +2687,11 @@
               "movementType": 1
             }
           ],
-          "directionTypeId": 2
+          "directionTypeId": 2,
+          "pedestrianDetectors": "6"
         }
-      ]
+      ],
+      "pedsAre1to1": true
     },
     "events": [
       {
@@ -2725,8 +2733,8 @@
       "categoryStatus": {
         "vehiclePhases": "Matched",
         "vehicleOverlaps": "NoData",
-        "pedestrianPhases": "NoData",
-        "pedestrianOverlaps": "NoData",
+        "pedestrianPhases": null,
+        "pedestrianOverlaps": null,
         "detectorChannels": "Matched"
       },
       "permissiveReviews": [
