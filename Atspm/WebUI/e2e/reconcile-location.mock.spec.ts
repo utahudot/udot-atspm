@@ -534,6 +534,28 @@ test('reopening the card preserves findings after canceling a draft', async ({
 })
 
 
+test('typing a phase through a custom detector preserves it on save', async ({ page }) => {
+  const scenario = structuredClone(approachScenarios.find(s => s.name === 'Convert SBL PH1 to permissive')!)
+  const through = scenario.location.approaches.find(a => a.description === 'SBT PH6')!
+  Object.assign(through, { pedestrianDetectors: '1' })
+  const state = await openScenario(page, 0, false, scenario)
+  await page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+    .getByRole('button', { name: 'Close', exact: true }).click()
+  const card = page.getByRole('heading', { name: through.description, exact: true, level: 3 }).locator('../../..')
+  await card.getByRole('heading', { name: through.description }).click()
+  const cell = page.getByRole('table', { name: 'edit approach table' }).locator('[data-row="0"][data-col="2"]')
+  await cell.click()
+  await cell.press('Enter')
+  const input = cell.getByRole('textbox')
+  await input.fill('')
+  await input.pressSequentially('16')
+  await input.press('Enter')
+  await card.getByRole('button', { name: 'save approach', exact: true }).click()
+  await expect.poll(() => state.writes[0]).toMatchObject({
+    id: through.id, protectedPhaseNumber: 16, pedestrianPhaseNumber: 16, pedestrianDetectors: '1',
+  })
+})
+
 // Use every shared approach fixture on the production location page. Expected
 // responses are also checked against the real backend by ApproachScenarioFixtureTests.
 // These assertions test UI decisions and save payloads, not a mocked save implementation.

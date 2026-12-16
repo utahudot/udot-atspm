@@ -1,6 +1,10 @@
 import type { ConfigApproach } from '../../editLocation/locationStore'
 
+// Object spreads keep this draft-only value across keystrokes. JSON saves omit it.
+const customDetector = Symbol('customPedestrianDetector')
+
 type PedestrianSource = {
+  [customDetector]?: string
   protectedPhaseNumber?: number | string | null
   pedestrianDetectors?: string | null
   isProtectedPhaseOverlap?: boolean
@@ -13,9 +17,14 @@ export function lockedPedestrianFields(
 ) {
   const phase = protectedPhase == null || protectedPhase === '' ? null : Number(protectedPhase)
   const detectors = previous?.pedestrianDetectors
-  const custom = detectors?.trim() &&
-    (previous?.isProtectedPhaseOverlap || detectors.trim() !== String(previous?.protectedPhaseNumber))
+  const trimmed = detectors?.trim()
+  const custom = trimmed && (
+    previous?.[customDetector] === detectors ||
+    previous?.isProtectedPhaseOverlap ||
+    trimmed !== String(previous?.protectedPhaseNumber)
+  )
   return {
+    ...(custom && trimmed === String(phase) && { [customDetector]: detectors }),
     pedestrianPhaseNumber: phase,
     pedestrianDetectors: custom ? detectors : phase?.toString() ?? null,
   }
@@ -31,8 +40,7 @@ export function syncPedestrianFields(
   if (!previous.isProtectedPhaseOverlap && phase === previous.protectedPhaseNumber) return updated
 
   const fields = lockedPedestrianFields(phase, {
-    protectedPhaseNumber: previous.protectedPhaseNumber,
-    isProtectedPhaseOverlap: previous.isProtectedPhaseOverlap,
+    ...previous,
     pedestrianDetectors: updated.pedestrianDetectors,
   })
   return { ...updated, ...fields }

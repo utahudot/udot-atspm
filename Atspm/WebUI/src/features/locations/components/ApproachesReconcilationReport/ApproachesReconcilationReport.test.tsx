@@ -347,6 +347,30 @@ it.each([true, false])('keeps draft pedestrian detectors when clearing protected
   expect(savedApproaches[0]).toEqual(approach)
 })
 
+it.each([
+  { saved: '17', draft: '17', expected: '17' },
+  { saved: '17,18', draft: '21', expected: '21' },
+  { saved: '3', draft: '21', expected: '21' },
+  { saved: '3', draft: '3', expected: '6' },
+])('edits through detector $draft with saved detectors $saved', ({ saved, draft, expected }) => {
+  const approach = { ...mixedApproach(), pedestrianDetectors: saved }
+  const { setLocation, updateApproach } = useLocationStore.getState()
+  setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
+  if (draft !== saved) {
+    updateApproach({ ...approach, isProtectedPhaseOverlap: true, pedestrianDetectors: draft })
+  }
+  for (const phase of [Number(draft), 6]) {
+    updateApproach({
+      ...useLocationStore.getState().approaches[0],
+      isProtectedPhaseOverlap: false,
+      protectedPhaseNumber: phase,
+    })
+  }
+  expect(useLocationStore.getState().approaches[0]).toMatchObject({
+    pedestrianPhaseNumber: 6, pedestrianDetectors: expected,
+  })
+})
+
 it('shows a stored pedestrian phase even when it differs from the locked protected phase', () => {
   const approach = { ...mixedApproach(), pedestrianPhaseNumber: 8 }
   useLocationStore.getState().setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
@@ -356,10 +380,11 @@ it('shows a stored pedestrian phase even when it differs from the locked protect
 })
 
 it.each([
-  { locked: true, detectors: '3', expected: '6' },
+  { locked: true, detectors: '3', expected: '16' },
   { locked: false, detectors: '3', expected: '3' },
   { locked: true, detectors: '17,18', expected: '17,18' },
   { locked: true, detectors: '17', expected: '17' },
+  { locked: true, detectors: '1', expected: '1' },
 ])('edits a protected phase with pedestrian detectors $detectors and lock=$locked', ({ locked, detectors, expected }) => {
   const approach = { ...mixedApproach(), pedestrianPhaseNumber: 3, pedestrianDetectors: detectors }
   useLocationStore.getState().setLocation({
@@ -372,12 +397,13 @@ it.each([
   fireEvent.focusIn(cell)
   fireEvent.doubleClick(within(cell).getByText('3'))
   const input = within(card).getByDisplayValue('3')
-  fireEvent.change(input, { target: { value: '6' } })
+  fireEvent.change(input, { target: { value: '1' } })
+  fireEvent.change(input, { target: { value: '16' } })
   fireEvent.keyDown(input, { key: 'Enter' })
 
   const { approaches, savedApproaches } = useLocationStore.getState()
-  expect(Number(approaches[0].protectedPhaseNumber)).toBe(6)
-  expect(approaches[0].pedestrianPhaseNumber).toBe(locked ? 6 : 3)
+  expect(Number(approaches[0].protectedPhaseNumber)).toBe(16)
+  expect(approaches[0].pedestrianPhaseNumber).toBe(locked ? 16 : 3)
   expect(approaches[0].pedestrianDetectors).toBe(expected)
   if (detectors !== '3') expect(within(card).getByText(detectors)).toBeVisible()
   expect(savedApproaches[0]).toEqual(approach)
