@@ -534,10 +534,32 @@ test('reopening the card preserves findings after canceling a draft', async ({
 })
 
 
-test('typing a phase through a custom detector preserves it on save', async ({ page }) => {
+test('locking one-to-one phases copies the phase and detector without patching the overlap flag', async ({ page }) => {
+  const scenario = structuredClone(approachScenarios.find(s => s.name === 'Convert SBL PH1 to permissive')!)
+  scenario.location.pedsAre1to1 = false
+  const through = scenario.location.approaches.find(a => a.description === 'SBT PH6')!
+  Object.assign(through, { pedestrianPhaseNumber: 4, isPedestrianPhaseOverlap: true })
+  await openScenario(page, 0, false, scenario)
+  await page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+    .getByRole('button', { name: 'Close', exact: true }).click()
+  const patches = new Map<string, unknown>()
+  await page.route('**/Approach/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const id = new URL(route.request().url()).pathname.split('/').pop()!
+    patches.set(id, route.request().postDataJSON())
+    await route.fulfill({ status: 204 })
+  })
+  await page.getByRole('checkbox', { name: 'Pedestrian Phases 1:1' }).click()
+  await page.getByRole('button', { name: 'Lock', exact: true }).click()
+  await expect.poll(() => patches.get(String(through.id))).toEqual({
+    pedestrianPhaseNumber: 6, pedestrianDetectors: '6',
+  })
+})
+
+test('one-to-one displays a typed phase and preserves the stored pedestrian fields on save', async ({ page }) => {
   const scenario = structuredClone(approachScenarios.find(s => s.name === 'Convert SBL PH1 to permissive')!)
   const through = scenario.location.approaches.find(a => a.description === 'SBT PH6')!
-  Object.assign(through, { pedestrianDetectors: '1' })
+  Object.assign(through, { pedestrianDetectors: '1', isPedestrianPhaseOverlap: true })
   const state = await openScenario(page, 0, false, scenario)
   await page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
     .getByRole('button', { name: 'Close', exact: true }).click()
@@ -550,9 +572,11 @@ test('typing a phase through a custom detector preserves it on save', async ({ p
   await input.fill('')
   await input.pressSequentially('16')
   await input.press('Enter')
+  await expect(page.getByRole('table', { name: 'edit approach table' }).getByText('16', { exact: true })).toHaveCount(2)
   await card.getByRole('button', { name: 'save approach', exact: true }).click()
   await expect.poll(() => state.writes[0]).toMatchObject({
-    id: through.id, protectedPhaseNumber: 16, pedestrianPhaseNumber: 16, pedestrianDetectors: '1',
+    id: through.id, protectedPhaseNumber: 16, pedestrianPhaseNumber: 6, pedestrianDetectors: '1',
+    isPedestrianPhaseOverlap: true,
   })
 })
 
@@ -677,7 +701,6 @@ for (const scenario of approachScenarios) {
         await apply.click()
         await expect(review).toHaveCount(0)
         target.protectedPhaseNumber = observedReview ? 1 : 0
-        if (scenario.location.pedsAre1to1) target.pedestrianPhaseNumber = target.protectedPhaseNumber
         target.permissivePhaseNumber = observedReview ? 2 : 6
         continue
       }
@@ -724,8 +747,8 @@ for (const scenario of approachScenarios) {
       expect(state.writes.find(a => a.id === 11)).toMatchObject({
         protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
         permissivePhaseNumber: result.permissiveReviews?.length ? 2 : 6,
-        pedestrianPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
-        pedestrianDetectors: result.permissiveReviews?.length ? '1' : '0',
+        pedestrianPhaseNumber: 1,
+        pedestrianDetectors: '1',
         detectors: [
           { id: 1038, approachId: 11, detectorChannel: 38 },
           { id: 1338, approachId: 11, detectorChannel: 338 },

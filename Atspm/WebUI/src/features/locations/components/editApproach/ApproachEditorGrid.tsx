@@ -31,7 +31,6 @@ export function ApproachEditorGrid({
   errors?: LocationStore['errors']
   updateApproach: (approach: ConfigApproach) => void
 }) {
-  const lockPeds = pedsAre1to1 && !approach.isProtectedPhaseOverlap
   const handleUpdate = useCallback(
     (field: keyof ConfigApproach, value: unknown) => {
       updateApproach({ ...approach, [field]: value })
@@ -165,9 +164,9 @@ export function ApproachEditorGrid({
               col={4}
               rowCount={rowCount}
               colCount={colCount}
-              value={approach.pedestrianPhaseNumber ?? (lockPeds ? approach.protectedPhaseNumber : null)}
+              value={pedsAre1to1 ? approach.protectedPhaseNumber : (approach.pedestrianPhaseNumber ?? '')}
               onUpdate={(v) => handleUpdate('pedestrianPhaseNumber', v)}
-              disabled={lockPeds}
+              disabled={pedsAre1to1}
             />
 
             <TextCell
@@ -176,11 +175,11 @@ export function ApproachEditorGrid({
               col={5}
               rowCount={rowCount}
               colCount={colCount}
-              value={approach.pedestrianDetectors || (lockPeds ? approach.protectedPhaseNumber : '')}
+              value={approach.pedestrianDetectors || (pedsAre1to1 ? approach.protectedPhaseNumber : '')}
               onUpdate={(v) =>
                 handleUpdate('pedestrianDetectors', v?.toString())
               }
-              disabled={lockPeds}
+              disabled={pedsAre1to1}
             />
 
             <TextCell

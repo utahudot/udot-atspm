@@ -18,7 +18,6 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
-import { lockedPedestrianFields, syncPedestrianFields } from '../editApproach/utils/lockedPedestrianFields'
 import type { ConfigApproach } from '../editLocation/locationStore'
 import type { FoundItemReference } from './ApproachesReconciliationView'
 import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
@@ -102,7 +101,6 @@ export default function FoundPhasesSection({
     const protectedPhaseNumber = approach?.protectedPhaseNumber ?? (match?.permissive ? 0 : phase)
     const isProtectedPhaseOverlap = approach?.isProtectedPhaseOverlap ??
       (!match?.permissive && isOverlap)
-    const lockPeds = pedsAre1to1 && !isProtectedPhaseOverlap
     return {
       id: index + 1,
       description: approach?.description || 'New Approach',
@@ -112,10 +110,9 @@ export default function FoundPhasesSection({
       isProtectedPhaseOverlap,
       permissivePhaseNumber: approach?.permissivePhaseNumber ?? (match?.permissive ? phase : null),
       isPermissivePhaseOverlap: approach?.isPermissivePhaseOverlap ?? Boolean(match?.permissive && isOverlap),
-      ...(lockPeds
-        ? lockedPedestrianFields(protectedPhaseNumber, approach)
-        : { pedestrianPhaseNumber: approach?.pedestrianPhaseNumber ?? null, pedestrianDetectors: approach?.pedestrianDetectors ?? '' }),
-      isPedestrianPhaseOverlap: lockPeds ? false : approach?.isPedestrianPhaseOverlap ?? false,
+      pedestrianPhaseNumber: approach?.pedestrianPhaseNumber ?? null,
+      pedestrianDetectors: approach?.pedestrianDetectors ?? '',
+      isPedestrianPhaseOverlap: approach?.isPedestrianPhaseOverlap ?? false,
       directionTypeId: approach?.directionTypeId ?? ('NA' as unknown as ConfigApproach['directionTypeId']),
       mph: approach?.mph ?? null,
       transitSignalPriorityNumber: approach?.transitSignalPriorityNumber ?? null,
@@ -123,18 +120,14 @@ export default function FoundPhasesSection({
   }
 
   const attachPhase = (existing: ConfigApproach, phase: number) => {
-    if (!existing.protectedPhaseNumber &&
-        (existing.permissivePhaseNumber || matches?.[phase]?.permissive === false)) {
-      return {
-        ...existing,
-        protectedPhaseNumber: phase,
-        isProtectedPhaseOverlap: isOverlap,
-        ...(pedsAre1to1 && !isOverlap && lockedPedestrianFields(phase, existing)),
-      }
-    }
-    if (!existing.permissivePhaseNumber)
-      return { ...existing, permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
-    return existing
+    const attachProtected = !existing.protectedPhaseNumber &&
+      (existing.permissivePhaseNumber || matches?.[phase]?.permissive === false)
+    if (!attachProtected && existing.permissivePhaseNumber) return existing
+
+    const assignment = attachProtected
+      ? { protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
+      : { permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
+    return { ...existing, ...assignment }
   }
 
   const reviewPhases = (itemsToReview: DiscrepancyItem[]) => {
@@ -344,9 +337,8 @@ export default function FoundPhasesSection({
                     approach={draft}
                     pedsAre1to1={pedsAre1to1}
                     updateApproach={(updated) => {
-                      const next = syncPedestrianFields(draft, updated, pedsAre1to1)
                       setDrafts((current) =>
-                        current.map((a, i) => (i === index ? next : a))
+                        current.map((a, i) => (i === index ? updated : a))
                       )
                     }}
                   />
