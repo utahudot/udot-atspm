@@ -31,6 +31,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
     /// <typeparam name="T"></typeparam>
     /// <typeparam name="TKey"></typeparam>
     /// <inheritdoc/>
+    [AuthorizePermission(AtspmAuthorization.Permissions.WatchdogView)]
     public class WatchdogPolicyControllerBase<T, TKey>(IAsyncRepository<T> repository) : ConfigControllerBase<T, TKey>(repository) where T : AtspmConfigModelBase<TKey>
     {
         /// <inheritdoc/>
