@@ -15,62 +15,68 @@
 // limitations under the License.
 #endregion
 
+#nullable enable
+
 using System.ComponentModel.DataAnnotations;
-using System.Windows.Input;
 
 namespace Utah.Udot.Atspm.Services
 {
+    using Utah.Udot.Atspm.Toolkit.BaseClasses;
+    using Utah.Udot.Atspm.Toolkit.Common;
+
     /// <summary>
-    /// Base for report services
+    /// Base class for report services backed by <see cref="ExecutableServiceBase{TIn, TOut}"/>,
+    /// providing <see cref="System.ComponentModel.DataAnnotations.Validator"/> input validation,
+    /// progress reporting, and built-in OpenTelemetry metrics and trace spans.
     /// </summary>
-    /// <typeparam name="Tin"></typeparam>
-    /// <typeparam name="Tout"></typeparam>
-    public abstract class ReportServiceBase<Tin, Tout> : IReportService<Tin, Tout>
+    /// <typeparam name="Tin">The report input options type.</typeparam>
+    /// <typeparam name="Tout">The report output result type.</typeparam>
+    public abstract class ReportServiceBase<Tin, Tout> : ExecutableServiceBase<Tin, Tout>, IReportService<Tin, Tout>
     {
-        #region IExecuteWithProgress
-
-        /// <inheritdoc/>
-        public event EventHandler CanExecuteChanged;
-
-        /// <inheritdoc/>
-        public abstract Task<Tout> ExecuteAsync(Tin parameter, IProgress<int> progress = null, CancellationToken cancelToken = default);
-
-        /// <inheritdoc/>
-        public virtual bool CanExecute(Tin parameter)
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ReportServiceBase{Tin, Tout}"/> class.
+        /// </summary>
+        protected ReportServiceBase()
+            : base(autoInitialize: true)
         {
-            var context = new ValidationContext(parameter);
+        }
+
+        /// <summary>
+        /// Executes the report computation for the specified <paramref name="parameter"/>.
+        /// </summary>
+        /// <param name="parameter">The validated report options.</param>
+        /// <param name="progress">Optional percentage progress reporter.</param>
+        /// <param name="cancelToken">A token to observe for cancellation.</param>
+        /// <returns>A task representing the report output.</returns>
+        public abstract Task<Tout> ExecuteAsync(Tin parameter, IProgress<int>? progress = null, CancellationToken cancelToken = default);
+
+        /// <inheritdoc/>
+        public override bool CanExecute(Tin input)
+        {
+            if (!base.CanExecute(input) || input is null)
+            {
+                return false;
+            }
+
+            var context = new ValidationContext(input);
             var validationResults = new List<ValidationResult>();
 
-            return Validator.TryValidateObject(parameter, context, validationResults, true);
+            return Validator.TryValidateObject(input, context, validationResults, true);
         }
 
         /// <inheritdoc/>
-        public async Task<Tout> ExecuteAsync(Tin parameter, CancellationToken cancelToken = default)
+        protected override Task<Tout> ProcessAsync(Tin input, IProgress<ServiceProgress>? progress, CancellationToken cancellationToken = default)
         {
-            return await ExecuteAsync(parameter, default, cancelToken);
+            IProgress<int>? intProgress = progress is null
+                ? null
+                : new ProgressAdapter(percent => progress.Report(new ServiceProgress(Name, "Running", TimeSpan.Zero, percent)));
+
+            return ExecuteAsync(input, intProgress, cancellationToken);
         }
 
-        Task IExecuteAsync.ExecuteAsync(object parameter)
+        private sealed class ProgressAdapter(Action<int> handler) : IProgress<int>
         {
-            if (parameter is Tin p)
-                Task.Run(() => ExecuteAsync(p, default, default));
-
-            return Task.CompletedTask;
+            public void Report(int value) => handler(value);
         }
-
-        bool ICommand.CanExecute(object parameter)
-        {
-            if (parameter is Tin p)
-                return CanExecute(p);
-            return false;
-        }
-
-        void ICommand.Execute(object parameter)
-        {
-            if (parameter is Tin p)
-                Task.Run(() => ExecuteAsync(p, default, default));
-        }
-
-        #endregion
     }
 }

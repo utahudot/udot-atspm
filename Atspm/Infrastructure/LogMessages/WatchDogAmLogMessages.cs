@@ -15,7 +15,7 @@
 // limitations under the License.
 #endregion
 
-using Google.Cloud.Diagnostics.Common;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Utah.Udot.Atspm.Infrastructure.LogMessages
@@ -34,7 +34,7 @@ namespace Utah.Udot.Atspm.Infrastructure.LogMessages
         /// <param name="serviceName">Name of the consuming service, added as a contextual label.</param>
         public WatchDogAmLogMessages(ILogger logger, string serviceName)
         {
-            _logger = logger.WithAddedLabels(new Dictionary<string, string>()
+            _logger = logger.WithScopeAttributes(new Dictionary<string, string>()
             {
                 { "service", serviceName }
             });

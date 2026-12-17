@@ -48,10 +48,6 @@ cmdBuilder.UseHost(hostBuilder =>
     return Host.CreateDefaultBuilder(args)
     //.UseConsoleLifetime()
     .ApplyVolumeConfiguration()
-    .ConfigureLogging((h, l) =>
-    {
-        l.AddGoogle(h);
-    })
     .ConfigureAppConfiguration((h, c) =>
     {
         c.AddUserSecrets<Program>(optional: true); // Load secrets first
@@ -59,6 +55,7 @@ cmdBuilder.UseHost(hostBuilder =>
     })
     .ConfigureServices((h, s) =>
     {
+        s.AddAtspmOpenTelemetry(h);
         s.AddSingleton(TimeProvider.System);
         s.AddEmailServices(h);
         s.AddAtspmDbContext(h);

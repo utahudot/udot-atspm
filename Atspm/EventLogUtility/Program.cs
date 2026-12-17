@@ -17,7 +17,6 @@
 
 //trick git
 
-using Google.Cloud.Diagnostics.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -26,7 +25,6 @@ using System.CommandLine.Hosting;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
 using Utah.Udot.Atspm.EventLogUtility.Commands;
-using Utah.Udot.Atspm.EventLogUtility.Extensions;
 using Utah.Udot.Atspm.Infrastructure.Extensions;
 
 //gitactions: IIII
@@ -56,8 +54,6 @@ cmdBuilder.UseHost(a =>
                 c.LogName = "Atspm";
             });
         }
-
-        l.AddGoogle(h);
     })
     .ConfigureServices((h, s) =>
     {
@@ -69,7 +65,7 @@ cmdBuilder.UseHost(a =>
         s.AddDeviceDownloaders(h);
         s.AddEventLogDecoders();
         s.AddEventLogImporters(h);
-        s.AddAtspmOpenTelemetry(h.Configuration);
+        s.AddAtspmOpenTelemetry(h);
     });
 },
 h =>

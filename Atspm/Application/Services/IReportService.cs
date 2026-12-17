@@ -15,12 +15,17 @@
 // limitations under the License.
 #endregion
 
+#nullable enable
+
 namespace Utah.Udot.Atspm.Services
 {
+    using Utah.Udot.Atspm.Toolkit.Common;
+    using Utah.Udot.Atspm.Toolkit.Interfaces;
+
     /// <summary>
-    /// Report service
+    /// Report service contract backed by <see cref="IExecutableService{TIn, TOut, TProgress}"/>.
     /// </summary>
-    /// <typeparam name="Tin"></typeparam>
-    /// <typeparam name="Tout"></typeparam>
-    public interface IReportService<Tin, Tout> : IExecuteAsyncWithProgress<Tin, Tout, int> { }
+    /// <typeparam name="Tin">The report input options type.</typeparam>
+    /// <typeparam name="Tout">The report output result type.</typeparam>
+    public interface IReportService<Tin, Tout> : IExecutableService<Tin, Tout, ServiceProgress> { }
 }

@@ -39,9 +39,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Host
     .ApplyVolumeConfiguration()
-    .ConfigureLogging((h, l) => l.AddGoogle(h))
     .ConfigureServices((h, s) =>
     {
+        s.AddAtspmOpenTelemetry(h);
         s.AddControllers(o =>
         {
             o.ReturnHttpNotAcceptable = true;

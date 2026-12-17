@@ -11,7 +11,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
-using Utah.Udot.Atspm.EventLogUtility.Extensions;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
+using Utah.Udot.Atspm.Infrastructure.LogMessages;
 using Utah.Udot.Atspm.Repositories.AggregationRepositories;
 using Utah.Udot.Atspm.Toolkit.BaseClasses;
 using Utah.Udot.Atspm.Toolkit.Tracing;
@@ -85,7 +86,8 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ZZZ_ToolkitTests
             try
             {
                 var logger = host.Services.GetRequiredService<ILogger<OpenTelemetryEndToEndTests>>();
-                logger.LogInformation("Starting OpenTelemetry OTLP smoke test for Atspm.EventLogUtility.");
+                var hostedMessages = new HostedServiceLogMessages(logger, "SmokeTestHostedService");
+                hostedMessages.StartingService("SmokeTestHostedService");
 
                 var scopeFactory = host.Services.GetRequiredService<IServiceScopeFactory>();
                 var start = new DateTime(2026, 1, 15, 8, 0, 0);

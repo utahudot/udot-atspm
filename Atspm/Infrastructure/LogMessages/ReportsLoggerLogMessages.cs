@@ -15,7 +15,7 @@
 // limitations under the License.
 #endregion
 
-using Google.Cloud.Diagnostics.Common;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Utah.Udot.Atspm.Infrastructure.LogMessages
@@ -36,7 +36,7 @@ namespace Utah.Udot.Atspm.Infrastructure.LogMessages
         /// <param name="reportService">Reporting service to log messages for</param>
         public ReportsLoggerLogMessages(ILogger logger, IReportService<Tin, Tout> reportService)
         {
-            _logger = logger.WithAddedLabels(new Dictionary<string, string>()
+            _logger = logger.WithScopeAttributes(new Dictionary<string, string>()
             {
                 { "ReportService", reportService.GetType().Name }
             });

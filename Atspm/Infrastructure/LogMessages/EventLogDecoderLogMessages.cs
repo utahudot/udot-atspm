@@ -15,7 +15,7 @@
 // limitations under the License.
 #endregion
 
-using Google.Cloud.Diagnostics.Common;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Utah.Udot.Atspm.Infrastructure.LogMessages
@@ -36,7 +36,7 @@ namespace Utah.Udot.Atspm.Infrastructure.LogMessages
         /// <param name="file"></param>
         public EventLogDecoderLogMessages(ILogger logger, string serviceName, Device device, FileInfo file)
         {
-            _logger = logger.WithAddedLabels(new Dictionary<string, string>()
+            _logger = logger.WithScopeAttributes(new Dictionary<string, string>()
             {
                 { "service", serviceName },
                 { "DeviceId", device.Id.ToString() },

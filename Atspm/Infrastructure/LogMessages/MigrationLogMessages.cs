@@ -15,7 +15,7 @@
 // limitations under the License.
 #endregion
 
-using Google.Cloud.Diagnostics.Common;
+using Utah.Udot.Atspm.Infrastructure.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Utah.Udot.Atspm.Infrastructure.LogMessages
@@ -38,7 +38,7 @@ namespace Utah.Udot.Atspm.Infrastructure.LogMessages
         /// <param name="contextName">The name of the DbContext to be included as a persistent 'context' label in all logs.</param>
         public MigrationLogMessages(ILogger logger, string contextName)
         {
-            _logger = logger.WithAddedLabels(new Dictionary<string, string>()
+            _logger = logger.WithScopeAttributes(new Dictionary<string, string>()
         {
             { "context", contextName }
         });
