@@ -4,6 +4,16 @@ This file is the single source of truth for all AI coding agents working in the 
 
 ---
 
+## Custom Service Standard
+
+Every custom service MUST:
+- Implement the appropriate `IService` interface (and define a shared `*Base` class when there are 2+ implementations).
+- Have unit test coverage.
+- Have a matching configuration options class under `/Configuration` (when configurable).
+- Place applicable telemetry under `/Telemetry/LogMessages`, `/Telemetry/Traces`, and `/Telemetry/Metrics`.
+
+---
+
 ## Unit Testing & xUnit `[Trait]` Standard
 
 Full reference documentation: [docs/unit-test-traits-standard.md](docs/unit-test-traits-standard.md).
