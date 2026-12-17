@@ -105,7 +105,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             await using var provider = services.BuildServiceProvider();
 
             var workflow = new DeviceEventLogWorkflow(provider.GetRequiredService<IServiceScopeFactory>(), batchSize: 10, parallelProcesses: 2);
-            await workflow.Initialize();
+            await workflow.InitializeAsync();
             workflow.Output.LinkTo(DataflowBlock.NullTarget<Tuple<Device, EventLogModelBase>>());
 
             await workflow.Input.SendAsync(new Device { Id = 7, DeviceIdentifier = "7115" });
@@ -127,7 +127,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             cts.Cancel();
 
             var workflow = new DeviceEventLogWorkflow(provider.GetRequiredService<IServiceScopeFactory>(), batchSize: 10, parallelProcesses: 2, cancellationToken: cts.Token);
-            await workflow.Initialize();
+            await workflow.InitializeAsync();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workflow.Output.Completion);
         }

@@ -22,6 +22,8 @@ using Utah.Udot.ATSPM.Infrastructure.WorkflowSteps;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
     /// A workflow designed to batch, compress, and persist device event logs into an archive repository.
     /// </summary>
@@ -66,7 +68,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions()
             {
@@ -80,14 +82,16 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 MaxDegreeOfParallelism = _parallelProcesses,
                 BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
                 CancellationToken = _cancellationToken
-            });
+            }, EnablePerItemTracing);
             SaveEventsToRepo = new(_services, new ExecutionDataflowBlockOptions()
             {
                 EnsureOrdered = false,
                 MaxDegreeOfParallelism = 1,
                 BoundedCapacity = Math.Max(_parallelProcesses * 4, 16),
                 CancellationToken = _cancellationToken
-            });
+            }, EnablePerItemTracing);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

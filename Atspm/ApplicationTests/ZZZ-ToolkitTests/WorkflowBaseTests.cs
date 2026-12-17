@@ -10,6 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Toolkit.Common;
+using Utah.Udot.Atspm.Toolkit.Metrics;
+using Utah.Udot.Atspm.Toolkit.Tracing;
 using Utah.Udot.Atspm.Toolkit.Workflows;
 using Xunit;
 
@@ -30,6 +32,8 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             : WorkflowBase<int, int>(options, name)
         {
             private MultiplyStep _multiply = null!;
+
+            public void AddMetadata(string key, object value) => SetMetadata(key, value);
 
             protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
             {
@@ -254,34 +258,47 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             var activities = new ConcurrentBag<Activity>();
             using var activityListener = new ActivityListener
             {
-                ShouldListenTo = source => source.Name.StartsWith(TelemetryConstants.RootPrefix, StringComparison.Ordinal),
+                ShouldListenTo = source => source.Name is WorkflowTrace.DefaultSourceName or WorkflowStepTrace.DefaultSourceName,
                 Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
                 ActivityStopped = activity => activities.Add(activity)
             };
             ActivitySource.AddActivityListener(activityListener);
 
             long executions = 0;
+            long activeDeltaSum = 0;
+            long activeTransitions = 0;
             using var meterListener = new MeterListener();
             meterListener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == WorkflowTelemetry.InstrumentationName)
+                if (instrument.Meter.Name == WorkflowMetrics.MeterName)
                 {
                     listener.EnableMeasurementEvents(instrument);
                 }
             };
             meterListener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
             {
-                if (instrument.Name != "workflow.executions")
-                {
-                    return;
-                }
-
+                var isMatch = false;
                 foreach (var tag in tags)
                 {
                     if (tag.Key == "workflow.name" && Equals(tag.Value, uniqueWorkflowName))
                     {
-                        Interlocked.Add(ref executions, measurement);
+                        isMatch = true;
                     }
+                }
+
+                if (!isMatch)
+                {
+                    return;
+                }
+
+                if (instrument.Name == "workflow.executions")
+                {
+                    Interlocked.Add(ref executions, measurement);
+                }
+                else if (instrument.Name == "workflow.active")
+                {
+                    Interlocked.Add(ref activeDeltaSum, measurement);
+                    Interlocked.Increment(ref activeTransitions);
                 }
             });
             meterListener.Start();
@@ -290,6 +307,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
                 4,
                 new WorkflowOptions { EnablePerItemTracing = true },
                 uniqueWorkflowName);
+            workflow.AddMetadata("Region", "Region2");
 
             var outputs = new List<int>();
             await foreach (var item in workflow.ExecuteAsync(new[] { 2, 3 }, progress))
@@ -306,8 +324,13 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             Assert.Single(progressUpdates[1].StepProgresses!);
             Assert.Equal(2, progressUpdates[1].StepProgresses![0].ItemsPassed);
             Assert.Equal(1, executions);
+            Assert.Equal(2, activeTransitions);
+            Assert.Equal(0, activeDeltaSum);
 
+            var workflowInitSpan = Assert.Single(activities, a => a.DisplayName == $"{uniqueWorkflowName}.Initialize");
             var workflowExecuteSpan = Assert.Single(activities, a => a.DisplayName == $"{uniqueWorkflowName}.Execute");
+            Assert.Equal("Region2", workflowInitSpan.GetTagItem("service.metadata.Region"));
+            Assert.Equal("Region2", workflowExecuteSpan.GetTagItem("service.metadata.Region"));
             var stepSpans = activities.Where(a => a.DisplayName == $"{nameof(MultiplyStep)}.Process").ToList();
             Assert.Equal(2, stepSpans.Count);
             Assert.All(stepSpans, s => Assert.Equal(workflowExecuteSpan.SpanId, s.ParentSpanId));

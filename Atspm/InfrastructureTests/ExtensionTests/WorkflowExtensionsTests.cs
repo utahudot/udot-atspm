@@ -23,7 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Infrastructure.Extensions;
-using Utah.Udot.ATSPM.Infrastructure.Workflows;
+using Utah.Udot.Atspm.Toolkit.Workflows;
 using Xunit;
 
 namespace Utah.Udot.Atspm.InfrastructureTests.ExtensionTests
@@ -45,13 +45,15 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ExtensionTests
                 _received = received;
             }
 
-            protected override void InstantiateSteps()
+            protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
             {
                 _passthrough = new TransformBlock<int, int>(i =>
                 {
                     _received.Add(i);
                     return i;
                 });
+
+                return Task.CompletedTask;
             }
 
             protected override void AddStepsToTracker()

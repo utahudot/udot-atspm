@@ -52,7 +52,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             await using var provider = services.BuildServiceProvider();
 
             var workflow = new ArchiveEventLogsWorkflow(provider.GetRequiredService<IServiceScopeFactory>(), batchSize: 10, parallelProcesses: 2);
-            await workflow.Initialize();
+            await workflow.InitializeAsync();
 
             var device = new Device { Id = 42 };
             await workflow.Input.SendAsync(Tuple.Create<Device, EventLogModelBase>(device, new IndianaEvent { LocationIdentifier = "7115", EventCode = 1, EventParam = 1, Timestamp = new DateTime(2026, 12, 7, 13, 1, 0) }));

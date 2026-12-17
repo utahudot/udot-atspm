@@ -23,6 +23,8 @@ using Utah.Udot.Atspm.Infrastructure.WorkflowSteps;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
     /// A workflow responsible for processing Indiana events into validated and saved signal timing plans.
     /// </summary>
@@ -69,7 +71,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions()
             {
@@ -90,7 +92,9 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 MaxDegreeOfParallelism = _parallelProcesses,
                 BoundedCapacity = Math.Max(_parallelProcesses * 2, 4),
                 CancellationToken = _cancellationToken
-            });
+            }, EnablePerItemTracing);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

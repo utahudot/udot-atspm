@@ -21,6 +21,8 @@ using Utah.Udot.Atspm.Data.Models.EventLogModels;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
     /// A high-level composite workflow that coordinates the import, broadcasting, transformation, and archival of device event logs.
     /// </summary>
@@ -47,25 +49,6 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         public SignalTimingPlansWorkflow SignalTimingPlansWorkflow { get; private set; }
 
         /// <inheritdoc/>
-        public override async Task Initialize()
-        {
-            Input = new(blockOptions);
-            Output = new(blockOptions);
-
-            InstantiateSteps();
-
-            await ImportEventLogsWorkflow.Initialize();
-            await ArchiveEventLogsWorkflow.Initialize();
-            await SignalTimingPlansWorkflow.Initialize();
-
-            Steps.Add(Input);
-            AddStepsToTracker();
-            LinkSteps();
-
-            _ = TrackWorkflowCompletionAsync();
-        }
-
-        /// <inheritdoc/>
         protected override void AddStepsToTracker()
         {
             Steps.Add(ImportEventLogsWorkflow.Output);
@@ -75,11 +58,17 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override async Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             ImportEventLogsWorkflow = new(_services, _parallelProcesses, _cancellationToken);
             ArchiveEventLogsWorkflow = new(_services, _batchSize, _parallelProcesses, _cancellationToken);
             SignalTimingPlansWorkflow = new(_services, _batchSize, _parallelProcesses, _cancellationToken);
+
+            await Task.WhenAll(
+                ImportEventLogsWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                ArchiveEventLogsWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                SignalTimingPlansWorkflow.InitializeAsync(cancellationToken: cancellationToken)
+            );
 
             FanOutEvents = new ActionBlock<Tuple<Device, EventLogModelBase>>(
                 async item =>
@@ -109,6 +98,12 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
             ArchiveEventLogsWorkflow.Output.LinkTo(DataflowBlock.NullTarget<CompressedEventLogBase>());
         }
 
+        /// <inheritdoc/>
+        protected override void OnStepsLinked()
+        {
+            _ = TrackWorkflowCompletionAsync();
+        }
+
         private async Task TrackWorkflowCompletionAsync()
         {
             try
@@ -132,52 +127,6 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 ((IDataflowBlock)Output).Fault(ex);
             }
         }
-    }
-
-    public abstract class WorkflowBase<TIn, TOut>
-    {
-        protected readonly DataflowBlockOptions blockOptions;
-
-        public BufferBlock<TIn> Input { get; protected set; }
-        public BufferBlock<TOut> Output { get; protected set; }
-        public List<IDataflowBlock> Steps { get; } = new();
-
-        protected WorkflowBase(DataflowBlockOptions? options = null)
-        {
-            blockOptions = options ?? new DataflowBlockOptions();
-        }
-
-        /// <summary>
-        /// Call this once before sending data.
-        /// </summary>
-        public virtual async Task Initialize()
-        {
-            Input = new(blockOptions);
-            Output = new(blockOptions);
-
-            InstantiateSteps();
-
-            Steps.Add(Input);
-
-            AddStepsToTracker();
-
-            LinkSteps();
-        }
-
-        /// <summary>
-        /// Instantiate workflow steps objects
-        /// </summary>
-        protected abstract void InstantiateSteps();
-
-        /// <summary>
-        /// Add steps to <see cref="Steps"/> for step task tracking
-        /// </summary>
-        protected abstract void AddStepsToTracker();
-
-        /// <summary>
-        /// Link workflow steps
-        /// </summary>
-        protected abstract void LinkSteps();
     }
 }
 

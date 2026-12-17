@@ -50,11 +50,13 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             FilterEventsByTypeStep = new(executionBlockOptions);
-            FilteredTerminationsStep = new(blockOptions);
+            FilteredTerminationsStep = new(BlockOptions);
             AggregatePhaseTerminationStep = new(workflowOptions.Timeline, executionBlockOptions);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

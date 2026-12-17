@@ -84,9 +84,10 @@ namespace Utah.Udot.Atspm.InfrastructureTests.ZZZ_ToolkitTests
             Assert.Contains(statuses, s => s.Name == nameof(RestorArchivedEventsProcess));
             Assert.Contains(statuses, s => s.Name == nameof(ArchiveAggregationsProcess));
             Assert.Contains(statuses, s => s.Name == nameof(SaveArchivedAggregationsProcess));
+            Assert.Contains(statuses, s => s.Name == nameof(SaveSignalTimingPlansStep));
 
             var stepProgresses = workflow.GetStepProgresses(TimeSpan.Zero);
-            Assert.Equal(3, stepProgresses.Count);
+            Assert.Equal(4, stepProgresses.Count);
         }
     }
 }

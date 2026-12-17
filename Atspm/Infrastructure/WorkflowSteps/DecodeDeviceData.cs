@@ -19,29 +19,37 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
-    /// Imports and decodes downloaded event logs using the <see cref="IEventLogImporter"/> implementation
+    /// Imports and decodes downloaded event logs using the <see cref="IEventLogImporter"/> implementation.
     /// </summary>
     public class DecodeDeviceData : TransformManyProcessStepBaseAsync<Tuple<Device, FileInfo>, Tuple<Device, EventLogModelBase>>
     {
         private readonly IServiceScopeFactory _services;
 
         /// <summary>
-        /// Imports and decodes downloaded event logs using the <see cref="IEventLogImporter"/> implementation
+        /// Initializes a new instance of the <see cref="DecodeDeviceData"/> class.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="dataflowBlockOptions"></param>
-        public DecodeDeviceData(IServiceScopeFactory services, ExecutionDataflowBlockOptions dataflowBlockOptions = default) : base(dataflowBlockOptions)
+        /// <param name="services">The service scope factory used to resolve <see cref="IEventLogImporter"/>.</param>
+        /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+        public DecodeDeviceData(
+            IServiceScopeFactory services,
+            ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+            bool enablePerItemTracing = false)
+            : base(dataflowBlockOptions, enablePerItemTracing)
         {
             _services = services;
         }
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<Tuple<Device, EventLogModelBase>> Process(Tuple<Device, FileInfo> input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<Tuple<Device, EventLogModelBase>> ProcessAsync(
+            Tuple<Device, FileInfo> input,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await using var scope = _services.CreateAsyncScope();
 
@@ -52,9 +60,27 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
                 yield break;
             }
 
-            await foreach (var item in importer.Execute(input, cancelToken).WithCancellation(cancelToken))
+            await using var enumerator = importer.Execute(input, cancellationToken).GetAsyncEnumerator(cancellationToken);
+
+            while (true)
             {
-                yield return item;
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    RecordHandledError(ex, $"Device {input.Item1.Id} ({input.Item2.Name})");
+                    yield break;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                yield return enumerator.Current;
             }
         }
     }

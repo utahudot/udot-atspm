@@ -18,31 +18,37 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
-    /// Persists <see cref="CompressedEventLogBase"/> entries
+    /// Persists <see cref="CompressedEventLogBase"/> entries.
     /// </summary>
     public class SaveArchivedEventLogs : TransformManyProcessStepBaseAsync<CompressedEventLogBase, CompressedEventLogBase>
     {
         private readonly IServiceScopeFactory _services;
 
         /// <summary>
-        /// Persists <see cref="CompressedEventLogBase"/> entries
+        /// Initializes a new instance of the <see cref="SaveArchivedEventLogs"/> class.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="dataflowBlockOptions"></param>
-        public SaveArchivedEventLogs(IServiceScopeFactory services, ExecutionDataflowBlockOptions dataflowBlockOptions = default) : base(dataflowBlockOptions)
+        /// <param name="services">The service scope factory used to resolve <see cref="IEventLogRepository"/>.</param>
+        /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+        public SaveArchivedEventLogs(
+            IServiceScopeFactory services,
+            ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+            bool enablePerItemTracing = false)
+            : base(dataflowBlockOptions, enablePerItemTracing)
         {
             _services = services;
         }
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<CompressedEventLogBase> Process(CompressedEventLogBase input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<CompressedEventLogBase> ProcessAsync(CompressedEventLogBase input, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            cancelToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
 
             await using var scope = _services.CreateAsyncScope();
             var repo = scope.ServiceProvider.GetRequiredService<IEventLogRepository>();

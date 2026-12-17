@@ -9,6 +9,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Utah.Udot.Atspm.Toolkit.BaseClasses;
 using Utah.Udot.Atspm.Toolkit.Common;
+using Utah.Udot.Atspm.Toolkit.Metrics;
+using Utah.Udot.Atspm.Toolkit.Tracing;
 using Xunit;
 
 namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
@@ -21,6 +23,8 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             : ExecutableServiceBase<int, int>(name, autoInitialize)
         {
             public int InitCount { get; private set; }
+
+            public void AddMetadata(string key, object value) => SetMetadata(key, value);
 
             protected override Task OnInitializeAsync(CancellationToken cancellationToken)
             {
@@ -126,7 +130,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             var activities = new ConcurrentBag<Activity>();
             using var activityListener = new ActivityListener
             {
-                ShouldListenTo = source => source.Name == ExecutableServiceTelemetry.InstrumentationName,
+                ShouldListenTo = source => source.Name == ExecutableServiceTrace.DefaultSourceName,
                 Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
                 ActivityStopped = activity => activities.Add(activity)
             };
@@ -136,7 +140,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             using var meterListener = new MeterListener();
             meterListener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == ExecutableServiceTelemetry.InstrumentationName)
+                if (instrument.Meter.Name == ExecutableServiceMetrics.MeterName)
                 {
                     listener.EnableMeasurementEvents(instrument);
                 }
@@ -159,13 +163,15 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             meterListener.Start();
 
             await using var service = new DoubleService(autoInitialize: true, name: uniqueName);
+            service.AddMetadata("Category", "Reports");
             var result = await service.ExecuteAsync(9);
 
             Assert.Equal(18, result);
             Assert.Equal(1, executions);
             Assert.Contains(activities, a =>
                 a.DisplayName == $"{uniqueName}.Execute"
-                && Equals(a.GetTagItem("service.name"), uniqueName));
+                && Equals(a.GetTagItem("service.name"), uniqueName)
+                && Equals(a.GetTagItem("service.metadata.Category"), "Reports"));
         }
     }
 }

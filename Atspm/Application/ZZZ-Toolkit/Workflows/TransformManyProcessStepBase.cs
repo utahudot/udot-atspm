@@ -54,6 +54,7 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
                 throw new InvalidOperationException($"Step '{StepName}' cannot execute for the supplied input.");
             }
 
+            using var itemScope = BeginItemScope(progress);
             using var activity = StartItemActivity();
             var stopwatch = Stopwatch.StartNew();
 
@@ -61,7 +62,12 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
             {
                 var results = await ProcessAsync(input, cancellationToken).ConfigureAwait(false);
                 stopwatch.Stop();
-                RecordItemSuccess(stopwatch.Elapsed, progress);
+
+                if (!itemScope.HadHandledError)
+                {
+                    RecordItemSuccess(stopwatch.Elapsed, progress);
+                }
+
                 return results;
             }
             catch (Exception ex)

@@ -164,17 +164,17 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
             AggregateSignalTimingPlansWorkflow = new(aggregationOptions);
 
             await Task.WhenAll(
-                AggregateDetectorEventCountWorkflow.WhenInitialized(),
-                AggregatePedestrianPhasesWorkflow.WhenInitialized(),
-                AggregatePhaseCyclesWorkflow.WhenInitialized(),
-                AggregatePhaseSplitMonitorWorkflow.WhenInitialized(),
-                AggregatePreemptionWorkflow.WhenInitialized(),
-                AggregatePriorityWorkflow.WhenInitialized(),
-                AggregatePhaseTerminationsWorkflow.WhenInitialized(),
-                AggregateSignalEventCountWorkflow.WhenInitialized(),
-                AggregateApproachSplitFailWorkflow.WhenInitialized(),
-                AggregateSignalTimingPlansWorkflow.WhenInitialized()
-            ).WaitAsync(cancellationToken);
+                AggregateDetectorEventCountWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePedestrianPhasesWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePhaseCyclesWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePhaseSplitMonitorWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePreemptionWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePriorityWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregatePhaseTerminationsWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregateSignalEventCountWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregateApproachSplitFailWorkflow.InitializeAsync(cancellationToken: cancellationToken),
+                AggregateSignalTimingPlansWorkflow.InitializeAsync(cancellationToken: cancellationToken)
+            );
 
             ArchiveAggregationsProcess = new ArchiveAggregationsProcess(
                 new ExecutionDataflowBlockOptions() { MaxDegreeOfParallelism = _parallelProcesses, CancellationToken = _cancellationToken },

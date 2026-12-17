@@ -84,7 +84,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             await _context.SaveChangesAsync();
 
             var workflow = new SignalTimingPlansWorkflow(_mockScopeFactory.Object, batchSize: 10, parallelProcesses: 1);
-            await workflow.Initialize();
+            await workflow.InitializeAsync();
             await workflow.Input.SendAsync(new IndianaEvent { LocationIdentifier = location, EventCode = 131, EventParam = 13, Timestamp = storedStart.AddTicks(9) });
             await workflow.Input.SendAsync(new IndianaEvent { LocationIdentifier = location, EventCode = 131, EventParam = 13, Timestamp = next.AddTicks(9) });
             workflow.Input.Complete();
@@ -117,7 +117,7 @@ namespace Utah.Udot.Atspm.InfrastructureTests.WorkflowTests
             var end = start.AddMilliseconds(6300);
 
             var workflow = new SignalTimingPlansWorkflow(_mockScopeFactory.Object, batchSize: 50000, parallelProcesses: 4);
-            await workflow.Initialize();
+            await workflow.InitializeAsync();
             await workflow.Input.SendAsync(new IndianaEvent { LocationIdentifier = location, EventCode = 131, EventParam = 254, Timestamp = start });
             await workflow.Input.SendAsync(new IndianaEvent { LocationIdentifier = location, EventCode = 131, EventParam = 255, Timestamp = start });
             if (repeatFirstPlan)

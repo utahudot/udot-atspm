@@ -21,10 +21,10 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Data.Interfaces;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
     /// <summary>
     /// returns a <see cref="CompressedEventLogs{T}"/> object to store to a repository that is grouped by:
     /// <list type="bullet">
@@ -48,11 +48,15 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
         /// <item>Event type derived from <see cref="EventLogModelBase"/></item>
         /// </list>
         /// </summary>
-        /// <param name="dataflowBlockOptions"></param>
-        public ArchiveDataEvents(ExecutionDataflowBlockOptions dataflowBlockOptions = default) : base(dataflowBlockOptions) { }
+        /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+        public ArchiveDataEvents(
+            ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+            bool enablePerItemTracing = false)
+            : base(dataflowBlockOptions, enablePerItemTracing) { }
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<CompressedEventLogBase> Process(Tuple<Device, EventLogModelBase>[] input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<CompressedEventLogBase> ProcessAsync(Tuple<Device, EventLogModelBase>[] input, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             if (input == null || input.Length == 0)
             {
@@ -70,7 +74,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
 
             foreach (var group in groups)
             {
-                cancelToken.ThrowIfCancellationRequested();
+                cancellationToken.ThrowIfCancellationRequested();
 
                 var factory = _factoryCache.GetOrAdd(group.Key.DataType, CreateFactory);
                 yield return factory(group.Key.LocationIdentifier, group.Key.Id, group.Select(x => x.Item2));

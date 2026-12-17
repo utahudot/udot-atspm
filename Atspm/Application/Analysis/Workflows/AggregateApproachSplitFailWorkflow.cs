@@ -55,7 +55,7 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             var flowOptions = executionBlockOptions;
 
@@ -65,6 +65,8 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
             CreateDetectorActivationsStep = new(flowOptions);
             CalculateOccupancyStep = new(5.0, flowOptions);
             AggregateStep = new(workflowOptions.Timeline, flowOptions);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

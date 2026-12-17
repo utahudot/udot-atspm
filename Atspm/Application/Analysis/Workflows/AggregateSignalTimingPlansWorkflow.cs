@@ -27,7 +27,7 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
     /// This workflow filters incoming event logs to <see cref="IndianaEvent"/> instances
     /// and passes them to <see cref="GenerateSignalPlansStep"/> to produce <see cref="SignalTimingPlan"/> results.
     /// </remarks>
-    public class AggregateSignalTimingPlansWorkflow : WorkflowBase<Tuple<Location, IEnumerable<EventLogModelBase>>, IEnumerable<SignalTimingPlan>>
+    public class AggregateSignalTimingPlansWorkflow : Utah.Udot.Atspm.Toolkit.Workflows.WorkflowBase<Tuple<Location, IEnumerable<EventLogModelBase>>, IEnumerable<SignalTimingPlan>>
     {
         private readonly ExecutionDataflowBlockOptions _executionBlockOptions;
 
@@ -74,11 +74,13 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             FilterIndianaEvents = new(_executionBlockOptions);
             ExtractIndianaEvents = new(t => t.Item2, _executionBlockOptions);
             GenerateSignalPlansStep = new(_executionBlockOptions);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

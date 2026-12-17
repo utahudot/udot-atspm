@@ -22,6 +22,8 @@ using Utah.Udot.ATSPM.Infrastructure.WorkflowSteps;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
     /// Orchestrates the parallelized import of device event logs.
     /// </summary>
@@ -59,7 +61,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
             DownloadDeviceData = new(_services, new ExecutionDataflowBlockOptions()
             {
@@ -67,7 +69,7 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 MaxDegreeOfParallelism = _parallelProcesses,
                 BoundedCapacity = Math.Max(_parallelProcesses * 4, 64),
                 CancellationToken = _cancellationToken
-            });
+            }, EnablePerItemTracing);
 
             DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions()
             {
@@ -75,7 +77,9 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
                 MaxDegreeOfParallelism = _parallelProcesses,
                 BoundedCapacity = Math.Max(_parallelProcesses * 8, 128),
                 CancellationToken = _cancellationToken
-            });
+            }, EnablePerItemTracing);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

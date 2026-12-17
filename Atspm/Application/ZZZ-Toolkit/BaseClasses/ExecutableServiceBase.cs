@@ -6,11 +6,13 @@ namespace Utah.Udot.Atspm.Toolkit.BaseClasses
 {
     using Utah.Udot.Atspm.Toolkit.Common;
     using Utah.Udot.Atspm.Toolkit.Interfaces;
+    using Utah.Udot.Atspm.Toolkit.Metrics;
+    using Utah.Udot.Atspm.Toolkit.Tracing;
 
     /// <summary>
     /// Provides a base implementation for initializable services that execute a single input-to-output operation
-    /// with typed progress reporting, built-in <see cref="ExecutableServiceTelemetry"/>, configurable <see cref="ExecutionType"/> semantics,
-    /// and optional lazy initialization.
+    /// with typed progress reporting, built-in <see cref="ExecutableServiceMetrics"/> and <see cref="ExecutableServiceTrace"/>,
+    /// configurable <see cref="ExecutionType"/> semantics, and optional lazy initialization.
     /// </summary>
     /// <typeparam name="TIn">The input type.</typeparam>
     /// <typeparam name="TOut">The output type.</typeparam>
@@ -40,6 +42,12 @@ namespace Utah.Udot.Atspm.Toolkit.BaseClasses
         /// Gets a value indicating whether execution automatically invokes <see cref="InitializableServiceBase.InitializeAsync"/> when the service has not yet been initialized.
         /// </summary>
         public bool AutoInitialize { get; init; }
+
+        /// <summary>
+        /// Gets the trace source used to emit spans for this executable service.
+        /// Override in a derived service to emit spans under a service-specific <see cref="ExecutableServiceTrace"/>.
+        /// </summary>
+        protected virtual ExecutableServiceTrace TraceSource => ExecutableServiceTrace.Default;
 
         /// <summary>
         /// Gets or sets an optional default progress reporter used when no per-call reporter is supplied.
@@ -92,7 +100,7 @@ namespace Utah.Udot.Atspm.Toolkit.BaseClasses
             }
 
             var effectiveProgress = progress ?? Progress;
-            using var activity = ExecutableServiceTelemetry.StartExecuteActivity(Name);
+            using var activity = TraceSource.StartExecute(Name, Metadata);
             var stopwatch = Stopwatch.StartNew();
 
             var started = CreateStartedProgress(input);
@@ -106,7 +114,7 @@ namespace Utah.Udot.Atspm.Toolkit.BaseClasses
                 var result = await ProcessAsync(input, effectiveProgress, cancellationToken).ConfigureAwait(false);
                 stopwatch.Stop();
 
-                ExecutableServiceTelemetry.RecordSuccess(Name, stopwatch.Elapsed.TotalMilliseconds);
+                ExecutableServiceMetrics.RecordSuccess(Name, stopwatch.Elapsed.TotalMilliseconds);
 
                 var completed = CreateCompletedProgress(input, result, stopwatch.Elapsed);
                 if (completed is not null)
@@ -120,7 +128,8 @@ namespace Utah.Udot.Atspm.Toolkit.BaseClasses
             {
                 stopwatch.Stop();
 
-                ExecutableServiceTelemetry.RecordFailure(Name, ex, activity, stopwatch.Elapsed.TotalMilliseconds);
+                ExecutableServiceMetrics.RecordFailure(Name, ex, stopwatch.Elapsed.TotalMilliseconds);
+                TraceSource.MarkFailed(activity, ex);
 
                 var faulted = CreateFaultedProgress(input, ex, stopwatch.Elapsed);
                 if (faulted is not null)

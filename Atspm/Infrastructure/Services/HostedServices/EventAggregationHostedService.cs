@@ -40,7 +40,6 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.HostedServices
         IOptions<EventLogAggregateConfiguration> options)
         : HostedServiceBase(log, serviceProvider)
     {
-        private readonly ILogger<EventAggregationHostedService> _log = log;
         private readonly IOptions<EventLogAggregateConfiguration> _options = options;
 
         /// <inheritdoc/>
@@ -66,21 +65,12 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.HostedServices
                     _options.Value.ParallelProcesses,
                     cancellationToken);
 
-                var dateSaved = 0;
-                await foreach (var compressed in workflow.ExecuteAsync(
+                await foreach (var _ in workflow.ExecuteAsync(
                     StreamLocationEventsAsync(locations, eventLogs, date, tl, cancellationToken),
                     progress,
                     cancellationToken))
                 {
-                    dateSaved++;
-                    Console.WriteLine($"  [{date:yyyy-MM-dd}] saved: {compressed}");
                 }
-
-                _log.LogInformation(
-                    "Completed aggregation for {Date:yyyy-MM-dd}: {SavedCount} compressed aggregations saved (total elapsed: {Elapsed:g}).",
-                    date,
-                    dateSaved,
-                    stopwatch?.Elapsed ?? TimeSpan.Zero);
             }
         }
 

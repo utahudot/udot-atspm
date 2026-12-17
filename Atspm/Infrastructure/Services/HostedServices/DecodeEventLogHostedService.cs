@@ -34,7 +34,9 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.HostedServices
         {
             var repo = scope.ServiceProvider.GetService<IDeviceRepository>();
 
-            var workflow = new DecodeEventLogWorkflow(scope.ServiceProvider.GetService<IServiceScopeFactory>(), 50000, cancellationToken);
+            await using var workflow = new DecodeEventLogWorkflow(scope.ServiceProvider.GetService<IServiceScopeFactory>(), 50000, cancellationToken);
+            await workflow.InitializeAsync(cancellationToken: cancellationToken);
+            workflow.Output.LinkTo(DataflowBlock.NullTarget<CompressedEventLogBase>());
 
             Console.WriteLine($"path: {_options.Value.Path}");
 
@@ -78,7 +80,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Services.HostedServices
 
             workflow.Input.Complete();
 
-            await Task.WhenAll(workflow.Steps.Select(s => s.Completion));
+            await workflow.Completion;
         }
     }
 }

@@ -11,6 +11,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Dataflow;
 using Utah.Udot.Atspm.Toolkit.Common;
+using Utah.Udot.Atspm.Toolkit.Metrics;
+using Utah.Udot.Atspm.Toolkit.Tracing;
 using Utah.Udot.Atspm.Toolkit.Workflows;
 using Xunit;
 
@@ -132,7 +134,7 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             var activities = new ConcurrentBag<Activity>();
             using var activityListener = new ActivityListener
             {
-                ShouldListenTo = source => source.Name == WorkflowStepTelemetry.InstrumentationName,
+                ShouldListenTo = source => source.Name == WorkflowStepTrace.DefaultSourceName,
                 Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
                 ActivityStopped = activity => activities.Add(activity)
             };
@@ -140,10 +142,11 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
 
             long processedCount = 0;
             long failedCount = 0;
+            string? failedExceptionType = null;
             using var meterListener = new MeterListener();
             meterListener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == WorkflowStepTelemetry.InstrumentationName)
+                if (instrument.Meter.Name == WorkflowStepMetrics.MeterName)
                 {
                     listener.EnableMeasurementEvents(instrument);
                 }
@@ -151,11 +154,17 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
             meterListener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
             {
                 var isMatch = false;
+                string? exceptionType = null;
                 foreach (var tag in tags)
                 {
-                    if (tag.Key == "step.name" && Equals(tag.Value, nameof(DoubleTransformStep)))
+                    if (tag.Key == "workflowstep.name" && Equals(tag.Value, nameof(DoubleTransformStep)))
                     {
                         isMatch = true;
+                    }
+
+                    if (tag.Key == "exception.type")
+                    {
+                        exceptionType = tag.Value?.ToString();
                     }
                 }
 
@@ -164,13 +173,14 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
                     return;
                 }
 
-                if (instrument.Name == "step.items.processed")
+                if (instrument.Name == "workflowstep.items.processed")
                 {
                     Interlocked.Add(ref processedCount, measurement);
                 }
-                else if (instrument.Name == "step.items.failed")
+                else if (instrument.Name == "workflowstep.items.failed")
                 {
                     Interlocked.Add(ref failedCount, measurement);
+                    failedExceptionType = exceptionType;
                 }
             });
             meterListener.Start();
@@ -183,12 +193,126 @@ namespace Utah.Udot.Atspm.ApplicationTests.ZZZ_ToolkitTests
 
             Assert.True(processedCount >= 1);
             Assert.True(failedCount >= 1);
+            Assert.Equal(nameof(InvalidOperationException), failedExceptionType);
             Assert.Equal(1, step.ItemsPassed);
             Assert.Equal(1, step.ItemsFailed);
             Assert.Contains(activities, a =>
                 a.DisplayName == $"{nameof(DoubleTransformStep)}.Process"
-                && Equals(a.GetTagItem("step.name"), nameof(DoubleTransformStep))
+                && Equals(a.GetTagItem("workflowstep.name"), nameof(DoubleTransformStep))
                 && a.Status == ActivityStatusCode.Error);
+        }
+
+        private sealed class ResilientDownloadStep(bool enablePerItemTracing = false)
+            : TransformManyProcessStepBaseAsync<int, int>(enablePerItemTracing: enablePerItemTracing)
+        {
+            protected override async IAsyncEnumerable<int> ProcessAsync(
+                int input,
+                [EnumeratorCancellation] CancellationToken cancellationToken = default)
+            {
+                await Task.Yield();
+
+                if (input == 2)
+                {
+                    RecordHandledError(new TimeoutException("FTP timed out"), $"Controller 100{input}");
+                    yield break;
+                }
+
+                yield return input * 10;
+            }
+        }
+
+        [Fact]
+        public async Task ProcessStepBase_RecordHandledError_RecordsMetricEventAndCountsFailedWithoutFaultingBlock()
+        {
+            var activities = new ConcurrentBag<Activity>();
+            using var activityListener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == WorkflowStepTrace.DefaultSourceName,
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = activity => activities.Add(activity)
+            };
+            ActivitySource.AddActivityListener(activityListener);
+
+            long handledErrors = 0;
+            long fatalFailures = 0;
+            string? handledExceptionType = null;
+            using var meterListener = new MeterListener();
+            meterListener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == WorkflowStepMetrics.MeterName)
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            };
+            meterListener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
+            {
+                var isMatch = false;
+                string? exceptionType = null;
+                foreach (var tag in tags)
+                {
+                    if (tag.Key == "workflowstep.name" && Equals(tag.Value, nameof(ResilientDownloadStep)))
+                    {
+                        isMatch = true;
+                    }
+
+                    if (tag.Key == "exception.type")
+                    {
+                        exceptionType = tag.Value?.ToString();
+                    }
+                }
+
+                if (!isMatch)
+                {
+                    return;
+                }
+
+                if (instrument.Name == "workflowstep.items.handled_errors")
+                {
+                    Interlocked.Add(ref handledErrors, measurement);
+                    handledExceptionType = exceptionType;
+                }
+                else if (instrument.Name == "workflowstep.items.failed")
+                {
+                    Interlocked.Add(ref fatalFailures, measurement);
+                }
+            });
+            meterListener.Start();
+
+            var progressUpdates = new List<WorkflowStepProgress>();
+            var step = new ResilientDownloadStep(enablePerItemTracing: true)
+            {
+                Progress = new SynchronousProgress<WorkflowStepProgress>(p => progressUpdates.Add(p))
+            };
+
+            var outputBuffer = new BufferBlock<int>();
+            step.LinkTo(outputBuffer, new DataflowLinkOptions { PropagateCompletion = true });
+
+            await step.SendAsync(1);
+            await step.SendAsync(2);
+            await step.SendAsync(3);
+            step.Complete();
+
+            var outputs = new List<int>();
+            await foreach (var item in outputBuffer.ReceiveAllAsync())
+            {
+                outputs.Add(item);
+            }
+
+            await step.Completion;
+
+            Assert.Equal([10, 30], outputs);
+            Assert.True(step.Completion.IsCompletedSuccessfully);
+            Assert.Equal(3, step.ItemsProcessed);
+            Assert.Equal(2, step.ItemsPassed);
+            Assert.Equal(1, step.ItemsFailed);
+            Assert.Equal(1, handledErrors);
+            Assert.Equal(0, fatalFailures);
+            Assert.Equal(nameof(TimeoutException), handledExceptionType);
+            Assert.Contains(progressUpdates, p => p.Status == "Running" && p.Message != null && p.Message.Contains("Controller 1002"));
+            Assert.Contains(activities, a =>
+                a.DisplayName == $"{nameof(ResilientDownloadStep)}.Process"
+                && a.Status != ActivityStatusCode.Error
+                && a.Events.Any(e => e.Name == "exception" && e.Tags.Any(t => t.Key == "error.details" && Equals(t.Value, "Controller 1002"))));
         }
     }
 }

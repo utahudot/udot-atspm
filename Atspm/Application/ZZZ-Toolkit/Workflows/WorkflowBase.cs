@@ -9,10 +9,12 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
     using Utah.Udot.Atspm.Toolkit.BaseClasses;
     using Utah.Udot.Atspm.Toolkit.Common;
     using Utah.Udot.Atspm.Toolkit.Interfaces;
+    using Utah.Udot.Atspm.Toolkit.Metrics;
+    using Utah.Udot.Atspm.Toolkit.Tracing;
 
     /// <summary>
     /// Base class for composable, lossless TPL Dataflow workflows with asynchronous initialization,
-    /// full-graph completion tracking, <see cref="WorkflowTelemetry"/>, and aggregated <see cref="WorkflowProgress"/> reporting.
+    /// full-graph completion tracking, <see cref="WorkflowMetrics"/>, <see cref="WorkflowTrace"/>, and aggregated <see cref="WorkflowProgress"/> reporting.
     /// </summary>
     /// <typeparam name="TIn">The workflow input item type.</typeparam>
     /// <typeparam name="TOut">The workflow output item type.</typeparam>
@@ -49,6 +51,12 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
         /// Gets a value indicating whether per-item tracing is enabled by default for steps created by this workflow.
         /// </summary>
         public bool EnablePerItemTracing { get; init; }
+
+        /// <summary>
+        /// Gets the trace source used to emit spans for this workflow.
+        /// Override in a derived workflow to emit spans under a workflow-specific <see cref="WorkflowTrace"/>.
+        /// </summary>
+        protected virtual WorkflowTrace TraceSource => WorkflowTrace.Default;
 
         /// <summary>
         /// Gets or sets an optional default progress reporter for workflow summary notifications.
@@ -97,7 +105,7 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
         /// <inheritdoc/>
         protected override async Task OnInitializeAsync(CancellationToken cancellationToken)
         {
-            using var activity = WorkflowTelemetry.StartActivity(Name, "Initialize");
+            using var activity = TraceSource.StartOperation(Name, "Initialize", Metadata);
 
             Steps.Clear();
 
@@ -259,8 +267,10 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
             await EnsureReadyForExecutionAsync(cancellationToken).ConfigureAwait(false);
 
             var effectiveProgress = progress ?? Progress;
-            using var activity = WorkflowTelemetry.StartActivity(Name, "Execute");
+            using var activity = TraceSource.StartOperation(Name, "Execute", Metadata);
             PropagateActivityContextToSteps(activity?.Context ?? default);
+
+            WorkflowMetrics.IncrementActive(Name);
 
             var stopwatch = Stopwatch.StartNew();
             long outputCount = 0;
@@ -301,7 +311,8 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
                     catch (Exception ex)
                     {
                         stopwatch.Stop();
-                        WorkflowTelemetry.RecordFailure(Name, ex, activity, stopwatch.Elapsed.TotalMilliseconds);
+                        WorkflowMetrics.RecordFailure(Name, ex, stopwatch.Elapsed.TotalMilliseconds);
+                        TraceSource.MarkFailed(activity, ex);
                         effectiveProgress?.Report(new WorkflowProgress(
                             Name,
                             "Faulted",
@@ -329,7 +340,8 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
                 catch (Exception ex)
                 {
                     stopwatch.Stop();
-                    WorkflowTelemetry.RecordFailure(Name, ex, activity, stopwatch.Elapsed.TotalMilliseconds);
+                    WorkflowMetrics.RecordFailure(Name, ex, stopwatch.Elapsed.TotalMilliseconds);
+                    TraceSource.MarkFailed(activity, ex);
                     effectiveProgress?.Report(new WorkflowProgress(
                         Name,
                         "Faulted",
@@ -341,7 +353,7 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
                 }
 
                 stopwatch.Stop();
-                WorkflowTelemetry.RecordSuccess(Name, stopwatch.Elapsed.TotalMilliseconds, outputCount);
+                WorkflowMetrics.RecordSuccess(Name, stopwatch.Elapsed.TotalMilliseconds, outputCount);
                 effectiveProgress?.Report(new WorkflowProgress(
                     Name,
                     "Completed",
@@ -351,6 +363,7 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
             }
             finally
             {
+                WorkflowMetrics.DecrementActive(Name);
                 PropagateActivityContextToSteps(default);
             }
         }
@@ -401,7 +414,8 @@ namespace Utah.Udot.Atspm.Toolkit.Workflows
             long outputCount,
             IProgress<WorkflowProgress>? progress)
         {
-            WorkflowTelemetry.RecordFailure(Name, exception, activity, elapsed.TotalMilliseconds);
+            WorkflowMetrics.RecordFailure(Name, exception, elapsed.TotalMilliseconds);
+            TraceSource.MarkFailed(activity, exception);
             progress?.Report(new WorkflowProgress(
                 Name,
                 "Faulted",

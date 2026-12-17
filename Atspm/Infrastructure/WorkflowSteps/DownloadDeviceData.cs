@@ -18,29 +18,37 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
-    /// Connects to <see cref="Device"/> and downloads event logs using the applicable <see cref="IDeviceDownloader"/>
+    /// Connects to <see cref="Device"/> and downloads event logs using the applicable <see cref="IDeviceDownloader"/>.
     /// </summary>
     public class DownloadDeviceData : TransformManyProcessStepBaseAsync<Device, Tuple<Device, FileInfo>>
     {
         private readonly IServiceScopeFactory _services;
 
         /// <summary>
-        /// Connects to <see cref="Device"/> and downloads event logs using the applicable <see cref="IDeviceDownloader"/>
+        /// Initializes a new instance of the <see cref="DownloadDeviceData"/> class.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="dataflowBlockOptions"></param>
-        public DownloadDeviceData(IServiceScopeFactory services, ExecutionDataflowBlockOptions dataflowBlockOptions = default) : base(dataflowBlockOptions)
+        /// <param name="services">The service scope factory used to resolve <see cref="IDeviceDownloader"/> implementations.</param>
+        /// <param name="dataflowBlockOptions">Optional execution options for the underlying dataflow block.</param>
+        /// <param name="enablePerItemTracing">Whether to emit per-item OpenTelemetry trace spans.</param>
+        public DownloadDeviceData(
+            IServiceScopeFactory services,
+            ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+            bool enablePerItemTracing = false)
+            : base(dataflowBlockOptions, enablePerItemTracing)
         {
             _services = services;
         }
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<Tuple<Device, FileInfo>> Process(Device input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<Tuple<Device, FileInfo>> ProcessAsync(
+            Device input,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await using var scope = _services.CreateAsyncScope();
 
@@ -51,9 +59,27 @@ namespace Utah.Udot.ATSPM.Infrastructure.WorkflowSteps
                 yield break;
             }
 
-            await foreach (var item in downloader.Execute(input, cancelToken).WithCancellation(cancelToken))
+            await using var enumerator = downloader.Execute(input, cancellationToken).GetAsyncEnumerator(cancellationToken);
+
+            while (true)
             {
-                yield return item;
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    RecordHandledError(ex, $"Device {input.Id} ({input.Ipaddress})");
+                    yield break;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                yield return enumerator.Current;
             }
         }
     }

@@ -20,20 +20,25 @@ using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Dataflow;
-using Utah.Udot.NetStandardToolkit.Workflows;
 
 namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
     /// <summary>
     /// A workflow step responsible for atomically merging, reconciling, and persisting signal timing plans per location in the repository.
     /// </summary>
-    public class SaveSignalTimingPlansStep(IServiceScopeFactory services, ExecutionDataflowBlockOptions dataflowBlockOptions = default) : TransformManyProcessStepBaseAsync<IEnumerable<SignalTimingPlan>, SignalTimingPlan>(dataflowBlockOptions)
+    public class SaveSignalTimingPlansStep(
+        IServiceScopeFactory services,
+        ExecutionDataflowBlockOptions dataflowBlockOptions = default,
+        bool enablePerItemTracing = false)
+        : TransformManyProcessStepBaseAsync<IEnumerable<SignalTimingPlan>, SignalTimingPlan>(dataflowBlockOptions, enablePerItemTracing)
     {
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> _locationLocks = new();
         private readonly IServiceScopeFactory _services = services;
 
         /// <inheritdoc/>
-        protected override async IAsyncEnumerable<SignalTimingPlan> Process(IEnumerable<SignalTimingPlan> input, [EnumeratorCancellation] CancellationToken cancelToken = default)
+        protected override async IAsyncEnumerable<SignalTimingPlan> ProcessAsync(IEnumerable<SignalTimingPlan> input, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var groups = input.GroupBy(p => p.LocationIdentifier).ToList();
             if (groups.Count == 0) yield break;
@@ -45,7 +50,7 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 
                 List<SignalTimingPlan> savedPlans;
 
-                await locationLock.WaitAsync(cancelToken);
+                await locationLock.WaitAsync(cancellationToken);
                 try
                 {
                     await using var scope = _services.CreateAsyncScope();
@@ -56,7 +61,7 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
                     var minStart = group.Min(p => p.Start).AddHours(-planOffset);
                     var maxStart = group.Max(p => p.Start).AddHours(planOffset);
 
-                    var existingFromRepo = await repo.GetPlansInWindowAsync(group.Key, minStart, maxStart, cancelToken);
+                    var existingFromRepo = await repo.GetPlansInWindowAsync(group.Key, minStart, maxStart, cancellationToken);
                     List<SignalTimingPlan> existingAll;
 
                     if (existingFromRepo != null)
@@ -110,7 +115,7 @@ namespace Utah.Udot.Atspm.Infrastructure.WorkflowSteps
 
                     foreach (var plan in savedPlans)
                     {
-                        cancelToken.ThrowIfCancellationRequested();
+                        cancellationToken.ThrowIfCancellationRequested();
 
                         var key = (plan.LocationIdentifier, plan.PlanNumber, plan.Start);
 

@@ -22,13 +22,25 @@ using Utah.Udot.ATSPM.Infrastructure.WorkflowSteps;
 
 namespace Utah.Udot.ATSPM.Infrastructure.Workflows
 {
+    using Utah.Udot.Atspm.Toolkit.Workflows;
+
+    /// <summary>
+    /// A workflow that decodes event log files from disk, batches events, compresses them, and persists them to the repository.
+    /// </summary>
     public class DecodeEventLogWorkflow : WorkflowBase<Tuple<Device, FileInfo>, CompressedEventLogBase>
     {
         private readonly IServiceScopeFactory _services;
         private readonly int _batchSize;
         private readonly CancellationToken _cancellationToken;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="DecodeEventLogWorkflow"/> class.
+        /// </summary>
+        /// <param name="services">The service scope factory for step dependencies.</param>
+        /// <param name="batchSize">The number of events to group before archiving.</param>
+        /// <param name="cancellationToken">The cancellation token to observe.</param>
         public DecodeEventLogWorkflow(IServiceScopeFactory services, int batchSize = 50000, CancellationToken cancellationToken = default)
+            : base(new DataflowBlockOptions { CancellationToken = cancellationToken })
         {
             _services = services;
             _batchSize = batchSize;
@@ -57,12 +69,14 @@ namespace Utah.Udot.ATSPM.Infrastructure.Workflows
         }
 
         /// <inheritdoc/>
-        protected override void InstantiateSteps()
+        protected override Task InstantiateStepsAsync(CancellationToken cancellationToken)
         {
-            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken });
-            BatchEventLogs = new(_batchSize);
-            ArchiveDeviceData = new(new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken });
-            SaveEventsToRepo = new(_services, new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken });
+            DecodeDeviceData = new(_services, new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken }, EnablePerItemTracing);
+            BatchEventLogs = new(_batchSize, new GroupingDataflowBlockOptions() { CancellationToken = _cancellationToken });
+            ArchiveDeviceData = new(new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken }, EnablePerItemTracing);
+            SaveEventsToRepo = new(_services, new ExecutionDataflowBlockOptions() { CancellationToken = _cancellationToken }, EnablePerItemTracing);
+
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>

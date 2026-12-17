@@ -30,11 +30,11 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
     /// <remarks>
     /// This workflow base class uses <see cref="AggregationWorkflowOptions"/> to configure
     /// execution behavior such as parallelism and cancellation. It inherits from
-    /// <see cref="WorkflowBase{TInput, TOutput}"/> where the input is a tuple of
+    /// <see cref="Utah.Udot.Atspm.Toolkit.Workflows.WorkflowBase{TIn, TOut}"/> where the input is a tuple of
     /// <see cref="Location"/> and a collection of <see cref="EventLogModelBase"/>,
     /// and the output is a collection of <typeparamref name="T"/>.
     /// </remarks>
-    public abstract class AggregationWorkflowBase<T> : WorkflowBase<Tuple<Location, IEnumerable<EventLogModelBase>>, IEnumerable<T>> where T : AggregationModelBase
+    public abstract class AggregationWorkflowBase<T> : Utah.Udot.Atspm.Toolkit.Workflows.WorkflowBase<Tuple<Location, IEnumerable<EventLogModelBase>>, IEnumerable<T>> where T : AggregationModelBase
     {
         /// <summary>
         /// The workflow options that configure execution behavior such as timeline,
@@ -58,13 +58,14 @@ namespace Utah.Udot.Atspm.Analysis.Workflows
         /// The constructor sets up cancellation and parallelism options for dataflow execution
         /// based on the provided <paramref name="options"/>.
         /// </remarks>
-        public AggregationWorkflowBase(AggregationWorkflowOptions options = default) : base(new DataflowBlockOptions() { CancellationToken = options.CancellationToken })
+        public AggregationWorkflowBase(AggregationWorkflowOptions options = default)
+            : base(new DataflowBlockOptions() { CancellationToken = options?.CancellationToken ?? default })
         {
-            workflowOptions = options;
+            workflowOptions = options ?? new AggregationWorkflowOptions();
             executionBlockOptions = new ExecutionDataflowBlockOptions()
             {
-                CancellationToken = options.CancellationToken,
-                MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
+                CancellationToken = workflowOptions.CancellationToken,
+                MaxDegreeOfParallelism = workflowOptions.MaxDegreeOfParallelism,
             };
         }
     }
