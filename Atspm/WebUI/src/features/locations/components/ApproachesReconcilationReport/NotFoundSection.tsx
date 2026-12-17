@@ -1,4 +1,5 @@
 import PermissiveReviewButton from './PermissiveReviewButton'
+import ReportSectionHeader from './ReportSectionHeader'
 import DeleteModal from '@/components/AdminTable/DeleteModal'
 import { useNotificationStore } from '@/stores/notifications'
 import {
@@ -16,6 +17,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
@@ -37,6 +39,9 @@ import {
   type ItemStatus,
   type MissingPhaseAssignment,
 } from './useDiscrepancyStatuses'
+
+// Matches the phase table above it.
+const detectorTable = { mt: 1, '& th': { fontSize: 12 } }
 
 type MissingDetectorRow = {
   item: DiscrepancyItem
@@ -364,17 +369,10 @@ export default function NotFoundSection({
   }
   return (
     <>
-      <Box sx={{ mb: 2 }}>
-        <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>
-          Not Found
-        </Typography>
-        <Typography variant="body2">
-          Phase assignments and detector activity are checked separately. An
-          approach can have detector activity even when its phase was not observed.
-        </Typography>
-      </Box>
-      <Paper sx={{ p: 2, bgcolor: 'grey.50' }}>
-        <Stack spacing={2}>
+      <ReportSectionHeader
+        title="Not Found"
+        description="Items in the saved setup with no activity that day."
+        actions={
           <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap"
             role="group" aria-label="Not Found selection actions">
             {hasSelectableAssignments && <Button
@@ -421,106 +419,115 @@ export default function NotFoundSection({
               Ignore Selected
             </Button>
           </Stack>
-          {!validSelection && (
-            <Alert severity="warning">
-              This selection would leave an approach without a vehicle phase or
-              overlap. Keep at least one vehicle assignment.
-            </Alert>
-          )}
-          {candidates.map((approach) => (
-            <Paper
-              key={approach.id}
-              component="section"
-              aria-label={`Current configuration: ${approach.description || approach.id}`}
-              variant="outlined"
-              sx={{ p: 2 }}
-            >
-              <Typography variant="h6">
-                {approach.description || `Approach ${approach.id}`}
-              </Typography>
-              <NavigationProvider>
-                <ApproachEditorGrid
-                  errors={errors}
-                  approach={approach}
-                  pedsAre1to1={pedsAre1to1}
-                  updateApproach={updateApproach}
-                />
-              </NavigationProvider>
-              <Stack spacing={1} sx={{ mt: 2 }}>
-                {assignments
-                  .filter((item) => {
-                    const [numberField, overlapField] =
-                      assignmentFields[item.assignment.role]
-                    return (
-                      item.assignment.approachId === approach.id &&
-                      pending(item) &&
-                      Number(approach[numberField]) ===
-                        item.assignment.phaseNumber &&
-                      Boolean(approach[overlapField]) ===
-                        item.assignment.isOverlap
-                    )
-                  })
-                  .map((missing) => {
-                    const { role, isOverlap, phaseNumber } = missing.assignment
-                    const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
-                    const conversion = missing.assignment.permissiveConversion
-                    return (
-                      <Stack
-                        key={missing.id}
-                        direction="row"
-                        spacing={1}
-                        alignItems="center"
-                        flexWrap="wrap"
-                      >
-                        {canRemoveAssignment(missing) && (
-                          <Checkbox
-                            size="small"
-                            checked={!!selected[missing.id]}
-                            onChange={() => toggle(missing.id)}
-                            inputProps={{
-                              'aria-label': `Select ${approach.description || approach.id} - ${label}`,
-                            }}
-                          />
-                        )}
+        }
+      />
+      <Stack spacing={2}>
+        {!validSelection && (
+          <Alert severity="warning">
+            This selection would leave an approach without a vehicle phase or
+            overlap. Keep at least one vehicle assignment.
+          </Alert>
+        )}
+        {candidates.map((approach) => (
+          <Paper
+            key={approach.id}
+            component="section"
+            aria-label={`Current configuration: ${approach.description || approach.id}`}
+            variant="outlined"
+            sx={{
+              p: 2,
+              bgcolor: 'grey.50',
+              // The phase table's own gray header would disappear into the box.
+              '& .MuiTableCell-stickyHeader': { bgcolor: 'background.paper' },
+            }}
+          >
+            <Typography variant="h6" sx={{ mb: 1 }}>
+              {approach.description || `Approach ${approach.id}`}
+            </Typography>
+            <NavigationProvider>
+              <ApproachEditorGrid
+                errors={errors}
+                approach={approach}
+                pedsAre1to1={pedsAre1to1}
+                updateApproach={updateApproach}
+              />
+            </NavigationProvider>
+            <Stack spacing={1} sx={{ mt: 2 }}>
+              {assignments
+                .filter((item) => {
+                  const [numberField, overlapField] =
+                    assignmentFields[item.assignment.role]
+                  return (
+                    item.assignment.approachId === approach.id &&
+                    pending(item) &&
+                    Number(approach[numberField]) ===
+                      item.assignment.phaseNumber &&
+                    Boolean(approach[overlapField]) ===
+                      item.assignment.isOverlap
+                  )
+                })
+                .map((missing) => {
+                  const { role, isOverlap, phaseNumber } = missing.assignment
+                  const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
+                  const conversion = missing.assignment.permissiveConversion
+                  return (
+                    <Stack
+                      key={missing.id}
+                      direction="row"
+                      spacing={1}
+                      alignItems="center"
+                      flexWrap="wrap"
+                    >
+                      {canRemoveAssignment(missing) && (
+                        <Checkbox
+                          size="small"
+                          checked={!!selected[missing.id]}
+                          onChange={() => toggle(missing.id)}
+                          inputProps={{
+                            'aria-label': `Select ${approach.description || approach.id} - ${label}`,
+                          }}
+                        />
+                      )}
+                      <Typography variant="body2">
+                        Not observed: {label}.
+                      </Typography>
+                      {canRemoveAssignment(missing) ? (
+                        <Button
+                          size="small"
+                          color="error"
+                          variant="outlined"
+                          onClick={() => {
+                            setSelected({ [missing.id]: true })
+                            setConfirmRemoval(true)
+                          }}
+                        >
+                          Remove {label}
+                        </Button>
+                      ) : !conversion && (
                         <Typography variant="body2">
-                          Not observed: {label}.
+                          Set a different vehicle phase or overlap to keep this approach.
                         </Typography>
-                        {canRemoveAssignment(missing) ? (
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="outlined"
-                            onClick={() => {
-                              setSelected({ [missing.id]: true })
-                              setConfirmRemoval(true)
-                            }}
-                          >
-                            Remove {label}
-                          </Button>
-                        ) : !conversion && (
-                          <Typography variant="body2">
-                            Set a different vehicle phase or overlap to keep this approach.
-                          </Typography>
-                        )}
-                        {conversion && (
-                          <PermissiveReviewButton
-                            review={{ ...missing.assignment, permissiveConversion: conversion }}
-                            observed={false}
-                            approaches={approaches}
-                            onApply={turn => applyPermissiveReview(turn, missing.id)}
-                          />
-                        )}
-                      </Stack>
-                    )
-                  })}
-              </Stack>
-              <Typography variant="subtitle2" sx={{ mt: 2 }}>
-                Configured detectors
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Counts show recorded activations during this comparison.
-              </Typography>
-              {approach.detectors.length ? (
+                      )}
+                      {conversion && (
+                        <PermissiveReviewButton
+                          review={{ ...missing.assignment, permissiveConversion: conversion }}
+                          observed={false}
+                          approaches={approaches}
+                          onApply={turn => applyPermissiveReview(turn, missing.id)}
+                        />
+                      )}
+                    </Stack>
+                  )
+                })}
+            </Stack>
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>
+              Configured detectors
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Counts show recorded activations during this comparison.
+            </Typography>
+            {approach.detectors.length ? (
+              <TableContainer component={Paper} sx={detectorTable}>
                 <Table size="small" aria-label="Current detector configuration">
                   <TableHead>
                     <TableRow>
@@ -558,33 +565,35 @@ export default function NotFoundSection({
                     })}
                   </TableBody>
                 </Table>
-              ) : (
+              </TableContainer>
+            ) : (
+              <Typography variant="body2">
+                No detectors configured.
+              </Typography>
+            )}
+            {canDeleteApproach(approach.id) && (
+              <Stack spacing={1} alignItems="flex-start" sx={{ mt: 2 }}>
                 <Typography variant="body2">
-                  No detectors configured.
+                  Removing a phase or overlap keeps this approach and its
+                  detectors. Deleting the entire approach also deletes all
+                  detectors shown above.
                 </Typography>
-              )}
-              {canDeleteApproach(approach.id) && (
-                <Stack spacing={1} alignItems="flex-start" sx={{ mt: 2 }}>
-                  <Typography variant="body2">
-                    Removing a phase or overlap keeps this approach and its
-                    detectors. Deleting the entire approach also deletes all
-                    detectors shown above.
-                  </Typography>
-                  <Button
-                    variant="outlined"
-                    color="error"
-                    onClick={() => setDeleteTarget(approach)}
-                  >
-                    Delete entire approach: {approach.description || approach.id}
-                  </Button>
-                </Stack>
-              )}
-            </Paper>
-          ))}
-          {hasDetectorEvidence && (
-            <Box component="section" aria-label="Not Found detector channels">
-              <DiscrepancySectionCard title="Detector Channels">
-                {missingDetectorRows.length ? (
+                <Button
+                  variant="outlined"
+                  color="error"
+                  onClick={() => setDeleteTarget(approach)}
+                >
+                  Delete entire approach: {approach.description || approach.id}
+                </Button>
+              </Stack>
+            )}
+          </Paper>
+        ))}
+        {hasDetectorEvidence && (
+          <Box component="section" aria-label="Not Found detector channels">
+            <DiscrepancySectionCard title="Detector Channels">
+              {missingDetectorRows.length ? (
+                <TableContainer component={Paper} sx={detectorTable}>
                   <Table size="small" aria-label="Detector channels with no recorded activations">
                     <caption>No activations were recorded for these channels during the comparison.</caption>
                     <TableHead>
@@ -609,12 +618,12 @@ export default function NotFoundSection({
                       ))}
                     </TableBody>
                   </Table>
-                ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
-              </DiscrepancySectionCard>
-            </Box>
-          )}
-        </Stack>
-      </Paper>
+                </TableContainer>
+              ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
+            </DiscrepancySectionCard>
+          </Box>
+        )}
+      </Stack>
       <Dialog open={confirmRemoval} onClose={() => { if (!saving) setConfirmRemoval(false) }}>
         <DialogTitle>Remove selected assignments and detectors?</DialogTitle>
         <DialogContent>

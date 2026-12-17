@@ -128,6 +128,10 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// </summary>
         public List<short> LoggedButUnusedPedestrianPhases { get; set; } = new List<short>();
 
+        /// <summary>Pedestrian overlaps that occurred in the logs but were not found in your current location.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<short>? LoggedButUnusedPedestrianOverlaps { get; set; }
+
         /// <summary>
         /// This is Detector Channels that occurred in the logs but were not found in your current location.
         /// </summary>

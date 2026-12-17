@@ -36,6 +36,10 @@ const categories = {
   notFoundApproaches: [],
   notFoundDetectorChannels: [],
 }
+
+const resultFor = (type: string) =>
+  within(screen.getByRole('list', { name: 'Results by type' })).getByText(type).closest('li')
+
 beforeEach(() => {
   jest.clearAllMocks()
   useLocationWizardStore.getState().resetStore()
@@ -70,12 +74,39 @@ it('distinguishes a phase match from categories without activity', () => {
       detectorChannels: 'NoData',
     },
   }} />)
-  expect(screen.getByText('Vehicle phases — Matched')).toBeVisible()
-  expect(screen.getByText('Vehicle overlaps — No data')).toBeVisible()
-  expect(screen.getByText('Pedestrian phases — Discrepancies')).toBeVisible()
-  expect(screen.getByText('Detector channels — No data')).toBeVisible()
-  expect(screen.queryByTestId('CheckCircleIcon')).not.toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: /^(Found|Not Found)$/ })).not.toBeInTheDocument()
+  expect(resultFor('Vehicle phases')).toHaveTextContent('Matched')
+  expect(resultFor('Vehicle overlaps')).toHaveTextContent('No data')
+  expect(resultFor('Pedestrian phases')).toHaveTextContent('Discrepancies')
+  expect(resultFor('Detector channels')).toHaveTextContent('No data')
+  expect(screen.queryByRole('heading', { name: /^(Needs Review|Found|Not Found)$/ })).not.toBeInTheDocument()
+})
+
+it('counts unassigned activity and inactive assignments together for each type', () => {
+  useLocationStore.setState({ approaches: [mixedApproach()] as any })
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    foundPedestrianPhases: [2, 6],
+    foundPedestrianOverlaps: [9],
+    foundDetectorChannels: [8],
+    notFoundDetectorChannels: ['118', '119'],
+    detectorActivationCounts: { '117': 12, '118': 0, '119': 0 },
+    missingPhaseAssignments: [
+      ...missing,
+      { approachId: 11, role: 'pedestrian', phaseNumber: 5, isOverlap: false },
+    ],
+    categoryStatus: {
+      vehiclePhases: 'Discrepancies',
+      vehicleOverlaps: 'Discrepancies',
+      pedestrianPhases: 'Discrepancies',
+      pedestrianOverlaps: 'Discrepancies',
+      detectorChannels: 'Discrepancies',
+    },
+  }} />)
+  expect(resultFor('Vehicle phases')).toHaveTextContent('2 discrepancies')
+  expect(resultFor('Vehicle overlaps')).toHaveTextContent('2 discrepancies')
+  expect(resultFor('Pedestrian phases')).toHaveTextContent('3 discrepancies')
+  expect(resultFor('Pedestrian overlaps')).toHaveTextContent('1 discrepancy')
+  expect(resultFor('Detector channels')).toHaveTextContent('3 discrepancies')
 })
 
 it('uses exact template assignments for found vehicle phases, overlaps, and detector channels', () => {
@@ -175,7 +206,7 @@ it('shows manual FYA warnings and stages regular phases and overlaps independent
       }}
     />
   )
-  expect(screen.getByRole('alert')).toHaveTextContent(
+  expect(screen.getByRole('list', { name: 'Needs Review' })).toHaveTextContent(
     'Review the left-turn configuration manually'
   )
   const choices = screen.getAllByRole('button', { name: '3' })
@@ -205,6 +236,7 @@ it('shows manual FYA warnings and stages regular phases and overlaps independent
 
 it('does not show a warning when none was returned', () => {
   render(<ApproachesReconcilationReport categories={categories} />)
+  expect(screen.queryByRole('heading', { name: 'Needs Review' })).not.toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 

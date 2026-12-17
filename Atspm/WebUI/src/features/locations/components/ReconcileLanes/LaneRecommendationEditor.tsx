@@ -83,7 +83,7 @@ export function LaneRecommendationEditor({
     : remove ? `Remove Channel ${detector.detectorChannel} from draft` : 'Apply detector changes'
   return (
     <>
-      <Button size="small" sx={{ alignSelf: 'flex-start' }} aria-label={label} disabled={disabled} onClick={open}>
+      <Button size="small" variant="outlined" aria-label={label} disabled={disabled} onClick={open}>
         {addingOnly ? 'Add Detector' : label}
       </Button>
       {error && <Alert severity="error">{error}</Alert>}

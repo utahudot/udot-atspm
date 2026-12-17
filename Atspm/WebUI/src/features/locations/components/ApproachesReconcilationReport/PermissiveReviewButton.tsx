@@ -14,12 +14,8 @@ type Props = {
   onApply: (approach: ConfigApproach) => void
 }
 
-export default function PermissiveReviewButton({ review, observed, approaches, onApply }: Props) {
-  const titleId = useId()
-  const { addNotification } = useNotificationStore()
-  const [open, setOpen] = useState(false)
-  const [mode, setMode] = useState('')
-  const [overrideId, setOverrideId] = useState<string>()
+/** The left turn and its possible permissive phases, or null once there is nothing left to review. */
+export function findPermissiveReview(review: PermissiveReview, observed: boolean, approaches: ConfigApproach[]) {
   const { phaseNumber, permissiveConversion } = review
   const turn = approaches.find(a => a.id === review.approachId)
   if (!turn || turn.isNew || !turn.detectors.length || turn.isProtectedPhaseOverlap ||
@@ -30,8 +26,20 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
     approaches.some(a => a.id === option.approachId && !a.isNew &&
       !a.isProtectedPhaseOverlap && Number(a.protectedPhaseNumber) === option.phaseNumber)
   )
-  if (!options.length) return null
+  return options.length ? { turn, options } : null
+}
 
+export default function PermissiveReviewButton({ review, observed, approaches, onApply }: Props) {
+  const titleId = useId()
+  const { addNotification } = useNotificationStore()
+  const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState('')
+  const [overrideId, setOverrideId] = useState<string>()
+  const { phaseNumber, permissiveConversion } = review
+  const found = findPermissiveReview(review, observed, approaches)
+  if (!found) return null
+
+  const { turn, options } = found
   const useOpposing = mode === 'both' && permissiveConversion.fyaDetected
   const defaultId = useOpposing
     ? permissiveConversion.opposingApproachId
@@ -56,13 +64,14 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
       <Button
         size="small"
         variant="outlined"
+        aria-label={observed ? `Review permissive operation for ${turn.description || turn.id}` : undefined}
         onClick={() => {
           setMode('')
           setOverrideId(undefined)
           setOpen(true)
         }}
       >
-        Review permissive operation{observed && ` for ${turn.description || turn.id}`}
+        Review permissive operation
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} aria-labelledby={titleId}>
         <DialogTitle id={titleId}>Review permissive operation</DialogTitle>

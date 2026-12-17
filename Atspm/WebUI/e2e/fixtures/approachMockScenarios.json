@@ -1495,6 +1495,9 @@
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
+      "loggedButUnusedPedestrianOverlaps": [
+        3
+      ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
@@ -1599,6 +1602,9 @@
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
+      "loggedButUnusedPedestrianOverlaps": [
+        4
+      ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
@@ -1652,6 +1658,9 @@
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
+      "loggedButUnusedPedestrianOverlaps": [
+        4
+      ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
@@ -1705,6 +1714,9 @@
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
+      "loggedButUnusedPedestrianOverlaps": [
+        4
+      ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {},
@@ -2222,6 +2234,9 @@
       "loggedButUnusedProtectedOrPermissivePhases": [],
       "loggedButUnusedOverlapPhases": [],
       "loggedButUnusedPedestrianPhases": [],
+      "loggedButUnusedPedestrianOverlaps": [
+        5
+      ],
       "loggedButUnusedDetectorChannels": [],
       "removedDetectors": [],
       "detectorActivationCounts": {

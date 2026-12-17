@@ -375,6 +375,7 @@ public class SignalTemplateServiceTests
         Assert.IsTrue(result.MissingPhaseAssignments.Any(a => a.Role == "permissive" && a.PhaseNumber == 3));
         Assert.AreEqual(oneToOne ? 0 : 2, result.MissingPhaseAssignments.Count(a => a.Role == "pedestrian"));
         Assert.AreEqual(oneToOne ? 0 : 1, result.LoggedButUnusedPedestrianPhases.Count);
+        CollectionAssert.AreEqual(oneToOne ? null : new List<short> { 8 }, result.LoggedButUnusedPedestrianOverlaps);
         Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian phase 7")));
         Assert.AreEqual(!oneToOne, result.ReconciliationWarnings.Any(w => w.StartsWith("Pedestrian overlap 8")));
         Assert.AreEqual(4, site.Approaches.First().PedestrianPhaseNumber);

@@ -1,6 +1,6 @@
 # Approach and lane reconciliation
 
-Updated December 8, 2026. This document describes the location-editor workflow. For count collection, report timezone handling, and source limitations, see [TMC source data flows](tmc-source-data-flows.md).
+Updated December 17, 2026. This document describes the location-editor workflow. For count collection, report timezone handling, and source limitations, see [TMC source data flows](tmc-source-data-flows.md).
 
 ## Device capabilities
 
@@ -8,7 +8,7 @@ The location toolbar has one **Reconcile Approaches** action. Controller-event a
 
 The editor calls `GET /api/v1/LaneReconciliation/capabilities/{locationId}` in Report API to discover active devices and their saved decoder selections. The **Lanes** tab is available when a configured decoder can supply lane evidence for a device. **Get Zones** is available when at least one of those devices also has a unique compatible zone provider. Capability discovery uses saved configuration and does not contact the device. Camera TMC reporting and manual test downloads retain their own feature settings.
 
-The combined dialog starts approach comparison when there is no saved result in the editor session. Lane comparison starts after selecting **Lanes** and clicking **Compare lanes**. Reopening the dialog restores both reports and the active tab. Use the compare buttons to refresh either report. Closing through Escape, the backdrop, or Close is blocked while either comparison is busy. Changed configuration or lane inputs invalidate the previous lane review before it can be applied.
+Opening the combined dialog compares approaches and lanes together. **Compare** runs both again. Reading the cameras can be slow, so the **Lanes** tab stays locked until that comparison finishes while the approach report remains usable. The tab then shows the number of findings, a check when there are none, or a warning when the comparison failed. If a location has more than one supported decoder, lane comparison starts once a decoder is chosen. Closing through Escape, the backdrop, or Close is blocked while approaches are compared. Closing the dialog or changing the date cancels a running lane comparison. Edits to the configuration or lane inputs recheck the findings against the same camera reading, and lane actions stay disabled until that recheck finishes.
 
 ## Approach reconciliation
 
@@ -44,13 +44,13 @@ When `PedsAre1to1` is enabled, reconciliation skips pedestrian phase and pedestr
 
 The current location includes any template applied at creation. Compare Lanes uses the same device configuration decoder list as the TMC report and offers decoders that support lane evidence. Config API independently selects a zone provider using the saved device hardware. `VisionCameraAPI` supplies evidence, and `VisionDeviceZoneProvider` supplies configuration.
 
-After reading those sources, the editor sends its current detector draft, inventory, counts, threshold, and optional reference to the Web UI server's lane reconciliation endpoint. The server returns findings, template explanations, and proposed channel defaults. The browser displays the response and stages each confirmed change. Selecting a different template or staging a detector change reuses the evidence from the current comparison.
+After reading those sources, the editor sends its current detector draft, inventory, counts, threshold, and optional reference to the Web UI server's lane reconciliation endpoint. The server returns findings, template explanations, and proposed channel defaults. The browser displays the response and stages each confirmed change. Selecting a different template, changing the minimum count, or editing an approach or detector reuses the evidence from the current comparison.
 
 The optional **Reference template location** provides context beside each finding. An addition or reassignment appears as a recommendation when the template supports the exact zone, approach, lane, and movements. Other proposed changes appear for manual review. A same-channel template entry with a different zone name is shown for reference. Selecting a template does not edit either location.
 
 Use the optional per-device `LaneMonitoringZones` property to enter a comma-separated list of exact camera zone names used exclusively for monitoring. Lane review shows their observed counts and skips detector edits for those zones.
 
-1. Choose a supported decoder and reconciliation date. The shared date defaults to today. Lane comparison uses the full day in the location’s time, 15-minute bins, and a minimum count of **5** for unassigned movements.
+1. Choose a supported decoder and reconciliation date. The shared date defaults to yesterday. Lane comparison uses the full day in the location’s time, 15-minute bins, and a minimum count of **5** for unassigned movements.
 2. Send `locationId`, `locationIdentifier`, `deviceIds`, `decoder`, `start`, `end`, and `binSize` to `POST /api/v1/LaneReconciliation/evidence` in Report API. Use the saved version being edited even when the counts predate it. The response contains `zoneEvidence`, `warnings`, and `sourceDeviceIds`. Those IDs identify the devices whose inventories must be read after resolving physical-camera aliases, including devices returning no bins.
 3. Read complete zone names through the existing **Get Zones** API for those devices. Compare exact zone names with active configured detectors above channel 64. No automatic change is inferred from an unavailable or ambiguous inventory.
 4. Open a recommendation or warning action to review its detector form. For a new detector, review the prefilled channel, approach, and settings. Channels must be unique and above 64, and disabled entries still occupy their channels.

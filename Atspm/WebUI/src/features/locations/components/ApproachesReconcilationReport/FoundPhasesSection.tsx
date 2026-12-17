@@ -1,4 +1,3 @@
-import DiscrepancySectionCard from '@/features/locations/components/ApproachesReconcilationReport/DiscrepancySectionCard'
 import { useNotificationStore } from '@/stores/notifications'
 import {
   Alert,
@@ -9,14 +8,13 @@ import {
   DialogContent,
   DialogTitle,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   Typography,
-  useTheme,
 } from '@mui/material'
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
+import FoundItemsRow from './FoundItemsRow'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
 import type { ConfigApproach } from '../editLocation/locationStore'
 import type { FoundItemReference } from './ApproachesReconciliationView'
@@ -70,7 +68,6 @@ export default function FoundPhasesSection({
           Boolean(draft.isPermissivePhaseOverlap) === isOverlap))
     )
   }
-  const theme = useTheme()
   const { addNotification } = useNotificationStore()
 
   const [availableItems, setAvailableItems] = useState<DiscrepancyItem[]>(items)
@@ -210,61 +207,56 @@ export default function FoundPhasesSection({
 
   return (
     <>
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 2, backgroundColor: theme.palette.grey[50] }}
+      <FoundItemsRow
+        title={title}
+        actions={
+          <>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={selectedItems.length === 0}
+              onClick={() => reviewPhases(selectedItems)}
+              sx={{ height: 28 }}
+            >
+              Add Selected ({selectedItems.length})
+            </Button>
+            <Button
+              size="small"
+              variant="text"
+              disabled={selectedItems.length === 0}
+              onClick={clear}
+              sx={{ height: 28 }}
+            >
+              Clear
+            </Button>
+          </>
+        }
       >
-        <DiscrepancySectionCard
-          title={title}
-          actions={
-            <>
+        {matchedItems.length > 0 && (
+          <Stack spacing={0.5} sx={{ mb: 1 }}>
+            {matchedItems.map(({ item, approach }) => (
               <Button
-                size="small"
-                variant="outlined"
-                disabled={selectedItems.length === 0}
-                onClick={() => reviewPhases(selectedItems)}
-                sx={{ height: 28 }}
+                key={item.id}
+                sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                onClick={() => reviewPhases([item])}
               >
-                Add Selected ({selectedItems.length})
+                Review {isOverlap ? 'overlap' : 'phase'} {item.label} · {approach.description || 'Template approach'}
               </Button>
-              <Button
-                size="small"
-                variant="text"
-                disabled={selectedItems.length === 0}
-                onClick={clear}
-                sx={{ height: 28 }}
-              >
-                Clear
-              </Button>
-            </>
-          }
-        >
-          {matchedItems.length > 0 && (
-            <Stack spacing={0.5} sx={{ mb: 1 }}>
-              {matchedItems.map(({ item, approach }) => (
-                <Button
-                  key={item.id}
-                  sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
-                  onClick={() => reviewPhases([item])}
-                >
-                  Review {isOverlap ? 'overlap' : 'phase'} {item.label} · {approach.description || 'Template approach'}
-                </Button>
-              ))}
-            </Stack>
-          )}
-          {reference && availableItems.length > 0 && matchedItems.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
-              No unique phase assignments in the selected template.
-            </Typography>
-          )}
-          <DiscrepancyRow
-            items={availableItems}
-            itemStatuses={itemStatuses}
-            isSelected={(it) => !!selected[it.id.toString()]}
-            onToggleSelected={(it) => toggle(it.id.toString())}
-          />
-        </DiscrepancySectionCard>
-      </Paper>
+            ))}
+          </Stack>
+        )}
+        {reference && availableItems.length > 0 && matchedItems.length === 0 && (
+          <Typography variant="body2" color="text.secondary">
+            No unique phase assignments in the selected template.
+          </Typography>
+        )}
+        <DiscrepancyRow
+          items={availableItems}
+          itemStatuses={itemStatuses}
+          isSelected={(it) => !!selected[it.id.toString()]}
+          onToggleSelected={(it) => toggle(it.id.toString())}
+        />
+      </FoundItemsRow>
       <Dialog
         open={drafts.length > 0}
         onClose={() => setDrafts([])}

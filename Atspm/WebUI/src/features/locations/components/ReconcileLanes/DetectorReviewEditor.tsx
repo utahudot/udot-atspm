@@ -110,7 +110,7 @@ export function DetectorReviewEditor({
   }
   return (
     <>
-      <Button size="small" onClick={open} disabled={disabled}>
+      <Button size="small" variant="outlined" onClick={open} disabled={disabled}>
         {editing ? `Edit Channel ${original?.detectorChannel}` : 'Add Detector'}
       </Button>
       <Dialog

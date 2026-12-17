@@ -32,7 +32,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { format } from 'date-fns'
+import { format, subDays } from 'date-fns'
 import { useMutation, useQuery } from 'react-query'
 import ReconcileConfigurationButton from '../ReconcileLanes/ReconcileConfigurationButton'
 import { useReconciliationTemplate } from '../ReconcileLanes/ReconciliationTemplatePicker'
@@ -47,6 +47,8 @@ type SyncLocationResponse = {
   loggedButUnusedProtectedOrPermissivePhases?: number[] | null
   reconciliationWarnings?: string[]
   loggedButUnusedOverlapPhases?: number[] | null
+  loggedButUnusedPedestrianPhases?: number[] | null
+  loggedButUnusedPedestrianOverlaps?: number[] | null
   loggedButUnusedDetectorChannels?: number[] | null
   permissiveReviews?: LocationDiscrepancyReport['permissiveReviews']
   missingPhaseAssignments?: LocationDiscrepancyReport['missingPhaseAssignments']
@@ -155,7 +157,7 @@ const ApproachOptions = () => {
   )
   const [wizardReviewLocationId, setWizardReviewLocationId] = useState<number>()
   const [reconciliationDate, setReconciliationDate] = useState(() =>
-    format(new Date(), 'yyyy-MM-dd')
+    format(subDays(new Date(), 1), 'yyyy-MM-dd')
   )
   const wizardReviewOpen =
     wizardReviewLocationId !== undefined && wizardReviewLocationId === location?.id
@@ -258,6 +260,8 @@ const ApproachOptions = () => {
           detectorActivationCounts: response.detectorActivationCounts,
           foundPhaseNumbers,
           foundOverlapNumbers: response.loggedButUnusedOverlapPhases ?? [],
+          foundPedestrianPhases: response.loggedButUnusedPedestrianPhases ?? [],
+          foundPedestrianOverlaps: response.loggedButUnusedPedestrianOverlaps ?? [],
           warnings: response.reconciliationWarnings ?? [],
           notFoundApproaches,
           permissiveReviews: response.permissiveReviews,

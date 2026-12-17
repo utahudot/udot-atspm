@@ -23,6 +23,11 @@ const metadata = `<Schema>${Object.entries(enums)
   )
   .join('')}</Schema>`
 
+// One type's entry in the summary bar at the top of a report.
+const summary = (page: Page, report: 'Results by type' | 'Lane results', type: string) =>
+  page.getByRole('list', { name: report }).getByRole('listitem')
+    .filter({ has: page.getByText(type, { exact: true }) })
+
 async function openScenario(page: Page, index: number, lanes = true, approachScenario?: typeof approachScenarios[number], decoder = 'VisionCameraAPI', unusedZone = false, configure?: (fixture: ReturnType<typeof loadMockScenario>) => void, guided = false) {
   // Leaflet's pending zoom transition can outlive the General tab on unmount.
   await page.addInitScript('window.L_DISABLE_3D = true')
@@ -207,19 +212,16 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       .click()
   }
   await expect.poll(() => syncs).toBe(1)
-  expect(approachDates).toEqual(['2026-10-01'])
-  expect(reports).toHaveLength(0)
+  expect(approachDates).toEqual(['2026-09-30'])
   if (lanes && !guided) {
+    // Lanes are compared with the approaches. The tab opens once that finishes.
     await page.getByRole('tab', { name: 'Lanes', exact: true }).click()
     const minimum = page.getByLabel('Minimum observed count')
     await expect(minimum).toHaveValue('5')
-    await minimum.fill('25')
     const serverReview = page.waitForResponse(
       (response) => new URL(response.url()).pathname === '/api/lane-reconciliation'
     )
-    await page
-      .getByRole('button', { name: 'Compare lanes', exact: true })
-      .click()
+    await minimum.fill('25')
     expect((await serverReview).ok()).toBe(true)
     await expect(
       page.getByRole('table', { name: 'Observed zone counts' })
@@ -230,8 +232,8 @@ async function openScenario(page: Page, index: number, lanes = true, approachSce
       locationId,
       decoder,
       deviceIds: [1],
-      start: '2026-10-01T00:00',
-      end: '2026-10-02T00:00',
+      start: '2026-09-30T00:00',
+      end: '2026-10-01T00:00',
     })
   }
   return {
@@ -244,20 +246,19 @@ test('changing the shared reconciliation date invalidates both reports and queri
   const state = await openScenario(page, 0)
   const dialog = page.getByRole('dialog', { name: /^Reconcile Approaches/ })
   const date = dialog.getByLabel('Reconciliation date')
-  await date.fill('2026-09-30')
+  await date.fill('2026-09-29')
   await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeHidden()
   await dialog.getByRole('tab', { name: 'Approaches' }).click()
-  await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeHidden()
-  await dialog.getByRole('button', { name: 'Compare approaches' }).click()
-  await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Found', exact: true })).toBeHidden()
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: 'Found', exact: true })).toBeVisible()
   await dialog.getByRole('tab', { name: 'Lanes' }).click()
-  await dialog.getByRole('button', { name: 'Compare lanes' }).click()
   await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
 
-  expect(state.approachDates).toEqual(['2026-10-01', '2026-09-30'])
+  expect(state.approachDates).toEqual(['2026-09-30', '2026-09-29'])
   expect(state.reports[1]).toMatchObject({
-    start: '2026-09-30T00:00',
-    end: '2026-10-01T00:00',
+    start: '2026-09-29T00:00',
+    end: '2026-09-30T00:00',
     locationId,
   })
 })
@@ -268,14 +269,17 @@ for (const lanes of [false, true]) {
       page, 0, lanes, approachScenarios[0], undefined, false, undefined, true
     )
     const dialog = page.getByRole('dialog', { name: /^Reconcile Approaches/ })
-    await expect(dialog.getByRole('button', { name: 'Approaches Reconciliation Report' })).toBeVisible()
+    await expect(dialog.getByRole('list', { name: 'Results by type' })).toBeVisible()
     await expect(dialog.getByRole('tab', { name: 'Lanes' })).toHaveCount(lanes ? 1 : 0)
+    if (lanes) {
+      await dialog.getByRole('tab', { name: 'Lanes' }).click()
+      await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
+    }
 
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('button', { name: 'Run Reconciliation' })).toBeEnabled()
     expect(scenario.approachComparisons).toBe(1)
-    expect(scenario.reports).toHaveLength(0)
   })
 }
 
@@ -324,21 +328,11 @@ for (const [index, scenario] of mockScenarios.entries()) {
   test(scenario.name, async ({ page }) => {
     const state = await openScenario(page, index)
     const dialog = page.getByRole('dialog')
-    await expect(
-      dialog.getByText('Recommended lane changes (0)', {
-        exact: true,
-      })
-    ).toBeVisible()
-    if (additions[index] > 0)
-      await expect(dialog.getByText(`Review movements (${additions[index]})`, { exact: true })).toBeVisible()
-    if ([5, 7, 8, 10].includes(index))
-      await expect(
-        dialog.getByText(/Warnings — verify manually \([1-9]/)
-      ).toBeVisible()
-    else
-      await expect(
-        dialog.getByText('Warnings — verify manually (0)', { exact: true })
-      ).toBeVisible()
+    await expect(summary(page, 'Lane results', 'Recommended lane changes')).toContainText('No template selected')
+    const hasWarnings = [5, 7, 8, 10].includes(index)
+    await expect(summary(page, 'Lane results', 'Needs review')).toContainText(
+      hasWarnings ? /[1-9]$/ : additions[index] ? new RegExp(`${additions[index]}$`) : /None$/
+    )
     if (index === 5)
       await expect(
         dialog.getByText(/Zero counts do not establish a turn-only lane/)
@@ -414,7 +408,7 @@ test('Get Zones remains available without a lane decoder', async ({
   const state = await openScenario(page, 0, false)
   const dialog = page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
   await expect(dialog.getByLabel('Reconciliation date')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Compare approaches' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Compare', exact: true })).toBeVisible()
   await expect(
     page.getByRole('tab', { name: 'Lanes', exact: true })
   ).toHaveCount(0)
@@ -499,7 +493,7 @@ for (const movement of ['Left', 'Right']) {
   })
 }
 
-test('reopening the card preserves findings after canceling a draft', async ({
+test('reopening the popup compares again and leaves out a canceled draft', async ({
   page,
 }) => {
   const state = await openScenario(page, 0)
@@ -519,7 +513,6 @@ test('reopening the card preserves findings after canceling a draft', async ({
   await expect(dialog.getByRole('table', { name: 'Observed zone counts' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Split into through and turn detectors', exact: true })).toBeEnabled()
   expect(state.approachComparisons).toBe(2)
-  expect(state.reports).toHaveLength(1)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'save approach', exact: true }).click()
   await expect.poll(() => state.writes.length).toBe(1)
@@ -594,7 +587,7 @@ for (const scenario of approachScenarios) {
       await expect(dialog.getByRole('alert')).toContainText('No comparison was performed.')
       await expect(dialog.getByRole('heading', { name: /^(Found|Not Found)$/ })).toHaveCount(0)
       await expect(dialog.getByTestId('CheckCircleIcon')).toHaveCount(0)
-      await expect(dialog.getByRole('button', { name: 'Compare approaches' })).toBeEnabled()
+      await expect(dialog.getByRole('button', { name: 'Compare', exact: true })).toBeEnabled()
       expect(state.writes).toEqual([])
       expect(state.deletions).toEqual([])
       return
@@ -607,26 +600,27 @@ for (const scenario of approachScenarios) {
       ['Pedestrian overlaps', status.pedestrianOverlaps],
       ['Detector channels', status.detectorChannels],
     ]) {
-      if (value) await expect(page.getByText(`${category} — ${value === 'NoData' ? 'No data' : value}`, { exact: true })).toBeVisible()
+      if (value) await expect(summary(page, 'Results by type', category!)).toContainText(
+        { Matched: 'Matched', NoData: 'No data', Discrepancies: /[1-9]\d* discrepanc(y|ies)$/ }[value]!
+      )
     }
     for (const warning of result.reconciliationWarnings)
       await expect(page.getByText(warning, { exact: true })).toBeVisible()
     expect(state.writes).toEqual([])
     expect(state.deletions).toEqual([])
 
-    // Scope identical phase/overlap numbers to their separate Found cards.
-    const foundCard = (title: string) => page.getByText(title, { exact: true })
-      .locator('..').locator('..')
+    // Scope identical phase/overlap numbers to their separate Found rows.
+    const foundRow = (title: string) => page.getByRole('group', { name: title, exact: true })
     for (const [title, numbers, overlap] of [
       ['Phases', result.loggedButUnusedProtectedOrPermissivePhases, false],
       ['Overlaps', result.loggedButUnusedOverlapPhases, true],
     ] as const) {
       if (!numbers.length) continue
-      const card = foundCard(title)
-      await expect(card.getByRole('button', { name: /^Add Selected/ })).toBeDisabled()
+      const row = foundRow(title)
+      await expect(row.getByRole('button', { name: /^Add Selected/ })).toBeDisabled()
       for (const number of numbers)
-        await card.getByRole('button', { name: String(number), exact: true }).click()
-      await card.getByRole('button', { name: /^Add Selected/ }).click()
+        await row.getByRole('button', { name: String(number), exact: true }).click()
+      await row.getByRole('button', { name: /^Add Selected/ }).click()
       const draftDialog = page.getByRole('dialog', { name: 'Configure approaches before adding' })
       for (const [index, number] of numbers.entries()) {
         const cell = draftDialog.locator('[data-row="0"][data-col="1"]').nth(index)
@@ -805,7 +799,7 @@ test('a new decoder can reconcile on the regular location page without a fronten
 test('unused zone permits manual detector addition despite low counts and source warnings', async ({ page }) => {
   const state = await openScenario(page, 7, true, undefined, 'VisionCameraAPI', true)
   await expect(page.getByText(/overlapping movement assignments/)).toBeVisible()
-  const warning = page.getByRole('alert').filter({ hasText: 'Unused zone SB-36' })
+  const warning = page.getByRole('listitem').filter({ hasText: 'Unused zone SB-36' })
   await warning.getByRole('button', { name: 'Add Detector', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Add detector for zone SB-36' })
   await expect(editor.getByRole('button', { name: 'Add detector to editor' })).toBeDisabled()
@@ -834,9 +828,9 @@ test('unused zone permits manual detector addition despite low counts and source
 
 test('cancel unused-zone detector leaves configuration unchanged', async ({ page }) => {
   const state = await openScenario(page, 0, true, undefined, 'VisionCameraAPI', true)
-  await page.getByRole('alert').filter({ hasText: 'Unused zone SB-36' }).getByRole('button', { name: 'Add Detector', exact: true }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Unused zone SB-36' }).getByRole('button', { name: 'Add Detector', exact: true }).click()
   await page.getByRole('dialog', { name: 'Add detector for zone SB-36' }).getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Unused zone SB-36' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Unused zone SB-36' })).toBeVisible()
   expect(state.writes).toHaveLength(0)
   expect(state.unexpected).toEqual([])
 })

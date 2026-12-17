@@ -265,6 +265,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                 LoggedButUnusedProtectedOrPermissivePhases = unattachedProtectedOrPermissivePhases,
                 LoggedButUnusedOverlapPhases = unattachedOverlapPhases,
                 LoggedButUnusedPedestrianPhases = unattachedPedestrianPhases,
+                LoggedButUnusedPedestrianOverlaps = unattachedPedestrianOverlaps.Count > 0 ? unattachedPedestrianOverlaps : null,
                 LoggedButUnusedDetectorChannels = unattachedDetectorChannels,
                 RemovedDetectors = removedDetectors,
                 DetectorActivationCounts = detectorActivationCounts,

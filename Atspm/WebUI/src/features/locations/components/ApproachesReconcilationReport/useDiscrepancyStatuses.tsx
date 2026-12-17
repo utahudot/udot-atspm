@@ -48,6 +48,8 @@ export interface LocationDiscrepancyReport {
   notFoundDetectorChannels: string[]
   foundPhaseNumbers: number[]
   foundOverlapNumbers?: number[]
+  foundPedestrianPhases?: number[]
+  foundPedestrianOverlaps?: number[]
   warnings?: string[]
   foundDetectorChannels: number[]
 }
