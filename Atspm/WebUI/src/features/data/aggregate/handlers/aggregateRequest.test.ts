@@ -25,12 +25,12 @@ const makeInputs = (
 })
 
 describe('createTimeOptions', () => {
-  it('sends the time window on the selected Days, with an End Time of 00:00 as 23:59', () => {
+  it('sends the time window on the selected Days, with an End Time of 00:00 as 00:00', () => {
     expect(createTimeOptions(makeInputs())).toMatchObject({
       timeOfDayStartHour: 6,
       timeOfDayStartMinute: 0,
-      timeOfDayEndHour: 23,
-      timeOfDayEndMinute: 59,
+      timeOfDayEndHour: 0,
+      timeOfDayEndMinute: 0,
       daysOfWeek: [1, 2, 3, 4, 5],
       timeOption: TimePeriodOption.TimePeriod,
       selectedBinSize: BinSize.Hour,
@@ -43,8 +43,8 @@ describe('createTimeOptions', () => {
     ).toMatchObject({
       timeOfDayStartHour: 0,
       timeOfDayStartMinute: 0,
-      timeOfDayEndHour: 23,
-      timeOfDayEndMinute: 59,
+      timeOfDayEndHour: 0,
+      timeOfDayEndMinute: 0,
       daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
       timeOption: TimePeriodOption.StartToEnd,
     })
@@ -77,10 +77,10 @@ describe('getTimeValidationMessage', () => {
     expect(getTimeValidationMessage(makeInputs({ endTime: at(6) }))).toBe(
       'End Time must be later than Start Time.'
     )
-    // An End Time of 00:00 is sent as 23:59, which leaves no time after 23:59.
+    // An End Time of 00:00 is the end of the day, later than any Start Time.
     expect(
       getTimeValidationMessage(makeInputs({ startTime: at(23, 59) }))
-    ).toBe('End Time must be later than Start Time.')
+    ).toBeNull()
   })
 
   it('catches Days that fall outside the date range', () => {

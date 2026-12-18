@@ -89,11 +89,9 @@ const AggregateCharts = () => {
         </Alert>
       )}
       <Box>
-        {areRefsReady && (
-          <AggregateResults
-            refs={chartRefs.current}
-            chartData={chartData as TransformedAggregateData}
-          />
+        {/* Run Analysis clears the last charts a render before the refs reset. */}
+        {areRefsReady && chartData && (
+          <AggregateResults refs={chartRefs.current} chartData={chartData} />
         )}
       </Box>
     </ResponsivePageLayout>
