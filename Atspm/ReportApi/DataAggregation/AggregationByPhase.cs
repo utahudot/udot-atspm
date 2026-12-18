@@ -22,31 +22,25 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         //protected List<ApproachEventCountAggregation> ApproachEventCountAggregations { get; set; }
         public double Total
         {
-            get { return BinsContainers.Sum(c => c.SumValue); }
+            get { return BinCombiner.Total(BinsContainers); }
         }
 
 
         public int PhaseNumber { get; }
         public List<BinsContainer> BinsContainers { get; set; } = new List<BinsContainer>();
 
-        public int Average
+        // The average bin across every container.
+        public double Average
         {
-            get
-            {
-                if (BinsContainers.Count > 1)
-                    return Convert.ToInt32(Math.Round(BinsContainers.Average(b => b.SumValue)));
-                double numberOfBins = 0;
-                foreach (var binsContainer in BinsContainers)
-                    numberOfBins += binsContainer.Bins.Count;
-                return numberOfBins > 0 ? Convert.ToInt32(Math.Round(Total / numberOfBins)) : 0;
-            }
+            get { return BinCombiner.Average(BinsContainers); }
         }
 
         public AggregationByPhase(Location signal, int phaseNumber, PhaseAggregationMetricOptions phaseAggregationMetricOptions, int dataType, AggregationOptions options)
         {
             BinsContainers = BinFactory.GetBins(options.TimeOptions);
             PhaseNumber = phaseNumber;
-            LoadBins(signal, phaseNumber, phaseAggregationMetricOptions, dataType, options);
+            // Each subclass loads its bins once it has stored its repository: loading here
+            // would run the subclass's LoadBins before its constructor, against a null repository.
         }
 
 

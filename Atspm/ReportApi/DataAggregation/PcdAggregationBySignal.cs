@@ -45,10 +45,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             AggregationOptions options
             ) : base(approachPcdAggregationOptions, signal, options)
         {
+            this.approachPcdAggregationRepository = approachPcdAggregationRepository;
             ApproachPcds = new List<PcdAggregationByApproach>();
             foreach (var approach in signal.Approaches)
+            {
+                // A phase can be one approach's protected phase and another's permissive phase.
                 if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
                     ApproachPcds.Add(
                         new PcdAggregationByApproach(
                             approach,
@@ -60,21 +62,20 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             approachPcdAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachPcds.Add(
-                            new PcdAggregationByApproach(
-                                approach,
-                                approachPcdAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                approachPcdAggregationRepository,
-                                options
-                                ));
-                }
+                if (approach.PermissivePhaseNumber == phaseNumber)
+                    ApproachPcds.Add(
+                        new PcdAggregationByApproach(
+                            approach,
+                            approachPcdAggregationOptions,
+                            options.Start,
+                            options.End,
+                            false,
+                            options.DataType,
+                            approachPcdAggregationRepository,
+                            options
+                            ));
+            }
             LoadBins(null, null, options);
-            this.approachPcdAggregationRepository = approachPcdAggregationRepository;
         }
 
         public PcdAggregationBySignal(
@@ -90,17 +91,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             foreach (var approach in signal.Approaches)
                 if (approach.DirectionType.Id == direction)
                 {
-                    ApproachPcds.Add(
-                        new PcdAggregationByApproach(
-                            approach,
-                            approachPcdAggregationOptions,
-                            options.Start,
-                            options.End,
-                            true,
-                            options.DataType,
-                            approachPcdAggregationRepository,
-                            options
-                            ));
+                    if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                        ApproachPcds.Add(
+                            new PcdAggregationByApproach(
+                                approach,
+                                approachPcdAggregationOptions,
+                                options.Start,
+                                options.End,
+                                true,
+                                options.DataType,
+                                approachPcdAggregationRepository,
+                                options
+                                ));
                     if (approach.PermissivePhaseNumber != null)
                         ApproachPcds.Add(
                             new PcdAggregationByApproach(
@@ -153,17 +155,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             foreach (var approach in signal.Approaches)
             {
-                ApproachPcds.Add(
-                    new PcdAggregationByApproach(
-                        approach,
-                        approachPcdAggregationOptions,
-                        options.Start,
-                        options.End,
-                        true,
-                        options.DataType,
-                        approachPcdAggregationRepository,
-                        options
-                        ));
+                if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                    ApproachPcds.Add(
+                        new PcdAggregationByApproach(
+                            approach,
+                            approachPcdAggregationOptions,
+                            options.Start,
+                            options.End,
+                            true,
+                            options.DataType,
+                            approachPcdAggregationRepository,
+                            options
+                            ));
                 if (approach.PermissivePhaseNumber != null)
                     ApproachPcds.Add(
                         new PcdAggregationByApproach(

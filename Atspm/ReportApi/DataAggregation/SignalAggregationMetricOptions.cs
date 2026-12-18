@@ -85,8 +85,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                 options.TimeOptions.TimeOption = TimeOptions.TimePeriodOptions.TimePeriod;
                 options.TimeOptions.TimeOfDayStartHour = 0;
                 options.TimeOptions.TimeOfDayStartMinute = 0;
-                options.TimeOptions.TimeOfDayEndHour = 23;
-                options.TimeOptions.TimeOfDayEndMinute = 59;
+                // 00:00 runs to the end of the day, so the day's last bin is whole.
+                options.TimeOptions.TimeOfDayEndHour = 0;
+                options.TimeOptions.TimeOfDayEndMinute = 0;
                 if (options.TimeOptions.DaysOfWeek == null)
                     options.TimeOptions.DaysOfWeek = new List<DayOfWeek>
                     {
@@ -573,22 +574,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             startTime.Date < options.TimeOptions.End;
                             startTime = startTime.AddMinutes(minutes))
                         {
-                            if (options.SelectedAggregationType == AggregationCalculationType.Sum)
-                            {
-                                var sumValue = binsContainers.FirstOrDefault().Bins.Where(b =>
-                                    b.Start.Date == startTime.Date).Sum(b => b.Sum);
-                                series.DataPoints.Add(new AggregationDataPoint { Start = startTime.Date, Value = sumValue });
-                            }
-                            else
-                            {
-                                double averageValue = 0;
-                                if (binsContainers.FirstOrDefault().Bins.Any(b =>
-                                    b.Start.Date == startTime.Date))
-                                    averageValue = binsContainers.FirstOrDefault().Bins.Where(b =>
-                                            b.Start.Date == startTime.Date)
-                                        .Average(b => b.Sum);
-                                series.DataPoints.Add(new AggregationDataPoint { Start = startTime.Date, Value = averageValue });
-                            }
+                            var binsContainer = binsContainers.FirstOrDefault();
+                            var bins = binsContainer.Bins.Where(b => b.Start.Date == startTime.Date).ToList();
+                            var value = options.SelectedAggregationType == AggregationCalculationType.Sum
+                                ? BinCombiner.Combine(bins, binsContainer.Combination)
+                                : BinCombiner.Average(bins, binsContainer.Combination);
+                            series.DataPoints.Add(new AggregationDataPoint { Start = startTime.Date, Value = value });
                         }
                         break;
                     }
@@ -597,25 +588,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                         for (var startTime = new DateTime(options.TimeOptions.Start.Year, options.TimeOptions.Start.Month,
                                 options.TimeOptions.Start.Day,
                                 options.TimeOptions.TimeOfDayStartHour ?? 0, options.TimeOptions.TimeOfDayStartMinute ?? 0, 0);
-                            startTime < endTime;
+                            // Only whole bins fit before the end time, as BinFactory makes them.
+                            startTime.AddMinutes(minutes) <= endTime;
                             startTime = startTime.AddMinutes(minutes))
                         {
-                            if (options.SelectedAggregationType == AggregationCalculationType.Sum)
-                            {
-                                var sumValue = binsContainers.FirstOrDefault().Bins.Where(b =>
-                                    b.Start.Hour == startTime.Hour && b.Start.Minute == startTime.Minute).Sum(b => b.Sum);
-                                series.DataPoints.Add(new AggregationDataPoint { Start = startTime, Value = sumValue });
-                            }
-                            else
-                            {
-                                double averageValue = 0;
-                                if (binsContainers.FirstOrDefault().Bins.Any(b =>
-                                    b.Start.Hour == startTime.Hour && b.Start.Minute == startTime.Minute))
-                                    averageValue = binsContainers.FirstOrDefault().Bins.Where(b =>
-                                            b.Start.Hour == startTime.Hour && b.Start.Minute == startTime.Minute)
-                                        .Average(b => b.Sum);
-                                series.DataPoints.Add(new AggregationDataPoint { Start = startTime, Value = averageValue });
-                            }
+                            // Each day's bin at this time of day, combined as its values allow.
+                            var binsContainer = binsContainers.FirstOrDefault();
+                            var bins = binsContainer.Bins.Where(b =>
+                                b.Start.Hour == startTime.Hour && b.Start.Minute == startTime.Minute).ToList();
+                            var value = options.SelectedAggregationType == AggregationCalculationType.Sum
+                                ? BinCombiner.Combine(bins, binsContainer.Combination)
+                                : BinCombiner.Average(bins, binsContainer.Combination);
+                            series.DataPoints.Add(new AggregationDataPoint { Start = startTime, Value = value });
                         }
                         break;
                     }
@@ -666,7 +650,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                 {
                     var bin = binsContainers[i].Bins[binIndex];
                     bin.Sum += aggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                    bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
+                    bin.Average = bin.Sum / signals.Count;
                 }
             }
         }

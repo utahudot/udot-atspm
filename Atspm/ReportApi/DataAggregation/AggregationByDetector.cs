@@ -31,7 +31,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             Detector = detector;
             this.detectorEventCountAggregationRepository = detectorEventCountAggregationRepository;
             BinsContainers = BinFactory.GetBins(options.TimeOptions);
-            LoadBins(detector, detectorAggregationMetricOptions, options);
+            // The subclass loads its bins, once it's constructed.
         }
 
 

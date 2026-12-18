@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -76,32 +75,32 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         //                                     TimePeriodOptions.SelectedBinSize + " bins";
 
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new SplitFailAggregationBySignal(this, signal, approachSplitFailAggregationRepository, options);
+                new SplitFailAggregationBySignal(this, signal, phaseNumber, approachSplitFailAggregationRepository, options);
             return splitFailAggregationBySignal.Average;
         }
 
         protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new SplitFailAggregationBySignal(this, signal, approachSplitFailAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+                new SplitFailAggregationBySignal(this, signal, phaseNumber, approachSplitFailAggregationRepository, options);
+            return splitFailAggregationBySignal.Total;
         }
 
-        protected override int GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
+        protected override double GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new SplitFailAggregationBySignal(this, signal, direction, options);
+                new SplitFailAggregationBySignal(this, signal, direction, approachSplitFailAggregationRepository, options);
             return splitFailAggregationBySignal.Average;
         }
 
         protected override double GetSumByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new SplitFailAggregationBySignal(this, signal, direction, options);
-            return splitFailAggregationBySignal.Average;
+                new SplitFailAggregationBySignal(this, signal, direction, approachSplitFailAggregationRepository, options);
+            return splitFailAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -114,7 +113,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             Location signal, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new SplitFailAggregationBySignal(this, signal, directionType, options);
+                new SplitFailAggregationBySignal(this, signal, directionType, approachSplitFailAggregationRepository, options);
             return splitFailAggregationBySignal.BinsContainers;
         }
 
@@ -127,17 +126,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<SplitFailAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new SplitFailAggregationBySignal(this, signal, approachSplitFailAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new SplitFailAggregationBySignal(this, signal, approachSplitFailAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var splitFailAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += splitFailAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, BinCombination.Sum);
             return binsContainers;
         }
 

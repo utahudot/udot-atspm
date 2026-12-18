@@ -23,5 +23,11 @@ namespace Utah.Udot.Atspm.Business.Bins
         public DateTime End { get; set; }
         public double Sum { get; set; } = 0;
         public double Average { get; set; } = 0;
+
+        /// <summary>
+        /// How much data stands behind Sum, such as a vehicle count or a number of records. Zero means
+        /// no data, which a highest, lowest or weighted average leaves out (see <see cref="BinCombination"/>).
+        /// </summary>
+        public double Weight { get; set; } = 0;
     }
 }

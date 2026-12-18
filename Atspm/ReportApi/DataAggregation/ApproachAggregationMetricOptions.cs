@@ -15,8 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -28,6 +26,31 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         protected ApproachAggregationMetricOptions(ILocationRepository locationRepository, ILogger logger) : base(locationRepository, logger)
         {
         }
+
+        // Whether the data splits an approach's protected and permissive phases. Where it doesn't,
+        // a permissive series would repeat the protected one.
+        protected virtual bool SeparatesProtectedAndPermissive => true;
+
+        // A permissive-only approach, such as a left turn without its own arrow, has protected phase 0.
+        // It stores nothing for that phase, so it isn't charted or counted in an average.
+        internal static bool HasProtectedPhase(Approach approach) =>
+            approach.ProtectedPhaseNumber != 0 || approach.PermissivePhaseNumber == null;
+
+        private bool ChartsProtected(Approach approach) => !SeparatesProtectedAndPermissive || HasProtectedPhase(approach);
+
+        // The phase an approach goes by where its data isn't split.
+        internal static int GetPrimaryPhase(Approach approach) =>
+            HasProtectedPhase(approach) ? approach.ProtectedPhaseNumber : approach.PermissivePhaseNumber.Value;
+
+        private List<int> GetPhasesToChart(Location signal) =>
+            SeparatesProtectedAndPermissive
+                ? signal.GetPhasesForSignal().Where(phaseNumber => phaseNumber != 0).ToList()
+                : signal.Approaches.Select(GetPrimaryPhase).Distinct().ToList();
+
+        private string GetSeriesName(Approach approach, bool getProtectedPhase) =>
+            SeparatesProtectedAndPermissive
+                ? GetPhaseSeriesName(approach, getProtectedPhase)
+                : GetPhaseSeriesName(approach, GetPrimaryPhase(approach));
 
         protected override List<AggregationResult> GetChartByXAxisAggregation(AggregationOptions options)
         {
@@ -184,10 +207,10 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                     var dataPoint = new AggregationDataPoint
                     {
                         Identifier = signal.LocationDescription(),
+                        // The average is this location's average bin, whatever other locations show.
                         Value = options.SelectedAggregationType == AggregationCalculationType.Sum
-                        ? binsContainers.Sum(b => b.SumValue)
-                        : Convert.ToInt32(Math.Round(binsContainers.Sum(b => b.SumValue) /
-                                                     availableDirections.Count))
+                        ? BinCombiner.Total(binsContainers)
+                        : BinCombiner.Average(binsContainers)
                     };
                     series.DataPoints.Add(dataPoint);
                 }
@@ -270,24 +293,14 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             var chart = new AggregationResult();
             var availableDirections = signal.GetAvailableDirections().ToList();
             if (availableDirections == null) return chart;
-            var seriesList = new ConcurrentBag<Series>();
-            Parallel.For(0, availableDirections.Count, i => // foreach (var signal in signals)
-            {
-                var binsContainers = GetBinsContainersByDirection(availableDirections[i], signal, options);
-                var series = CreateSeries(availableDirections[i].GetDisplayName());
-                try
-                {
-                    SetTimeAggregateSeries(series, binsContainers, options);
-                    seriesList.Add(series);
-                }
-                catch (Exception e)
-                {
-                    Debug.WriteLine(e);
-                    throw;
-                }
-            });
+            // One direction at a time: the repositories' database context can't run queries in parallel.
             foreach (var direction in availableDirections)
-                chart.Series.Add(seriesList.FirstOrDefault(s => s.Identifier == direction.GetDisplayName()));
+            {
+                var binsContainers = GetBinsContainersByDirection(direction, signal, options);
+                var series = CreateSeries(direction.GetDisplayName());
+                SetTimeAggregateSeries(series, binsContainers, options);
+                chart.Series.Add(series);
+            }
 
             return chart;
         }
@@ -296,31 +309,24 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         protected AggregationResult GetTimeOfDayXAxisApproachSeriesChart(Location signal, AggregationOptions options)
         {
             var chart = new AggregationResult();
-            var seriesList = new ConcurrentBag<Series>();
-            var approaches = signal.Approaches.ToList();
-            try
+            var seriesList = new List<Series>();
+            // One approach at a time: the repositories' database context can't run queries in parallel.
+            foreach (var approach in signal.Approaches)
             {
-
-
-                Parallel.For(0, approaches.Count, i =>
+                if (ChartsProtected(approach))
                 {
-                    var binsContainers = GetBinsContainersByApproach(approaches[i], true, options);
-                    var series = CreateSeries(GetPhaseSeriesName(approaches[i], true));
+                    var binsContainers = GetBinsContainersByApproach(approach, true, options);
+                    var series = CreateSeries(GetSeriesName(approach, true));
                     SetTimeAggregateSeries(series, binsContainers, options);
                     seriesList.Add(series);
-                    if (approaches[i].PermissivePhaseNumber != null)
-                    {
-                        var permissiveBinsContainers = GetBinsContainersByApproach(approaches[i], false, options);
-                        var permissiveSeries = CreateSeries(GetPhaseSeriesName(approaches[i], false));
-                        SetTimeAggregateSeries(permissiveSeries, permissiveBinsContainers, options);
-                        seriesList.Add(permissiveSeries);
-                        i++;
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                throw;
+                }
+                if (SeparatesProtectedAndPermissive && approach.PermissivePhaseNumber != null)
+                {
+                    var permissiveBinsContainers = GetBinsContainersByApproach(approach, false, options);
+                    var permissiveSeries = CreateSeries(GetSeriesName(approach, false));
+                    SetTimeAggregateSeries(permissiveSeries, permissiveBinsContainers, options);
+                    seriesList.Add(permissiveSeries);
+                }
             }
             var orderedSeries = seriesList.OrderBy(s => s.Identifier).ToList();
             foreach (var series in orderedSeries)
@@ -334,7 +340,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             var seriesList = new List<Series>();
             var availablePhaseNumbers = new List<int>();
             foreach (var signal in signals)
-                availablePhaseNumbers.AddRange(signal.GetPhasesForSignal());
+                availablePhaseNumbers.AddRange(GetPhasesToChart(signal));
             availablePhaseNumbers = availablePhaseNumbers.Distinct().ToList();
             foreach (var phaseNumber in availablePhaseNumbers)
             {
@@ -354,9 +360,10 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                 var dataPoint = new AggregationDataPoint
                 {
                     Identifier = signal.LocationDescription(),
+                    // The average is the average bin, not the average container total.
                     Value = options.SelectedAggregationType == AggregationCalculationType.Sum
-                    ? binsContainers.Sum(b => b.SumValue)
-                    : binsContainers.Average(b => b.SumValue)
+                    ? BinCombiner.Total(binsContainers)
+                    : BinCombiner.Average(binsContainers)
                 };
                 series.DataPoints.Add(dataPoint);
             }
@@ -377,30 +384,30 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             var series = CreateSeries(signal.LocationDescription());
             foreach (var approach in signal.Approaches)
             {
-                var binsContainers = GetBinsContainersByApproach(approach, true, options);
+                var binsContainers = ChartsProtected(approach) ? GetBinsContainersByApproach(approach, true, options) : null;
                 if (binsContainers != null && binsContainers.Any())
                 {
                     var dataPoint = new AggregationDataPoint();
                     if (options.SelectedAggregationType == AggregationCalculationType.Sum)
-                        dataPoint.Value = binsContainers.FirstOrDefault().SumValue;
+                        dataPoint.Value = BinCombiner.Total(binsContainers);
                     else
-                        dataPoint.Value = binsContainers.FirstOrDefault().AverageValue;
+                        dataPoint.Value = BinCombiner.Average(binsContainers);
 
-                    dataPoint.Identifier = GetPhaseSeriesName(approach, true);
+                    dataPoint.Identifier = GetSeriesName(approach, true);
                     series.DataPoints.Add(dataPoint);
                 }
 
-                if (approach.PermissivePhaseNumber != null)
+                if (SeparatesProtectedAndPermissive && approach.PermissivePhaseNumber != null)
                 {
                     var binsContainers2 = GetBinsContainersByApproach(approach, false, options);
                     if (binsContainers2 != null && binsContainers2.Any())
                     {
                         var dataPoint2 = new AggregationDataPoint();
                         if (options.SelectedAggregationType == AggregationCalculationType.Sum)
-                            dataPoint2.Value = binsContainers2.FirstOrDefault().SumValue;
+                            dataPoint2.Value = BinCombiner.Total(binsContainers2);
                         else
-                            dataPoint2.Value = binsContainers2.FirstOrDefault().AverageValue;
-                        dataPoint2.Identifier = GetPhaseSeriesName(approach, false);
+                            dataPoint2.Value = BinCombiner.Average(binsContainers2);
+                        dataPoint2.Identifier = GetSeriesName(approach, false);
                         series.DataPoints.Add(dataPoint2);
                     }
                 }
@@ -419,7 +426,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         public Series GetPhaseXAxisPhaseSeries(Location signal, AggregationOptions options)
         {
             var series = CreateSeries(signal.LocationDescription());
-            var phaseNumbers = signal.GetPhasesForSignal();
+            var phaseNumbers = GetPhasesToChart(signal);
             foreach (var phaseNumber in phaseNumbers)
             {
                 var dataPoint = new AggregationDataPoint();
@@ -439,9 +446,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             var i = 1;
             foreach (var approach in signal.Approaches)
             {
-                GetApproachTimeSeriesByProtectedPermissive(chart, approach, true, options);
-                i++;
-                if (approach.PermissivePhaseNumber != null)
+                if (ChartsProtected(approach))
+                {
+                    GetApproachTimeSeriesByProtectedPermissive(chart, approach, true, options);
+                    i++;
+                }
+                if (SeparatesProtectedAndPermissive && approach.PermissivePhaseNumber != null)
                 {
                     GetApproachTimeSeriesByProtectedPermissive(chart, approach, false, options);
                     i++;
@@ -451,11 +461,11 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         }
 
         // Names the protected and permissive phases of one approach apart, e.g. "NBT - PH 2" and "NBT - PH 5".
-        internal static string GetPhaseSeriesName(Approach approach, bool getProtectedPhase)
-        {
-            return approach.Description + " - PH "
-                + (getProtectedPhase ? approach.ProtectedPhaseNumber.ToString() : approach.PermissivePhaseNumber.Value.ToString());
-        }
+        internal static string GetPhaseSeriesName(Approach approach, bool getProtectedPhase) =>
+            GetPhaseSeriesName(approach, getProtectedPhase ? approach.ProtectedPhaseNumber : approach.PermissivePhaseNumber.Value);
+
+        private static string GetPhaseSeriesName(Approach approach, int phaseNumber) =>
+            approach.Description + " - PH " + phaseNumber;
 
         private void GetApproachTimeSeriesByProtectedPermissive(AggregationResult chart, Approach approach,
             bool getProtectedPhase, AggregationOptions options)
@@ -467,7 +477,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         private Series GetTimeXAxisPhaseSeries(Approach approach, bool getProtectedPhase, AggregationOptions options)
         {
             var binsContainers = GetBinsContainersByApproach(approach, getProtectedPhase, options);
-            var series = CreateSeries(GetPhaseSeriesName(approach, getProtectedPhase));
+            var series = CreateSeries(GetSeriesName(approach, getProtectedPhase));
             if ((options.TimeOptions.SelectedBinSize == TimeOptions.BinSize.Month ||
                  options.TimeOptions.SelectedBinSize == TimeOptions.BinSize.Year) &&
                 options.TimeOptions.TimeOption == TimeOptions.TimePeriodOptions.TimePeriod)
@@ -491,9 +501,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         }
 
         protected abstract List<BinsContainer> GetBinsContainersByApproach(Approach approach, bool getprotectedPhase, AggregationOptions options);
-        protected abstract int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
+        protected abstract double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
         protected abstract double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
-        protected abstract int GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options);
+        protected abstract double GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options);
         protected abstract double GetSumByDirection(Location signal, DirectionTypes direction, AggregationOptions options);
         protected abstract List<BinsContainer> GetBinsContainersByDirection(DirectionTypes directionType, Location signal, AggregationOptions options);
         protected abstract List<BinsContainer> GetBinsContainersByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);

@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -39,21 +38,21 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             this.detectorEventCountAggregationRepository = detectorEventCountAggregationRepository;
         }
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var detectorAggregationBySignal =
-                new DetectorAggregationBySignal(this, signal, detectorEventCountAggregationRepository, options);
+                new DetectorAggregationBySignal(this, signal, phaseNumber, detectorEventCountAggregationRepository, options);
             return detectorAggregationBySignal.Average;
         }
 
         protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var detectorAggregationBySignal =
-                new DetectorAggregationBySignal(this, signal, detectorEventCountAggregationRepository, options);
+                new DetectorAggregationBySignal(this, signal, phaseNumber, detectorEventCountAggregationRepository, options);
             return detectorAggregationBySignal.Total;
         }
 
-        protected override int GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
+        protected override double GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var detectorAggregationBySignal =
                 new DetectorAggregationBySignal(this, signal, direction, detectorEventCountAggregationRepository, options);
@@ -90,17 +89,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<DetectorAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new DetectorAggregationBySignal(this, signal, detectorEventCountAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new DetectorAggregationBySignal(this, signal, detectorEventCountAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var splitFailAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += splitFailAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, BinCombination.Sum);
             return binsContainers;
         }
 

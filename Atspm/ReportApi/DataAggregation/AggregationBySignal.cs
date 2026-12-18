@@ -24,23 +24,16 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public double Total
         {
-            get { return BinsContainers.Sum(c => c.SumValue); }
+            get { return BinCombiner.Total(BinsContainers); }
         }
 
         public List<BinsContainer> BinsContainers { get; protected set; }
         public List<SignalEventCountAggregation> SignalEventCountAggregations { get; set; }
 
-        public int Average
+        // The average bin across every container.
+        public double Average
         {
-            get
-            {
-                if (BinsContainers.Count > 1)
-                    return Convert.ToInt32(Math.Round(BinsContainers.Average(b => b.SumValue)));
-                double numberOfBins = 0;
-                foreach (var binsContainer in BinsContainers)
-                    numberOfBins += binsContainer.Bins.Count;
-                return numberOfBins > 0 ? Convert.ToInt32(Math.Round(Total / numberOfBins)) : 0;
-            }
+            get { return BinCombiner.Average(BinsContainers); }
         }
 
         public AggregationBySignal(SignalAggregationMetricOptions signalAggregationMetricOptions, Location signal, AggregationOptions options)

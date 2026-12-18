@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -55,78 +54,39 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             int dataType, AggregationOptions options)
         {
             var dataTypeEnum = (PedDataTypes)dataType;
-            var pedAggs = phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Where(a => a.PhaseNumber == phaseNumber);
-            if (pedAggs != null)
+            var pedAggs = phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End)
+                .Where(a => a.PhaseNumber == phaseNumber)
+                // Approaches that share a phase each store the same record for it, so it counts once.
+                // A pedestrian overlap with the same number stores different values, so only exact repeats go.
+                .DistinctBy(a => (a.Start, a.PedCycles, a.PedDelay, a.MinPedDelay, a.MaxPedDelay, a.PedRequests))
+                .ToList();
+            var combination = PhasePedAggregationOptions.CombinationFor(dataType);
+            BinsContainers = BinsContainers.Select(binsContainer => new BinsContainer(binsContainer.Start, binsContainer.End)
             {
-                var concurrentBinContainers = new ConcurrentBag<BinsContainer>();
-                //foreach (var binsContainer in binsContainers)
-                Parallel.ForEach(BinsContainers, binsContainer =>
+                Combination = combination,
+                Bins = binsContainer.Bins.Select(bin =>
                 {
-                    var tempBinsContainer =
-                        new BinsContainer(binsContainer.Start, binsContainer.End);
-                    var concurrentBins = new ConcurrentBag<Bin>();
-                    //foreach (var bin in binsContainer.Bins)
-                    Parallel.ForEach(binsContainer.Bins, bin =>
+                    var records = pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End).ToList();
+                    // Delays can't be added: the highest and lowest come from the records with a delay,
+                    // and the weight is how many records had one.
+                    var delays = dataTypeEnum switch
                     {
-                        if (pedAggs.Any(s => s.Start >= bin.Start && s.Start < bin.End))
-                        {
-                            var pedAggCount = 0;
-                            switch (dataTypeEnum)
-                            {
-                                case PedDataTypes.PedCycles:
-                                    pedAggCount =
-                                        pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.PedCycles);
-                                    break;
-                                case PedDataTypes.PedDelaySum:
-                                    pedAggCount =
-                                        (int)pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.PedDelay);
-                                    break;
-                                case PedDataTypes.MinPedDelay:
-                                    pedAggCount =
-                                        (int)pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.MinPedDelay);
-                                    break;
-                                case PedDataTypes.MaxPedDelay:
-                                    pedAggCount =
-                                        (int)pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.MaxPedDelay);
-                                    break;
-                                case PedDataTypes.PedRequests:
-                                    pedAggCount =
-                                        pedAggs.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.PedRequests);
-                                    break;
-                                default:
-
-                                    throw new Exception("Unknown Aggregate Data Type for Split Failure");
-                            }
-
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = pedAggCount,
-                                Average = pedAggCount
-                            });
-                        }
-                        else
-                        {
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = 0,
-                                Average = 0
-                            });
-                        }
-                    });
-                    tempBinsContainer.Bins = concurrentBins.OrderBy(c => c.Start).ToList();
-                    concurrentBinContainers.Add(tempBinsContainer);
-                });
-                BinsContainers = concurrentBinContainers.OrderBy(b => b.Start).ToList();
-            }
+                        PedDataTypes.MaxPedDelay => records.Select(s => s.MaxPedDelay).Where(delay => delay > 0).ToList(),
+                        PedDataTypes.MinPedDelay => records.Select(s => s.MinPedDelay).Where(delay => delay > 0).ToList(),
+                        _ => new List<double>()
+                    };
+                    var value = dataTypeEnum switch
+                    {
+                        PedDataTypes.PedCycles => records.Sum(s => s.PedCycles),
+                        PedDataTypes.PedDelaySum => records.Sum(s => s.PedDelay),
+                        PedDataTypes.MinPedDelay => delays.DefaultIfEmpty(0).Min(),
+                        PedDataTypes.MaxPedDelay => delays.DefaultIfEmpty(0).Max(),
+                        PedDataTypes.PedRequests => records.Sum(s => s.PedRequests),
+                        _ => throw new Exception("Unknown Aggregate Data Type for Pedestrian Delay")
+                    };
+                    return new Bin { Start = bin.Start, End = bin.End, Sum = value, Average = value, Weight = delays.Count };
+                }).ToList()
+            }).ToList();
         }
 
     }

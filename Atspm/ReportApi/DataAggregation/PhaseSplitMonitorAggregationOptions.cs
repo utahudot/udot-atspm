@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -77,21 +76,27 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         protected override List<int> GetAvailablePhaseNumbers(Location signal, AggregationOptions options)
         {
-            return phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Distinct().ToList();
+            return phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Where(IsPhase).Distinct().ToList();
         }
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        // Percentile splits can't be added: they are averaged over the records that have one.
+        internal static BinCombination CombinationFor(int dataType) =>
+            (SplitMonitorDataTypes)dataType == SplitMonitorDataTypes.EightyFifthPercentileSplit
+                ? BinCombination.WeightedAverage
+                : BinCombination.Sum;
+
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
-            var splitFailAggregationBySignal =
-                new PhaseSplitMonitorAggregationBySignal(this, signal, phaseSplitMonitorAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            var splitMonitorAggregationBySignal =
+                new PhaseSplitMonitorAggregationBySignal(this, signal, phaseNumber, phaseSplitMonitorAggregationRepository, options);
+            return splitMonitorAggregationBySignal.Average;
         }
 
-        protected override int GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
-            var splitFailAggregationBySignal =
-                new PhaseSplitMonitorAggregationBySignal(this, signal, phaseSplitMonitorAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            var splitMonitorAggregationBySignal =
+                new PhaseSplitMonitorAggregationBySignal(this, signal, phaseNumber, phaseSplitMonitorAggregationRepository, options);
+            return splitMonitorAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -110,17 +115,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<PhaseSplitMonitorAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new PhaseSplitMonitorAggregationBySignal(this, signal, phaseSplitMonitorAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new PhaseSplitMonitorAggregationBySignal(this, signal, phaseSplitMonitorAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var splitFailAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += splitFailAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, CombinationFor(options.DataType));
             return binsContainers;
         }
 

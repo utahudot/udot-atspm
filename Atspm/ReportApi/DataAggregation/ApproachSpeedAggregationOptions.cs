@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -80,32 +79,41 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         //                                     TimePeriodOptions.SelectedBinSize + " bins";
 
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        // Speed records have no protected or permissive split.
+        protected override bool SeparatesProtectedAndPermissive => false;
+
+        // Speeds can't be added: they are averaged, weighted by vehicle count. Speed Volume is added.
+        internal static BinCombination CombinationFor(int dataType) =>
+            (SpeedAggregationDataTypes)dataType == SpeedAggregationDataTypes.SpeedVolume
+                ? BinCombination.Sum
+                : BinCombination.WeightedAverage;
+
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var speedAggregationBySignal =
-                new SpeedAggregationBySignal(this, signal, approachSpeedAggregationRepository, options);
+                new SpeedAggregationBySignal(this, signal, phaseNumber, approachSpeedAggregationRepository, options);
             return speedAggregationBySignal.Average;
         }
 
         protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var speedAggregationBySignal =
-                new SpeedAggregationBySignal(this, signal, approachSpeedAggregationRepository, options);
-            return speedAggregationBySignal.Average;
+                new SpeedAggregationBySignal(this, signal, phaseNumber, approachSpeedAggregationRepository, options);
+            return speedAggregationBySignal.Total;
         }
 
-        protected override int GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
+        protected override double GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var speedAggregationBySignal =
-                new SpeedAggregationBySignal(this, signal, direction, options);
+                new SpeedAggregationBySignal(this, signal, direction, approachSpeedAggregationRepository, options);
             return speedAggregationBySignal.Average;
         }
 
         protected override double GetSumByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var speedAggregationBySignal =
-                new SpeedAggregationBySignal(this, signal, direction, options);
-            return speedAggregationBySignal.Average;
+                new SpeedAggregationBySignal(this, signal, direction, approachSpeedAggregationRepository, options);
+            return speedAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -118,7 +126,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             Location signal, AggregationOptions options)
         {
             var speedAggregationBySignal =
-                new SpeedAggregationBySignal(this, signal, directionType, options);
+                new SpeedAggregationBySignal(this, signal, directionType, approachSpeedAggregationRepository, options);
             return speedAggregationBySignal.BinsContainers;
         }
 
@@ -131,17 +139,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<SpeedAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new SpeedAggregationBySignal(this, signal, approachSpeedAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new SpeedAggregationBySignal(this, signal, approachSpeedAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var speedAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += speedAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, CombinationFor(options.DataType));
             return binsContainers;
         }
 

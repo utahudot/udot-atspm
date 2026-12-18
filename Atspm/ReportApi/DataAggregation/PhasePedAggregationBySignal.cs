@@ -52,33 +52,16 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             LoadBins(null, null, options);
         }
 
-        protected override void LoadBins(SignalAggregationMetricOptions signalAggregationMetricOptions, Location signal, AggregationOptions options)
-        {
-            for (var i = 0; i < BinsContainers.Count; i++)
-                for (var binIndex = 0; binIndex < BinsContainers[i].Bins.Count; binIndex++)
-                {
-                    var bin = BinsContainers[i].Bins[binIndex];
-                    foreach (var approachSplitFailAggregationContainer in PedAggregations)
-                    {
-                        bin.Sum += approachSplitFailAggregationContainer.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = PedAggregations.Count > 0 ? bin.Sum / PedAggregations.Count : 0;
-                    }
-                }
-        }
+        protected override void LoadBins(SignalAggregationMetricOptions signalAggregationMetricOptions, Location signal, AggregationOptions options) =>
+            CombinePhases(options);
 
-        protected override void LoadBins(ApproachAggregationMetricOptions? approachAggregationMetricOptions, Location? signal, AggregationOptions options)
-        {
-            for (var i = 0; i < BinsContainers.Count; i++)
-            {
-                for (var binIndex = 0; binIndex < BinsContainers[i].Bins.Count; binIndex++)
-                {
-                    var bin = BinsContainers[i].Bins[binIndex];
-                    foreach (var approachSplitFailAggregationContainer in PedAggregations)
-                        bin.Sum += approachSplitFailAggregationContainer.BinsContainers[i].Bins[binIndex].Sum;
-                    bin.Average = PedAggregations.Count > 0 ? bin.Sum / PedAggregations.Count : 0;
-                }
-            }
-        }
+        protected override void LoadBins(ApproachAggregationMetricOptions? approachAggregationMetricOptions, Location? signal, AggregationOptions options) =>
+            CombinePhases(options);
+
+        // Counts and delay totals are added across phases; the highest and lowest delays are not.
+        private void CombinePhases(AggregationOptions options) =>
+            BinCombiner.Merge(BinsContainers, PedAggregations.Select(p => p.BinsContainers).ToList(),
+                PhasePedAggregationOptions.CombinationFor(options.DataType));
 
         private void GetPhasePedAggregationContainersForAllPhases(
             PhasePedAggregationOptions phasePedAggregationOptions, Location signal, AggregationOptions options)
@@ -100,7 +83,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         private List<int> GetAvailablePhasesForSignal(PhasePedAggregationOptions phasePedAggregationOptions, Location signal, AggregationOptions options)
         {
-            var availablePhases = phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(x => x.PhaseNumber).Distinct().ToList();
+            var availablePhases = phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(x => x.PhaseNumber).Where(PhaseAggregationMetricOptions.IsPhase).Distinct().ToList();
             return availablePhases;
         }
 

@@ -50,33 +50,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             this.phaseCycleAggregationRepository = phaseCycleAggregationRepository;
             ApproachCycles = new List<PhaseCycleAggregationByApproach>();
-            foreach (var approach in signal.Approaches)
-                if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
-                    ApproachCycles.Add(
-                        new PhaseCycleAggregationByApproach(
-                            approach,
-                            phaseCycleAggregationOptions,
-                            options.Start,
-                            options.End,
-                            true,
-                            options.DataType,
-                            phaseCycleAggregationRepository,
-                            options
-                            ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachCycles.Add(
-                            new PhaseCycleAggregationByApproach(
-                                approach,
-                                phaseCycleAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                phaseCycleAggregationRepository,
-                                options
-                                ));
-                }
+            foreach (var approach in OnePerPhase(signal.Approaches.Where(a => ApproachAggregationMetricOptions.GetPrimaryPhase(a) == phaseNumber)))
+                ApproachCycles.Add(
+                    new PhaseCycleAggregationByApproach(
+                        approach,
+                        phaseCycleAggregationOptions,
+                        options.Start,
+                        options.End,
+                        true,
+                        options.DataType,
+                        phaseCycleAggregationRepository,
+                        options
+                        ));
             LoadBins(null, null, options);
         }
 
@@ -90,32 +75,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             this.phaseCycleAggregationRepository = phaseCycleAggregationRepository;
             ApproachCycles = new List<PhaseCycleAggregationByApproach>();
-            foreach (var approach in signal.Approaches)
-                if (approach.DirectionTypeId == direction)
-                {
-                    ApproachCycles.Add(
-                        new PhaseCycleAggregationByApproach(
-                            approach,
-                            phaseCycleAggregationOptions,
-                            options.Start,
-                            options.End,
-                            true,
-                            options.DataType,
-                            phaseCycleAggregationRepository,
-                            options
-                            ));
-                    if (approach.PermissivePhaseNumber != null)
-                        ApproachCycles.Add(
-                            new PhaseCycleAggregationByApproach(
-                                approach,
-                                phaseCycleAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                phaseCycleAggregationRepository, options
-                                ));
-                }
+            foreach (var approach in OnePerPhase(signal.Approaches.Where(a => a.DirectionTypeId == direction)))
+                ApproachCycles.Add(
+                    new PhaseCycleAggregationByApproach(
+                        approach,
+                        phaseCycleAggregationOptions,
+                        options.Start,
+                        options.End,
+                        true,
+                        options.DataType,
+                        phaseCycleAggregationRepository,
+                        options
+                        ));
             LoadBins(null, null, options);
         }
 
@@ -150,13 +121,17 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         }
 
 
+        // Each approach stores its protected phase's cycles, so approaches that share one store the same values
+        // and it counts once. A permissive-only approach stores none.
+        private static IEnumerable<Approach> OnePerPhase(IEnumerable<Approach> approaches) =>
+            approaches.Where(ApproachAggregationMetricOptions.HasProtectedPhase).DistinctBy(a => a.ProtectedPhaseNumber);
+
         private void GetApproachCycleAggregationContainersForAllApporaches(
             PhaseCycleAggregationOptions phaseCycleAggregationOptions,
             Location signal,
             AggregationOptions options)
         {
-            foreach (var approach in signal.Approaches)
-            {
+            foreach (var approach in OnePerPhase(signal.Approaches))
                 ApproachCycles.Add(
                     new PhaseCycleAggregationByApproach(
                         approach,
@@ -168,19 +143,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                         phaseCycleAggregationRepository,
                         options
                         ));
-                if (approach.PermissivePhaseNumber != null)
-                    ApproachCycles.Add(
-                        new PhaseCycleAggregationByApproach(
-                            approach,
-                            phaseCycleAggregationOptions,
-                            options.Start,
-                            options.End,
-                            false,
-                            options.DataType,
-                            phaseCycleAggregationRepository,
-                            options
-                            ));
-            }
         }
 
 

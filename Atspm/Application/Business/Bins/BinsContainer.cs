@@ -27,15 +27,20 @@ namespace Utah.Udot.Atspm.Business.Bins
 
         public List<Bin> Bins { get; set; } = new List<Bin>();
 
+        /// <summary>
+        /// How the bins' values combine: added, unless they are values that can't be added.
+        /// </summary>
+        public BinCombination Combination { get; set; } = BinCombination.Sum;
+
         public double SumValue
         {
-            get { return Bins.Sum(b => b.Sum); }
+            get { return BinCombiner.Combine(Bins, Combination); }
         }
 
-        public int AverageValue
+        public double AverageValue
         {
             // No bins, as when no chosen day falls in the range, averages to zero instead of throwing.
-            get { return Bins.Count == 0 ? 0 : Convert.ToInt32(Math.Round(Bins.Average(b => b.Sum))); }
+            get { return BinCombiner.Average(Bins, Combination); }
         }
 
         public DateTime Start { get; set; }

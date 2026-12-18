@@ -57,6 +57,19 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.Bins
         }
 
         [Fact]
+        public void GetValidationError_WindowShorterThanABin()
+        {
+            // 07:00 to 07:30 holds no whole hour bin.
+            var options = WeekdayMornings();
+            options.TimeOfDayStartHour = 7;
+            options.TimeOfDayEndHour = 7;
+            options.TimeOfDayEndMinute = 30;
+
+            Assert.Equal("The time between the start and end time of day must be at least one bin long.",
+                options.GetValidationError());
+        }
+
+        [Fact]
         public void GetValidationError_EndNotAfterStart()
         {
             var options = WeekdayMornings();

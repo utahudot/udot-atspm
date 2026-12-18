@@ -15,8 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
-
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
     public class SpeedAggregationByApproach : AggregationByApproach
@@ -52,81 +50,26 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                 .GetAggregationsBetweenDates(approach.Location.LocationIdentifier, options.Start, options.End)
                 .Where(a => a.ApproachId == approach.Id)
                 .ToList();
-            if (speedAggregations != null)
+            var combination = ApproachSpeedAggregationOptions.CombinationFor(dataType);
+            BinsContainers = BinsContainers.Select(binsContainer => new BinsContainer(binsContainer.Start, binsContainer.End)
             {
-                var concurrentBinContainers = new ConcurrentBag<BinsContainer>();
-                //foreach (var binsContainer in binsContainers)
-                Parallel.ForEach(BinsContainers, binsContainer =>
+                Combination = combination,
+                Bins = binsContainer.Bins.Select(bin =>
                 {
-                    var tempBinsContainer =
-                        new BinsContainer(binsContainer.Start, binsContainer.End);
-                    var concurrentBins = new ConcurrentBag<Bin>();
-                    //foreach (var bin in binsContainer.Bins)
-                    Parallel.ForEach(binsContainer.Bins, bin =>
+                    var records = speedAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End).ToList();
+                    // Speeds can't be added, so each is averaged over its records, weighted by vehicle count.
+                    double volume = records.Sum(s => s.SpeedVolume);
+                    var value = dataTypeEnum switch
                     {
-                        if (speedAggregations.Any(s => s.Start >= bin.Start && s.Start < bin.End))
-                        {
-                            double speedAggregationCount = 0;
-                            switch (dataTypeEnum)
-                            {
-                                case SpeedAggregationDataTypes.AverageSpeed:
-                                    if (speedAggregations.Any(s =>
-                                        s.Start >= bin.Start && s.Start < bin.End))
-                                    {
-                                        double summedSpeed = speedAggregations.Where(s =>
-                                                s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.SummedSpeed);
-                                        double summedVolume = speedAggregations.Where(s =>
-                                                s.Start >= bin.Start && s.Start < bin.End)
-                                                .Sum(s => s.SpeedVolume);
-                                        if (summedVolume > 0)
-                                            speedAggregationCount = summedSpeed / summedVolume;
-                                    }
-                                    break;
-                                case SpeedAggregationDataTypes.SpeedVolume:
-                                    speedAggregationCount =
-                                        speedAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.SpeedVolume);
-                                    break;
-                                case SpeedAggregationDataTypes.Percentile85Speed:
-                                    speedAggregationCount =
-                                        speedAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.Speed85th);
-                                    break;
-                                case SpeedAggregationDataTypes.Percentile15Speed:
-                                    speedAggregationCount =
-                                        speedAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.Speed15th);
-                                    break;
-                                default:
-
-                                    throw new Exception("Unknown Aggregate Data Type for Split Failure");
-                            }
-
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = Convert.ToInt32(Math.Round(speedAggregationCount)),
-                                Average = speedAggregationCount
-                            });
-                        }
-                        else
-                        {
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = 0,
-                                Average = 0
-                            });
-                        }
-                    });
-                    tempBinsContainer.Bins = concurrentBins.OrderBy(c => c.Start).ToList();
-                    concurrentBinContainers.Add(tempBinsContainer);
-                });
-                BinsContainers = concurrentBinContainers.OrderBy(b => b.Start).ToList();
-            }
+                        SpeedAggregationDataTypes.AverageSpeed => volume > 0 ? records.Sum(s => (double)s.SummedSpeed) / volume : 0,
+                        SpeedAggregationDataTypes.SpeedVolume => volume,
+                        SpeedAggregationDataTypes.Percentile85Speed => volume > 0 ? records.Sum(s => (double)s.Speed85th * s.SpeedVolume) / volume : 0,
+                        SpeedAggregationDataTypes.Percentile15Speed => volume > 0 ? records.Sum(s => (double)s.Speed15th * s.SpeedVolume) / volume : 0,
+                        _ => throw new Exception("Unknown Aggregate Data Type for Approach Speed")
+                    };
+                    return new Bin { Start = bin.Start, End = bin.End, Sum = value, Average = value, Weight = volume };
+                }).ToList()
+            }).ToList();
         }
 
     }

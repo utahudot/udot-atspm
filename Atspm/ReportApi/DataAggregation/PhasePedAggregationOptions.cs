@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -76,21 +75,29 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         protected override List<int> GetAvailablePhaseNumbers(Location signal, AggregationOptions options)
         {
-            return phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Distinct().ToList();
+            return phasePedAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Where(IsPhase).Distinct().ToList();
         }
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        // The highest and lowest delays can't be added: they combine as the highest and the lowest.
+        internal static BinCombination CombinationFor(int dataType) => (PedDataTypes)dataType switch
         {
-            var splitFailAggregationBySignal =
-                new PhasePedAggregationBySignal(this, signal, phasePedAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            PedDataTypes.MaxPedDelay => BinCombination.Max,
+            PedDataTypes.MinPedDelay => BinCombination.Min,
+            _ => BinCombination.Sum
+        };
+
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        {
+            var pedAggregationBySignal =
+                new PhasePedAggregationBySignal(this, signal, phaseNumber, phasePedAggregationRepository, options);
+            return pedAggregationBySignal.Average;
         }
 
-        protected override int GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
-            var splitFailAggregationBySignal =
-                new PhasePedAggregationBySignal(this, signal, phasePedAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            var pedAggregationBySignal =
+                new PhasePedAggregationBySignal(this, signal, phaseNumber, phasePedAggregationRepository, options);
+            return pedAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -109,17 +116,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<PhasePedAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new PhasePedAggregationBySignal(this, signal, phasePedAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new PhasePedAggregationBySignal(this, signal, phasePedAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var phasePedAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += phasePedAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, CombinationFor(options.DataType));
             return binsContainers;
         }
 
