@@ -22,11 +22,15 @@ export function findPermissiveReview(review: PermissiveReview, observed: boolean
       Number(turn.protectedPhaseNumber) !== phaseNumber ||
       (observed && Number(turn.permissivePhaseNumber) > 0)) return null
 
+  const current = Number(turn.permissivePhaseNumber)
+  const hasCurrent = current > 0
+  const currentLabel = turn.isPermissivePhaseOverlap ? 'overlap' : 'phase'
   const options = permissiveConversion.options.filter(option =>
+    (turn.isPermissivePhaseOverlap || option.phaseNumber !== current) &&
     approaches.some(a => a.id === option.approachId && !a.isNew &&
       !a.isProtectedPhaseOverlap && Number(a.protectedPhaseNumber) === option.phaseNumber)
   )
-  return options.length ? { turn, options } : null
+  return hasCurrent || options.length ? { turn, options, current, hasCurrent, currentLabel } : null
 }
 
 export default function PermissiveReviewButton({ review, observed, approaches, onApply }: Props) {
@@ -39,21 +43,25 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
   const found = findPermissiveReview(review, observed, approaches)
   if (!found) return null
 
-  const { turn, options } = found
+  const { turn, options, current, hasCurrent, currentLabel } = found
   const useOpposing = mode === 'both' && permissiveConversion.fyaDetected
   const defaultId = useOpposing
     ? permissiveConversion.opposingApproachId
     : permissiveConversion.defaultApproachId
-  const throughId = overrideId ?? String(defaultId ?? '')
-  const selected = options.find(option => String(option.approachId) === throughId)
+  const choice = overrideId ?? (hasCurrent ? 'current' : String(defaultId ?? ''))
+  const keepCurrent = hasCurrent && choice === 'current'
+  const selected = options.find(option => String(option.approachId) === choice)
+  const canApply = !!mode && (keepCurrent || !!selected)
   const apply = () => {
-    if (!selected || !mode) return
+    if (!canApply) return
     onApply({
       ...turn,
       protectedPhaseNumber: mode === 'both' ? phaseNumber : 0,
       isProtectedPhaseOverlap: false,
-      permissivePhaseNumber: selected.phaseNumber,
-      isPermissivePhaseOverlap: false,
+      ...(selected && {
+        permissivePhaseNumber: selected.phaseNumber,
+        isPermissivePhaseOverlap: false,
+      }),
     })
     setOpen(false)
     addNotification({ title: 'Save the approach to apply the phase changes.', type: 'info' })
@@ -86,6 +94,11 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
                 ? ' Confirm that the flashing yellow arrow applies to this turn.'
                 : ' Confirm the signal operation before choosing.'}
             </Alert>
+            {hasCurrent && (
+              <Typography>
+                Current permissive assignment: {currentLabel} {current}. Selecting another phase will replace it.
+              </Typography>
+            )}
             <RadioGroup
               aria-label="Left-turn operation"
               value={mode}
@@ -101,10 +114,11 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
               select
               label="Permissive phase"
               disabled={!mode}
-              helperText={mode && !selected ? 'Choose a through phase to continue.' : undefined}
-              value={mode && selected ? throughId : ''}
+              helperText={mode && !canApply ? 'Choose a through phase to continue.' : undefined}
+              value={canApply ? choice : ''}
               onChange={event => setOverrideId(event.target.value)}
             >
+              {hasCurrent && <MenuItem value="current">Keep current {currentLabel} {current}</MenuItem>}
               {options.map(option => (
                 <MenuItem key={option.approachId} value={String(option.approachId)}>
                   Phase {option.phaseNumber} · {option.description}
@@ -115,7 +129,7 @@ export default function PermissiveReviewButton({ review, observed, approaches, o
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="contained" disabled={!mode || !selected} onClick={apply}>Apply</Button>
+          <Button variant="contained" disabled={!canApply} onClick={apply}>Apply</Button>
         </DialogActions>
       </Dialog>
     </>

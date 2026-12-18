@@ -549,7 +549,7 @@ test('locking one-to-one phases copies the phase and detector without patching t
   })
 })
 
-test('one-to-one displays a typed phase and preserves the stored pedestrian fields on save', async ({ page }) => {
+test('one-to-one saves the displayed phase and preserves custom pedestrian detectors', async ({ page }) => {
   const scenario = structuredClone(approachScenarios.find(s => s.name === 'Convert SBL PH1 to permissive')!)
   const through = scenario.location.approaches.find(a => a.description === 'SBT PH6')!
   Object.assign(through, { pedestrianDetectors: '1', isPedestrianPhaseOverlap: true })
@@ -568,10 +568,33 @@ test('one-to-one displays a typed phase and preserves the stored pedestrian fiel
   await expect(page.getByRole('table', { name: 'edit approach table' }).getByText('16', { exact: true })).toHaveCount(2)
   await card.getByRole('button', { name: 'save approach', exact: true }).click()
   await expect.poll(() => state.writes[0]).toMatchObject({
-    id: through.id, protectedPhaseNumber: 16, pedestrianPhaseNumber: 6, pedestrianDetectors: '1',
+    id: through.id, protectedPhaseNumber: 16, pedestrianPhaseNumber: 16, pedestrianDetectors: '1',
     isPedestrianPhaseOverlap: true,
   })
 })
+
+for (const overlap of [false, true]) {
+  const assignment = overlap ? 'overlap 6' : 'phase 6'
+  test(`FYA review keeps the configured permissive ${assignment} on save`, async ({ page }) => {
+    const scenario = structuredClone(approachScenarios.find(s => s.name === 'Convert SBL PH1 to permissive')!)
+    const left = scenario.location.approaches.find(a => a.id === 11)!
+    Object.assign(left, { permissivePhaseNumber: 6, isPermissivePhaseOverlap: overlap })
+    scenario.expected.missingPhaseAssignments[0].permissiveConversion!.fyaDetected = true
+    const state = await openScenario(page, 0, false, scenario)
+    await page.getByRole('button', { name: 'Review permissive operation' }).click()
+    const review = page.getByRole('dialog', { name: 'Review permissive operation' })
+    await review.getByRole('radio', { name: /Protected\/permissive/ }).check()
+    await expect(review.getByRole('combobox')).toContainText('Keep current ' + assignment)
+    await review.getByRole('button', { name: 'Apply' }).click()
+    await page.getByRole('dialog', { name: 'Reconcile Approaches', exact: true })
+      .getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('heading', { name: left.description, exact: true, level: 3 })
+      .locator('../../..').getByRole('button', { name: 'save approach', exact: true }).click()
+    await expect.poll(() => state.writes[0]).toMatchObject({
+      id: 11, protectedPhaseNumber: 1, permissivePhaseNumber: 6, isPermissivePhaseOverlap: overlap,
+    })
+  })
+}
 
 // Use every shared approach fixture on the production location page. Expected
 // responses are also checked against the real backend by ApproachScenarioFixtureTests.
@@ -695,6 +718,7 @@ for (const scenario of approachScenarios) {
         await apply.click()
         await expect(review).toHaveCount(0)
         target.protectedPhaseNumber = observedReview ? 1 : 0
+        if (scenario.location.pedsAre1to1) target.pedestrianPhaseNumber = target.protectedPhaseNumber
         target.permissivePhaseNumber = observedReview ? 2 : 6
         continue
       }
@@ -741,7 +765,7 @@ for (const scenario of approachScenarios) {
       expect(state.writes.find(a => a.id === 11)).toMatchObject({
         protectedPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
         permissivePhaseNumber: result.permissiveReviews?.length ? 2 : 6,
-        pedestrianPhaseNumber: 1,
+        pedestrianPhaseNumber: result.permissiveReviews?.length ? 1 : 0,
         pedestrianDetectors: '1',
         detectors: [
           { id: 1038, approachId: 11, detectorChannel: 38 },

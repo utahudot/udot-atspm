@@ -1354,7 +1354,9 @@
       "removedDetectors": [],
       "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
-      "reconciliationWarnings": [],
+      "reconciliationWarnings": [
+        "Mock approach 1 has configured protected overlap 3, but no vehicle overlap events were recorded. Phase 3 was observed. Check the overlap setting before adding another approach."
+      ],
       "removedApproachIds": []
     }
   },
@@ -1452,7 +1454,9 @@
       "removedDetectors": [],
       "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
-      "reconciliationWarnings": [],
+      "reconciliationWarnings": [
+        "Mock approach 1 has configured permissive overlap 3, but no vehicle overlap events were recorded. Phase 3 was observed. Check the overlap setting before adding another approach."
+      ],
       "removedApproachIds": []
     }
   },
@@ -1554,6 +1558,7 @@
       "detectorActivationCounts": {},
       "missingPhaseAssignments": [],
       "reconciliationWarnings": [
+        "Mock approach 1 has configured pedestrian overlap 3, but no pedestrian overlap events were recorded. Phase 3 was observed. Check the overlap setting before adding another approach.",
         "Pedestrian phase 3 was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase."
       ],
       "removedApproachIds": []
@@ -2312,7 +2317,9 @@
         "118": 1
       },
       "missingPhaseAssignments": [],
-      "reconciliationWarnings": [],
+      "reconciliationWarnings": [
+        "Northbound test approach has configured permissive overlap 2, but no vehicle overlap events were recorded."
+      ],
       "removedApproachIds": []
     }
   },

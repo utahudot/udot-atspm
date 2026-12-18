@@ -101,7 +101,7 @@ namespace Utah.Udot.Atspm.ValueObjects
         public bool NoControllerEvents { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public ReconciliationStatus CategoryStatus { get; set; }
+        public ReconciliationStatus? CategoryStatus { get; set; }
 
         /// <summary>Observed left turns to review when the controller reports FYA activity.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

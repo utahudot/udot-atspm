@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using Utah.Udot.Atspm.Business.ApproachVolume;
 using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
@@ -137,14 +136,27 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                 (!a.Detectors.Any() || detectorChannelsInUse.Count > 0);
 
             var missingAssignments = new List<MissingPhaseAssignmentDto>();
-            MissingPhaseAssignmentDto? CheckAssignment(int approachId, string role, int? number, bool overlap, bool pedestrian = false)
+            MissingPhaseAssignmentDto? CheckAssignment(Approach approach, string role, int? number, bool overlap, bool pedestrian = false)
             {
-                if (number is null or <= 0 || Evidence(overlap, pedestrian).Count == 0 || Observed(number, overlap, pedestrian))
+                if (number is null or <= 0 || Observed(number, overlap, pedestrian))
                     return null;
+
+                if (Evidence(overlap, pedestrian).Count == 0)
+                {
+                    if (overlap)
+                    {
+                        var name = string.IsNullOrWhiteSpace(approach.Description) ? $"Approach {approach.Id}" : approach.Description;
+                        var hint = Observed(number, false, pedestrian)
+                            ? $" Phase {number} was observed. Check the overlap setting before adding another approach."
+                            : "";
+                        warnings.Add($"{name} has configured {role} overlap {number}, but no {(pedestrian ? "pedestrian" : "vehicle")} overlap events were recorded.{hint}");
+                    }
+                    return null;
+                }
 
                 var missing = new MissingPhaseAssignmentDto
                 {
-                    ApproachId = approachId, Role = role, PhaseNumber = number.Value, IsOverlap = overlap
+                    ApproachId = approach.Id, Role = role, PhaseNumber = number.Value, IsOverlap = overlap
                 };
                 missingAssignments.Add(missing);
                 return missing;
@@ -166,10 +178,10 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             var permissiveReviews = new List<PermissiveReviewDto>();
             foreach (var approach in sourceLocation.Approaches)
             {
-                var missingProtected = CheckAssignment(approach.Id, "protected", approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap);
-                CheckAssignment(approach.Id, "permissive", approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap);
+                var missingProtected = CheckAssignment(approach, "protected", approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap);
+                CheckAssignment(approach, "permissive", approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap);
                 if (!sourceLocation.PedsAre1to1)
-                    CheckAssignment(approach.Id, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, pedestrian: true);
+                    CheckAssignment(approach, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, pedestrian: true);
 
                 if (approach.ProtectedPhaseNumber <= 0 || approach.IsProtectedPhaseOverlap ||
                     throughApproaches.Length == 0 || approach.HasThroughDetectors() || !CanEvaluate(approach))
@@ -185,7 +197,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
 
                 var direction = approach.DirectionTypeId;
                 var conversion = new PermissiveConversionDto(throughOptions, UniqueThroughId(direction),
-                    fyaIdentifiers.Count > 0, UniqueThroughId(ApproachVolumeService.GetOpposingDirection(direction)));
+                    fyaIdentifiers.Count > 0, UniqueThroughId(direction.GetOpposingDirection()));
                 if (missingProtected == null)
                     permissiveReviews.Add(new(approach.Id, approach.ProtectedPhaseNumber, conversion));
                 else

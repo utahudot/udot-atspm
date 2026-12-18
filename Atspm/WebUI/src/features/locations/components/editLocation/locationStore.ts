@@ -39,6 +39,18 @@ export interface ConfigApproach
   protectedPhaseNumber: number | null
 }
 
+function mirrorPedestrianPhase(approach: ConfigApproach, locked?: boolean, previous?: ConfigApproach) {
+  if (!locked || approach.isProtectedPhaseOverlap) return approach
+
+  // Text cells emit strings while editing. Zero represents a permissive-only turn.
+  const raw = approach.protectedPhaseNumber
+  const phase = raw == null || String(raw) === '' ? null : Number(raw)
+  if (previous && !previous.isProtectedPhaseOverlap &&
+      String(previous.protectedPhaseNumber) === String(phase)) return approach
+
+  return { ...approach, pedestrianPhaseNumber: phase }
+}
+
 export interface ConfigDetector extends Omit<Detector, 'id' | 'approachId'> {
   id: number
   approachId?: number
@@ -161,16 +173,17 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateApproach: (updatedApproach) => {
-      const { approaches } = get()
+      const { approaches, location } = get()
       const idx = approaches.findIndex((a) => a.id === updatedApproach.id)
+      const next = mirrorPedestrianPhase(updatedApproach, location?.pedsAre1to1, approaches[idx])
 
       if (idx === -1) {
-        set({ approaches: [...approaches, updatedApproach] })
+        set({ approaches: [...approaches, next] })
         return
       }
 
       const copy = [...approaches]
-      copy[idx] = updatedApproach
+      copy[idx] = next
       set({ approaches: copy })
     },
 
@@ -243,7 +256,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       } = properties ?? {}
       Object.assign(newApproach, fields)
       set({
-        approaches: [newApproach, ...approaches],
+        approaches: [mirrorPedestrianPhase(newApproach, location?.pedsAre1to1), ...approaches],
         scrollToApproach: newApproach.id,
       })
     },

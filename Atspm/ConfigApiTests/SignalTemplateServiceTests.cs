@@ -14,6 +14,31 @@ public class SignalTemplateServiceTests
     private static Location Site(params Approach[] approaches) => new() { Id = 1, LocationIdentifier = "Mock", Approaches = approaches.ToList() };
     private static IndianaEvent E(short code, short number) => new() { EventCode = code, EventParam = number };
 
+    [TestMethod]
+    public void ConfiguredOverlapWithoutOverlapEventsIsNamedButCannotBeRemoved()
+    {
+        var site = Site(new Approach { Id = 11, Description = "SBL", ProtectedPhaseNumber = 4, IsProtectedPhaseOverlap = true });
+        var report = SignalTemplateService.ModifyLocationWithEvents(site, new[] { E(1, 4) });
+
+        Assert.AreEqual(ComparisonStatus.NoData, report.CategoryStatus.VehicleOverlaps);
+        StringAssert.Contains(report.ReconciliationWarnings.Single(), "SBL has configured protected overlap 4");
+        StringAssert.Contains(report.ReconciliationWarnings.Single(), "Phase 4 was observed");
+        Assert.AreEqual(0, report.MissingPhaseAssignments.Count);
+        Assert.AreEqual(0, report.RemovedApproachIds.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow(DirectionTypes.NB, DirectionTypes.SB)]
+    [DataRow(DirectionTypes.EB, DirectionTypes.WB)]
+    [DataRow(DirectionTypes.NE, DirectionTypes.SW)]
+    [DataRow(DirectionTypes.NW, DirectionTypes.SE)]
+    [DataRow(DirectionTypes.NA, DirectionTypes.NA)]
+    public void OpposingDirectionsAreReciprocal(DirectionTypes direction, DirectionTypes opposite)
+    {
+        Assert.AreEqual(opposite, direction.GetOpposingDirection());
+        Assert.AreEqual(direction, opposite.GetOpposingDirection());
+    }
+
     [DataTestMethod]
     [DataRow(32, true, false, true)]
     [DataRow(33, true, false, true)]
@@ -190,6 +215,7 @@ public class SignalTemplateServiceTests
         CollectionAssert.AreEqual(hasData ? new short[] { 11 } : Array.Empty<short>(),
             report.LoggedButUnusedDetectorChannels);
         Assert.AreEqual(!hasData, report.NoControllerEvents);
+        Assert.AreEqual(hasData, report.CategoryStatus is not null);
         if (!hasData)
         {
             Assert.AreEqual(0, report.RemovedApproachIds.Count);

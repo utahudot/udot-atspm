@@ -387,7 +387,7 @@ it('preserves stored pedestrian fields when only attaching a permissive phase', 
   })
 })
 
-it.each(['0', null, '17,18'])('preserves pedestrian assignments when attaching a found phase (detectors %s)', (detectors) => {
+it.each(['0', null, '17,18'])('updates only the locked pedestrian phase when attaching a found phase (detectors %s)', (detectors) => {
   const approach = {
     ...mixedApproach(), protectedPhaseNumber: 0, permissivePhaseNumber: 4,
     pedestrianPhaseNumber: 0, pedestrianDetectors: detectors,
@@ -403,7 +403,20 @@ it.each(['0', null, '17,18'])('preserves pedestrian assignments when attaching a
   fireEvent.click(screen.getByRole('button', { name: /Review phase 6/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Apply approach changes' }))
   expect(useLocationStore.getState().approaches[0]).toMatchObject({
-    protectedPhaseNumber: 6, pedestrianPhaseNumber: 0, pedestrianDetectors: detectors,
+    protectedPhaseNumber: 6, pedestrianPhaseNumber: 6, pedestrianDetectors: detectors,
+  })
+})
+
+it('mirrors a locked phase change without rewriting custom detectors or the overlap flag', () => {
+  const approach = {
+    ...mixedApproach(), protectedPhaseNumber: 2, pedestrianPhaseNumber: 2,
+    pedestrianDetectors: '17,18', isPedestrianPhaseOverlap: true,
+  }
+  const { setLocation, updateApproach } = useLocationStore.getState()
+  setLocation({ id: 1, pedsAre1to1: true, approaches: [approach] } as any)
+  updateApproach({ ...approach, protectedPhaseNumber: 4 })
+  expect(useLocationStore.getState().approaches[0]).toEqual({
+    ...approach, protectedPhaseNumber: 4, pedestrianPhaseNumber: 4,
   })
 })
 
@@ -424,7 +437,7 @@ it.each([
   { locked: true, detectors: '17,18' },
   { locked: true, detectors: '1' },
   { locked: false, detectors: '17,18' },
-])('preserves pedestrian fields while typing through phase 1 with detectors $detectors and lock=$locked', ({ locked, detectors }) => {
+])('preserves pedestrian detectors while typing through phase 1 with detectors $detectors and lock=$locked', ({ locked, detectors }) => {
   const approach = { ...mixedApproach(), pedestrianPhaseNumber: 8, pedestrianDetectors: detectors }
   useLocationStore.getState().setLocation({
     id: 1, pedsAre1to1: locked, approaches: [approach],
@@ -442,10 +455,54 @@ it.each([
 
   const { approaches, savedApproaches } = useLocationStore.getState()
   expect(Number(approaches[0].protectedPhaseNumber)).toBe(16)
-  expect(approaches[0].pedestrianPhaseNumber).toBe(8)
+  expect(approaches[0].pedestrianPhaseNumber).toBe(locked ? 16 : 8)
   expect(approaches[0].pedestrianDetectors).toBe(detectors)
   expect(within(card).queryByText('8') !== null).toBe(!locked)
   expect(savedApproaches[0]).toEqual(approach)
+})
+
+it.each([
+  { overlap: false, replace: false },
+  { overlap: true, replace: false },
+  { overlap: true, replace: true },
+])('defaults to the existing permissive assignment (overlap=$overlap, replace=$replace)', ({ overlap, replace }) => {
+  const left = {
+    ...mixedApproach(), protectedPhaseNumber: 1, permissivePhaseNumber: 6,
+    isPermissivePhaseOverlap: overlap,
+  }
+  const through = [
+    { id: 12, description: 'SBT', protectedPhaseNumber: 6, detectors: [] },
+    { id: 13, description: 'NBT', protectedPhaseNumber: 2, detectors: [] },
+  ]
+  useLocationStore.getState().setLocation({ id: 1, approaches: [left, ...through] } as any)
+  render(<ApproachesReconcilationReport categories={{
+    ...categories,
+    missingPhaseAssignments: [{
+      approachId: 11, role: 'protected', phaseNumber: 1, isOverlap: false,
+      permissiveConversion: {
+        options: through.map(a => ({ approachId: a.id, phaseNumber: a.protectedPhaseNumber, description: a.description })),
+        defaultApproachId: 12, opposingApproachId: 13, fyaDetected: true,
+      },
+    }],
+  }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Review permissive operation' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Review permissive operation' }))
+  const assignment = overlap ? 'overlap 6' : 'phase 6'
+  expect(dialog.getByText(/Current permissive assignment/)).toHaveTextContent(assignment)
+  const phase = dialog.getByRole('combobox', { name: 'Permissive phase' })
+  fireEvent.click(dialog.getByRole('radio', { name: /Permissive only/ }))
+  expect(phase).toHaveTextContent('Keep current ' + assignment)
+  fireEvent.click(dialog.getByRole('radio', { name: /Protected\/permissive/ }))
+  expect(phase).toHaveTextContent('Keep current ' + assignment)
+  if (replace) {
+    fireEvent.mouseDown(phase)
+    fireEvent.click(screen.getByRole('option', { name: 'Phase 2 · NBT' }))
+  }
+  fireEvent.click(dialog.getByRole('button', { name: 'Apply' }))
+  expect(useLocationStore.getState().approaches[0]).toEqual({
+    ...left, isProtectedPhaseOverlap: false,
+    permissivePhaseNumber: replace ? 2 : 6, isPermissivePhaseOverlap: overlap && !replace,
+  })
 })
 
 it.each([
@@ -461,6 +518,7 @@ it.each([
 }) => {
   const left = {
     ...mixedApproach(), description: 'SBL PH1', protectedPhaseNumber: 1,
+    permissivePhaseNumber: null, isPermissivePhaseOverlap: false,
     pedestrianPhaseNumber: locked ? 1 : 5, pedestrianDetectors: locked ? '1' : '17,18',
   }
   left.detectors.push({ id: 100, detectorChannel: 119, dectectorIdentifier: 'NB-19' })
@@ -501,6 +559,7 @@ it.each([
   const state = useLocationStore.getState()
   expect(state.approaches).toEqual([
     { ...before[0], protectedPhaseNumber: keepProtected ? 1 : 0, permissivePhaseNumber: selectedPhase,
+      ...(locked && !keepProtected && { pedestrianPhaseNumber: 0 }),
       isProtectedPhaseOverlap: false, isPermissivePhaseOverlap: false },
     ...before.slice(1),
   ])
