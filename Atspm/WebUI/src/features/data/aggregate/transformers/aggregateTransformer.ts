@@ -40,7 +40,6 @@ import {
 } from '../types/aggregateData'
 import {
   MetricTypeOptionsList,
-  YAxisOptions,
   categoryXAxisTypes,
   chartTypeOptions,
   xAxisOptions,
@@ -141,23 +140,24 @@ export const transformData = (
       ? transformCategorySeriesData(dataPoints, categories)
       : transformSeriesData(dataPoints)
 
+  // Y-Axis picks how the series are grouped, which the legend shows; the
+  // vertical axis carries the measure.
+  const measure = String(aggregateMetricType?.label ?? '')
   const yAxis = [
     {
-      name: YAxisOptions.find((option) => option.id === settings.yAxisType)
-        ?.label,
+      name: measure,
+      // Starts at the axis, so a long measure name isn't cut off on the left.
+      nameTextStyle: { align: 'left' as const },
       min: 0,
     },
   ]
 
-  // const metric = handler.metricType.split('-')
-  const dataName = metric[1]
+  const seriesName = (identifier: string) => identifier || measure
 
-  const legendData =
-    data.series.length === 1
-      ? [{ name: dataName, icon: SolidLineSeriesSymbol }]
-      : data.series.map((arr) => {
-          return { name: arr.identifier, icon: SolidLineSeriesSymbol }
-        })
+  const legendData = data.series.map((arr) => ({
+    name: seriesName(arr.identifier),
+    icon: SolidLineSeriesSymbol,
+  }))
 
   const legend = createLegend({
     data: legendData,
@@ -179,7 +179,7 @@ export const transformData = (
 
   if (data.series.length === 1) {
     series.push({
-      name: dataName,
+      name: seriesName(data.series[0].identifier),
       data: toSeriesData(data.series[0].dataPoints),
       type: seriesType ? seriesType : 'line',
       symbolSize: 5,
@@ -188,7 +188,7 @@ export const transformData = (
   } else {
     data.series.forEach((arr) =>
       series.push({
-        name: arr.identifier,
+        name: seriesName(arr.identifier),
         data: toSeriesData(arr.dataPoints),
         type: seriesType ? seriesType : 'line',
         symbolSize: 5,

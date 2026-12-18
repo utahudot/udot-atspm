@@ -3,6 +3,7 @@ import {
   ExpandLocationForAggregation,
   ExpandLocationHandler,
 } from '@/features/data/aggregate/handlers/expandLocationHandler'
+import DeleteIcon from '@mui/icons-material/DeleteOutlined'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import {
@@ -49,6 +50,7 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
             }
           />
         </CheckboxCell>
+        <TableCell />
       </TableRow>
     ))
   }
@@ -82,6 +84,7 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
             onChange={() => handler.updateApproachExclude(location, approach)}
           />
         </CheckboxCell>
+        <TableCell />
       </TableRow>,
       approach.open && renderDetectorCollapsibleRows(location, approach),
     ])
@@ -117,6 +120,15 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
             aria-label="excludeLocation"
           />
         </CheckboxCell>
+        <TableCell padding="none">
+          <IconButton
+            aria-label="Remove location"
+            size="small"
+            onClick={() => handler.deleteLocation(location)}
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </TableCell>
       </TableRow>,
       location.open && renderApproachCollapsibleRows(location),
     ])
@@ -150,6 +162,7 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
                 Exclude
               </Typography>
             </CheckboxCell>
+            <TableCell aria-label="remove location" />
           </TableRow>
         </TableHead>
         <TableBody>{renderCollapsibleRows()}</TableBody>

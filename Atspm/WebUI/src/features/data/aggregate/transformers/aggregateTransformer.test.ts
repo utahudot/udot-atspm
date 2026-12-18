@@ -85,6 +85,40 @@ describe('transformData', () => {
     ])
   })
 
+  it('titles the vertical axis with the measure, not the grouping', () => {
+    const data: AggregateData = {
+      identifier: '',
+      locationIdentifiers: ['7116'],
+      series: [],
+    }
+
+    const chart = transformData(makeSettings(XAxisType.Time), data)
+
+    expect(chart.yAxis).toMatchObject([{ name: 'Volume' }])
+  })
+
+  it('names a single series and its legend entry from the response', () => {
+    const data: AggregateData = {
+      identifier: '',
+      locationIdentifiers: ['7116'],
+      series: [
+        {
+          identifier: '7116 - Main St',
+          dataPoints: [
+            { identifier: '', start: '2026-10-01T06:00:00', value: 3 },
+          ],
+        },
+      ],
+    }
+
+    const chart = transformData(makeSettings(XAxisType.Time), data)
+
+    expect((chart.series as { name: string }[])[0].name).toBe('7116 - Main St')
+    expect(chart.legend).toMatchObject({
+      data: [expect.objectContaining({ name: '7116 - Main St' })],
+    })
+  })
+
   it("titles the chart with the chart's own locations", () => {
     const data: AggregateData = {
       identifier: '',

@@ -16,13 +16,13 @@
 // #endregion
 import { Location, LocationExpanded } from '@/features/locations/types'
 import { useDeleteRequest } from '@/hooks/useDeleteRequest'
-import { useGetRequest } from '@/hooks/useGetRequest'
+import { getRequest, useGetRequest } from '@/hooks/useGetRequest'
 import { usePostRequest } from '@/hooks/usePostRequest'
 import { usePutRequest } from '@/hooks/usePutRequest'
 import { ApiResponse } from '@/types'
 import { AxiosHeaders } from 'axios'
 import Cookies from 'js-cookie'
-import { QueryKey, UseQueryOptions } from 'react-query'
+import { QueryClient, QueryKey, UseQueryOptions } from 'react-query'
 
 const route = '/Location'
 const token = Cookies.get('token')
@@ -31,12 +31,24 @@ const headers: AxiosHeaders = new AxiosHeaders({
   Authorization: `Bearer ${token}`,
 })
 
+const expandedLocationRoute = (id: number | string) =>
+  `/Location/${id}?$expand=areas, devices, approaches($expand=Detectors($expand=DetectionTypes, detectorComments))`
+
 export function useGetLocation(id: number) {
   return useGetRequest<ApiResponse<LocationExpanded>>({
-    route: `/Location/${id}?$expand=areas, devices, approaches($expand=Detectors($expand=DetectionTypes, detectorComments))`,
+    route: expandedLocationRoute(id),
     headers,
     enabled: false,
   })
+}
+
+// The same request as useGetLocation, sharing its cache, for a caller that
+// needs one result per call rather than one per render.
+export function fetchLocation(queryClient: QueryClient, id: number | string) {
+  const route = expandedLocationRoute(id)
+  return queryClient.fetchQuery([route], () =>
+    getRequest<ApiResponse<LocationExpanded>>(route, undefined, headers)
+  )
 }
 
 export function useCreateLocation() {

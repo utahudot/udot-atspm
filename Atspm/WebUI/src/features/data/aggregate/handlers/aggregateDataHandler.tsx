@@ -1,20 +1,18 @@
-import {
-  LocationHandler,
-  useLocationHandler,
-} from '@/components/handlers/locationHandler'
+import { LocationHandler } from '@/components/handlers/locationHandler'
 import {
   RouteHandler,
   useRouteHandler,
 } from '@/components/handlers/routeHandler'
 import { getChartErrorMessage } from '@/features/charts/components/chartsContainer/getChartErrorMessage'
-import { useGetLocation } from '@/features/locations/api'
+import { fetchLocation } from '@/features/locations/api'
 import { LocationExpanded } from '@/features/locations/types'
 import { useMovementTypeOptions } from '@/features/locations/utils/useMovementTypeOptions'
 import { useGetRouteWithExpandedLocations } from '@/features/routes/api/getRouteWithExpandedLocations'
 import { DateTimeProps, TimeOnlyProps } from '@/types/TimeProps'
 import { dateToTimestamp } from '@/utils/dateTime'
 import { startOfToday, startOfTomorrow } from 'date-fns'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from 'react-query'
 import { usePostAggregateData } from '../../api/getAggregateData'
 import { AggregateApiData } from '../types/aggregateApiData'
 import { AggregateData } from '../types/aggregateData'
@@ -88,6 +86,8 @@ export interface AggregateOptionsHandler
   wholeDaysOnly: boolean
   isLoading: boolean
   errorMessage: string | null
+  // Why the last Add Location didn't add its location, shown by the list.
+  addLocationErrorMessage: string | null
   noDataFound: boolean
   changeSelectedDays(days: number[]): void
   changeSelectedDirections(directions: number[]): void
@@ -98,7 +98,7 @@ export interface AggregateOptionsHandler
   changeXAxisType(value: number): void
   changeYAxisType(value: number): void
   changeDetectionType(value: string): void
-  changeVisualChartType(value: 'line' | 'bar' | 'pie'): void
+  changeVisualChartType(value: 'line' | 'bar'): void
   handleRunAnalysis(): void
 }
 
@@ -126,26 +126,27 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
   const [xAxisType, setXAxisType] = useState<number>(xAxisOptions[0].id)
   const [yAxisType, setYAxisType] = useState<number>(YAxisOptions[0].id)
   const [detectionType, setDetectionType] = useState<string>('')
-  const [visualChartType, setVisualChartType] = useState<
-    'line' | 'bar' | 'pie'
-  >(chartTypeOptions[0].id)
+  const [visualChartType, setVisualChartType] = useState<'line' | 'bar'>(
+    chartTypeOptions[0].id
+  )
   const [binSize, setBinSize] = useState<number>(binSizeMarks[0].value)
-  const [locationId, setLocationId] = useState<string>('')
+  // Locations Add Location was clicked for that haven't loaded yet, so
+  // Remove can cancel one still on its way.
+  const pendingAdds = useRef(new Set<string>())
+  const queryClient = useQueryClient()
   const [averageOrSum, setAverageOrSum] = useState<number>(0)
   const [selectedLocations, setSelectedLocations] = useState<
     LocationExpanded[]
   >([])
   const [result, setResult] = useState<AggregateResult | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [addLocationErrorMessage, setAddLocationErrorMessage] = useState<
+    string | null
+  >(null)
   const [noDataFound, setNoDataFound] = useState(false)
   const [routeExpandedLocations, setRouteExpandedLocations] = useState<
     LocationExpanded[]
   >([])
-  const {
-    data: locationExpandedData,
-    refetch: refetchLocationExpanded,
-    status,
-  } = useGetLocation(locationId)
   const postMutation = usePostAggregateData()
   const routeHandler = useRouteHandler()
   const {
@@ -156,14 +157,10 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     routeId: routeHandler.routeId,
     includeLocationDetail: true,
   })
-  const locationHandler = useLocationHandler()
   const expandedLocationsHandler = useExpandLocationHandler({
     locations: selectedLocations,
     setSelectedLocations,
-    changeLocation: locationHandler.changeLocation,
   })
-
-  const locationIds = selectedLocations.map((location) => location.id)
 
   const getAggregateTypeEnumValue = (enumString: string): number => {
     if (Object.values(AggregationType).includes(enumString)) {
@@ -263,6 +260,9 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
 
   useEffect(() => {
     if (routeHandler.routeId) {
+      // The route replaces the list, adds still loading included.
+      pendingAdds.current.clear()
+      setAddLocationErrorMessage(null)
       setSelectedLocations([])
       setRouteExpandedLocations([])
       refectRouteExpanded()
@@ -271,15 +271,21 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
 
   useEffect(() => {
     if (routeExpandedLocations && routeExpandedLocations.length > 0) {
-      const filteredExpandedLocations = routeExpandedLocations.filter(
-        (location) => !locationIds.includes(location.id)
-      )
-      if (filteredExpandedLocations.length > 0) {
-        setSelectedLocations((prev) => [...prev, ...filteredExpandedLocations])
-      }
+      // Checked against the list as it is when this lands, since an Add
+      // Location may have landed first.
+      setSelectedLocations((prev) => [
+        ...prev,
+        ...routeExpandedLocations.filter(
+          (location) =>
+            !prev.some(
+              (selected) =>
+                selected.locationIdentifier === location.locationIdentifier
+            )
+        ),
+      ])
       setRouteExpandedLocations([])
     }
-  }, [locationIds, routeExpandedLocations])
+  }, [routeExpandedLocations])
 
   useEffect(() => {
     if (routeStatus === 'success' && routeWithExpandedLocations) {
@@ -288,33 +294,34 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     }
   }, [routeStatus, routeWithExpandedLocations])
 
-  useEffect(() => {
-    if (locationHandler.location) {
-      setLocationId(locationHandler.location.id)
-    } else if (locationHandler.location === null) {
-      setLocationId('')
-    }
-  }, [locationHandler.location])
-
-  useEffect(() => {
-    if (locationId !== '') {
-      refetchLocationExpanded()
-    }
-  }, [locationId, refetchLocationExpanded])
-
-  useEffect(() => {
-    if (status === 'success' && locationExpandedData) {
-      setSelectedLocations((prevArr) => {
-        return prevArr.some(
-          (location) =>
-            location.locationIdentifier ===
-            locationExpandedData.value[0].locationIdentifier
-        )
+  // Each click loads its own location, so clicks that overlap each add theirs.
+  const addLocation = async (location: {
+    id: number | string
+    locationIdentifier: string
+  }) => {
+    const identifier = location.locationIdentifier
+    pendingAdds.current.add(identifier)
+    setAddLocationErrorMessage(null)
+    try {
+      const { value: versions } = await fetchLocation(queryClient, location.id)
+      if (!pendingAdds.current.delete(identifier) || !versions?.length) {
+        return
+      }
+      setSelectedLocations((prevArr) =>
+        prevArr.some((l) => l.locationIdentifier === identifier)
           ? prevArr
-          : [...prevArr, ...locationExpandedData.value]
-      })
+          : [...prevArr, ...versions]
+      )
+    } catch (error) {
+      // An add cancelled by Remove or a route, or a repeat click sharing the
+      // same load, stays quiet.
+      if (pendingAdds.current.delete(identifier)) {
+        setAddLocationErrorMessage(
+          `Location ${identifier} couldn't be loaded: ${getChartErrorMessage(error)}`
+        )
+      }
     }
-  }, [locationExpandedData, status])
+  }
 
   const changeAxes = (
     nextMetricType: string,
@@ -333,8 +340,19 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
 
   const component: AggregateOptionsHandler = {
     ...expandedLocationsHandler,
-    ...locationHandler,
+    // The location picker keeps its own choice; Add Location adds it
+    // straight to the list.
+    location: null,
     ...routeHandler,
+    changeLocation(location) {
+      if (location) {
+        addLocation(location)
+      }
+    },
+    deleteLocation(location) {
+      pendingAdds.current.delete(location.locationIdentifier)
+      expandedLocationsHandler.deleteLocation(location)
+    },
     result,
     startDateTime,
     endDateTime,
@@ -357,6 +375,7 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     wholeDaysOnly: usesWholeDays(binSize),
     isLoading: postMutation.isLoading,
     errorMessage,
+    addLocationErrorMessage,
     noDataFound,
     handleRunAnalysis: () => {
       handleSubmit()

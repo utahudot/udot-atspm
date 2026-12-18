@@ -32,39 +32,39 @@ export const RouteSelect = ({
     null
   )
 
-  if (!handler.routes.length || handler.routes === null) {
-    return
-  }
+  const hasRoutes = !!handler.routes?.length
 
   return (
     <Box>
-      <FormControl fullWidth sx={{ mb: 2 }}>
-        <InputLabel htmlFor="route-select">Route</InputLabel>
+      {hasRoutes && (
+        <FormControl fullWidth sx={{ mb: 2 }}>
+          <InputLabel htmlFor="route-select">Route</InputLabel>
 
-        <Select
-          label="Route"
-          variant="outlined"
-          fullWidth
-          sx={{ mb: 2 }}
-          value={
-            handler.routes.find(
-              (r) => r.id.toString() === handler.routeId.toString()
-            )?.id || ''
-          }
-          onChange={(e) => handler.changeRouteId(e.target.value as string)}
-          inputProps={{ id: 'route-select' }}
-        >
-          {handler.routes.map(
-            (route: { name: string; id: number }, index: number) => {
-              return (
-                <MenuItem key={index} value={route.id}>
-                  {route.name}
-                </MenuItem>
-              )
+          <Select
+            label="Route"
+            variant="outlined"
+            fullWidth
+            sx={{ mb: 2 }}
+            value={
+              handler.routes.find(
+                (r) => r.id.toString() === handler.routeId.toString()
+              )?.id || ''
             }
-          )}
-        </Select>
-      </FormControl>
+            onChange={(e) => handler.changeRouteId(e.target.value as string)}
+            inputProps={{ id: 'route-select' }}
+          >
+            {handler.routes.map(
+              (route: { name: string; id: number }, index: number) => {
+                return (
+                  <MenuItem key={index} value={route.id}>
+                    {route.name}
+                  </MenuItem>
+                )
+              }
+            )}
+          </Select>
+        </FormControl>
+      )}
       <Box sx={{ display: 'flex', flexDirection: 'column' }}>
         <Box
           sx={{

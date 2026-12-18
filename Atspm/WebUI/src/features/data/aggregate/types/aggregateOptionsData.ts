@@ -330,12 +330,11 @@ export const getValidAxes = (
 }
 
 export const chartTypeOptions: {
-  id: 'line' | 'bar' | 'pie'
+  id: 'line' | 'bar'
   label: string
 }[] = [
   { id: 'bar', label: 'Bar' },
   { id: 'line', label: 'Line' },
-  { id: 'pie', label: 'Pie' },
 ]
 
 // The server's bin size numbers. Its year size is left off the page.

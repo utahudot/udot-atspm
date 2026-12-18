@@ -44,6 +44,11 @@ const AggregateCharts = () => {
       >
         <StyledPaper sx={{ padding: 3, flexGrow: 1, maxWidth: '950px' }}>
           <RouteSelect handler={handler} hasLocationMap />
+          {handler.addLocationErrorMessage && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {handler.addLocationErrorMessage}
+            </Alert>
+          )}
         </StyledPaper>
         <AggregateDataOptions handler={handler} />
       </Box>
