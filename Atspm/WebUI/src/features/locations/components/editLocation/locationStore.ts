@@ -39,6 +39,18 @@ export interface ConfigApproach
   protectedPhaseNumber: number | null
 }
 
+function mirrorPedestrianPhase(approach: ConfigApproach, locked?: boolean, previous?: ConfigApproach) {
+  if (!locked || approach.isProtectedPhaseOverlap) return approach
+
+  // Text cells emit strings while editing. Zero represents a permissive-only turn.
+  const raw = approach.protectedPhaseNumber
+  const phase = raw == null || String(raw) === '' ? null : Number(raw)
+  if (previous && !previous.isProtectedPhaseOverlap &&
+      String(previous.protectedPhaseNumber) === String(phase)) return approach
+
+  return { ...approach, pedestrianPhaseNumber: phase }
+}
+
 export interface ConfigDetector extends Omit<Detector, 'id' | 'approachId'> {
   id: number
   approachId?: number
@@ -96,9 +108,6 @@ interface ApproachSlice {
   updateDetector: (detectorId: number, name: string, val: unknown) => void
   deleteDetector: (detectorId: number) => Promise<boolean>
   reassignDetector: (detectorId: number, sourceApproachId: number, targetApproachId: number) => Promise<void>
-  transferPermissiveDetectors: (sourceId: number, sourcePhase: number, targetId: number, targetPhase: number,
-    assignment: { opposingPhase: number } | { keepPermissive: { number: number; isOverlap: boolean } },
-    detectorIdsToDelete: number[]) => Promise<void>
 }
 
 export type LocationStore = LocationSlice & ApproachSlice
@@ -164,16 +173,17 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
     },
 
     updateApproach: (updatedApproach) => {
-      const { approaches } = get()
+      const { approaches, location } = get()
       const idx = approaches.findIndex((a) => a.id === updatedApproach.id)
+      const next = mirrorPedestrianPhase(updatedApproach, location?.pedsAre1to1, approaches[idx])
 
       if (idx === -1) {
-        set({ approaches: [...approaches, updatedApproach] })
+        set({ approaches: [...approaches, next] })
         return
       }
 
       const copy = [...approaches]
-      copy[idx] = updatedApproach
+      copy[idx] = next
       set({ approaches: copy })
     },
 
@@ -246,7 +256,7 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       } = properties ?? {}
       Object.assign(newApproach, fields)
       set({
-        approaches: [newApproach, ...approaches],
+        approaches: [mirrorPedestrianPhase(newApproach, location?.pedsAre1to1), ...approaches],
         scrollToApproach: newApproach.id,
       })
     },
@@ -429,48 +439,6 @@ export const useLocationStore = createWithEqualityFn<LocationStore>()(
       set((state) => ({
         approaches: moveDetector(state.approaches),
         savedApproaches: moveDetector(state.savedApproaches),
-      }))
-    },
-
-    transferPermissiveDetectors: async (sourceId, sourcePhase, targetId, targetPhase, assignment, detectorIdsToDelete) => {
-      const { location, approaches, savedApproaches } = get()
-      const source = approaches.find(approach => approach.id === sourceId)
-      const target = approaches.find(approach => approach.id === targetId)
-      const matchesSaved = (approach: ConfigApproach) => {
-        const saved = savedApproaches.find(entry => entry.id === approach.id)
-        return saved && JSON.stringify(normalize(stripUIFlags(approach))) ===
-          JSON.stringify(normalize(stripUIFlags(saved)))
-      }
-      if (!source || !target || !matchesSaved(source) || !matchesSaved(target))
-        throw new Error('Save or discard edits on these two approaches before transferring detectors.')
-
-      const moving = source.detectors.filter(detector => !detectorIdsToDelete.includes(detector.id))
-      await configRequest<void>({
-        method: 'POST',
-        url: `/Approach/${sourceId}/TransferPermissiveDetectors`,
-        data: { sourcePhase, targetApproachId: targetId, targetPhase, ...assignment,
-          detectorIds: moving.map(detector => detector.id), detectorIdsToDelete },
-      })
-      if (get().location?.id !== location?.id) return
-
-      const transfer = (items: ConfigApproach[]) => items.filter(approach => approach.id !== sourceId).map(approach => {
-        if (approach.id !== targetId) return approach
-        return {
-          ...approach,
-          ...('opposingPhase' in assignment && {
-            permissivePhaseNumber: assignment.opposingPhase,
-            isPermissivePhaseOverlap: false,
-          }),
-          detectors: [...approach.detectors, ...moving.map(detector => ({
-            ...detector,
-            approachId: targetId,
-          }))],
-        }
-      })
-      set(state => ({
-        approaches: transfer(state.approaches),
-        savedApproaches: transfer(state.savedApproaches),
-        channelMap: new Map([...state.channelMap].filter(([id]) => !detectorIdsToDelete.includes(id))),
       }))
     },
 

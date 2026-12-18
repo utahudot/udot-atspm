@@ -1,3 +1,5 @@
+import PermissiveReviewButton from './PermissiveReviewButton'
+import ReportSectionHeader from './ReportSectionHeader'
 import DeleteModal from '@/components/AdminTable/DeleteModal'
 import { useNotificationStore } from '@/stores/notifications'
 import {
@@ -9,13 +11,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   MenuItem,
   Paper,
   Stack,
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
@@ -27,7 +29,7 @@ import { NavigationProvider } from '../Cell/CellNavigation'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
 import type { ConfigApproach, ConfigDetector } from '../editLocation/locationStore'
 import { useLocationWizardStore } from '../LocationSetupWizard/locationSetupWizardStore'
-import { parseApproachIdFromKey } from './discrepancyKeys'
+import { dk, parseApproachIdFromKey } from './discrepancyKeys'
 import DiscrepancyButton from './DiscrepancyButton'
 import type { DiscrepancyItem } from './DiscrepancyRow'
 import DiscrepancySectionCard from './DiscrepancySectionCard'
@@ -38,6 +40,9 @@ import {
   type MissingPhaseAssignment,
 } from './useDiscrepancyStatuses'
 
+// Matches the phase table above it.
+const detectorTable = { mt: 1, '& th': { fontSize: 12 } }
+
 type MissingDetectorRow = {
   item: DiscrepancyItem
   approach: ConfigApproach
@@ -46,6 +51,8 @@ type MissingDetectorRow = {
 
 export default function NotFoundSection({
   approaches,
+  requireRemovalCandidate,
+  hasDetectorEvidence,
   notFoundApproaches,
   notFoundDetectors,
   missingAssignments,
@@ -57,13 +64,14 @@ export default function NotFoundSection({
   deleteApproach,
   deleteDetector,
   reassignDetector,
-  transferPermissiveDetectors,
   detectorActivationCounts,
   onIgnore,
   pedsAre1to1 = false,
   errors,
 }: {
   approaches: ConfigApproach[]
+  requireRemovalCandidate: boolean
+  hasDetectorEvidence: boolean
   notFoundApproaches: DiscrepancyItem[]
   notFoundDetectors: DiscrepancyItem[]
   missingAssignments: MissingPhaseAssignment[]
@@ -75,7 +83,6 @@ export default function NotFoundSection({
   deleteApproach: (approach: ConfigApproach) => void | Promise<boolean>
   deleteDetector: (id: number) => void | Promise<boolean>
   reassignDetector?: (id: number, sourceId: number, targetId: number) => Promise<void>
-  transferPermissiveDetectors?: import('../editLocation/locationStore').LocationStore['transferPermissiveDetectors']
   detectorActivationCounts?: Record<string, number>
   errors?: import('../editLocation/locationStore').LocationStore['errors']
   pedsAre1to1?: boolean
@@ -86,10 +93,6 @@ export default function NotFoundSection({
     useLocationWizardStore()
   const [confirmRemoval, setConfirmRemoval] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ConfigApproach | null>(null)
-  const [conversion, setConversion] = useState<MissingPhaseAssignment | null>(null)
-  const [permissiveApproachId, setPermissiveApproachId] = useState('')
-  const [conversionError, setConversionError] = useState('')
-  const [deleteInactiveDetectors, setDeleteInactiveDetectors] = useState(false)
   const [detectorAction, setDetectorAction] = useState<{
     action: 'reassign' | 'delete'
     detectorId: number
@@ -100,56 +103,18 @@ export default function NotFoundSection({
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
   const [bulkDeleteRows, setBulkDeleteRows] = useState<MissingDetectorRow[] | null>(null)
-  const conversionApproach = approaches.find(approach => approach.id === conversion?.approachId)
-  const conversionDetectors = conversionApproach?.detectors ?? []
-  const countFor = (detector: ConfigDetector) => detectorActivationCounts?.[String(detector.detectorChannel)]
-  const inactiveDetectors = conversionDetectors.filter(detector => countFor(detector) === 0)
-  const allEvaluated = conversionDetectors.every(detector => countFor(detector) !== undefined)
-  const canDeleteInactive = allEvaluated && inactiveDetectors.length > 0 &&
-    inactiveDetectors.length < conversionDetectors.length
-  const availableDestinations = (assignment: MissingPhaseAssignment | null) =>
-    assignment?.permissiveConversion?.options.filter(option =>
-      approaches.some(target => target.id === option.approachId && !target.isNew &&
-        !target.isProtectedPhaseOverlap && Number(target.protectedPhaseNumber) === option.phaseNumber)
-    ) ?? []
-  const conversionOptions = availableDestinations(conversion)
-  const selectedPermissive = conversionOptions.find(option =>
-    String(option.approachId) === permissiveApproachId
-  )
-  const opposingPhase = selectedPermissive?.opposingPhaseNumber
-  const target = approaches.find(approach => approach.id === selectedPermissive?.approachId)
-  const existingPhase = Number(target?.permissivePhaseNumber ?? 0)
-  const keepPermissive = existingPhase > 0
-    ? { number: existingPhase, isOverlap: !!target?.isPermissivePhaseOverlap }
-    : null
-  const assignment = keepPermissive
-    ? { keepPermissive }
-    : opposingPhase && opposingPhase !== selectedPermissive?.phaseNumber ? { opposingPhase } : null
-  const canConvert = !!(conversion && conversionApproach && selectedPermissive && transferPermissiveDetectors &&
-    assignment &&
-    conversionApproach.detectors.length > 0 &&
-    (!deleteInactiveDetectors || canDeleteInactive) &&
-    Number(conversionApproach.protectedPhaseNumber) === conversion.phaseNumber &&
-    !conversionApproach.isProtectedPhaseOverlap)
-  const applyPermissiveConversion = async () => {
-    if (!canConvert || !conversion || !selectedPermissive || !assignment || !transferPermissiveDetectors || saving) return
-
-    setSaving(true)
-    setConversionError('')
-    try {
-      await transferPermissiveDetectors(conversion.approachId, conversion.phaseNumber,
-        selectedPermissive.approachId, selectedPermissive.phaseNumber, assignment,
-        deleteInactiveDetectors ? inactiveDetectors.map(detector => detector.id) : [])
-      setConversion(null)
-      addNotification({ title: 'Detectors moved and the old approach was removed.', type: 'success' })
-    } catch (error) {
-      const message = isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : undefined
-      setConversionError(typeof message === 'string' && message.trim()
-        ? message : 'The transfer could not be saved. Refresh and try again.')
-    } finally {
-      setSaving(false)
-    }
+  const applyPermissiveReview = (turn: ConfigApproach, assignmentId: string) => {
+    updateApproach(turn)
+    if (turn.protectedPhaseNumber) updateStatus(assignmentId, 'ignored')
+    const pendingPedestrian = assignments.some(item =>
+      item.assignment.approachId === turn.id && item.assignment.role === 'pedestrian' && pending(item)
+    )
+    if (!pendingPedestrian)
+      setBadApproaches(badApproaches.filter(id => id !== turn.id))
+    updateStatus(dk('NOT_FOUND_APP', turn.id), 'ignored')
+    clear()
   }
+
   const closeDetectorAction = () => {
     setDetectorAction(null)
     setDestination('')
@@ -244,12 +209,13 @@ export default function NotFoundSection({
   const clear = () => setSelected({})
   const toggle = (id: string) =>
     setSelected((previous) => ({ ...previous, [id]: !previous[id] }))
+  const isRemovalCandidate = (id: number) =>
+    notFoundApproaches.some((item) => parseApproachIdFromKey(String(item.id)) === id)
+  const canDeleteApproach = (id: number) =>
+    itemStatuses[dk('NOT_FOUND_APP', id)] !== 'ignored' &&
+    (!requireRemovalCandidate || isRemovalCandidate(id))
   const candidates = approaches.filter(
-    (a) =>
-      missingAssignments.some((m) => m.approachId === a.id) ||
-      notFoundApproaches.some(
-        (i) => parseApproachIdFromKey(i.id.toString()) === a.id
-      )
+    (a) => missingAssignments.some((m) => m.approachId === a.id) || isRemovalCandidate(a.id)
   )
 
   const removeSelected = async () => {
@@ -384,6 +350,7 @@ export default function NotFoundSection({
   }
 
   const detectorActions = (approach: ConfigApproach, detector: ConfigDetector) => {
+    if (!hasDetectorEvidence) return null
     const channel = detector.detectorChannel
     return (
       <Stack direction="row" spacing={1}>
@@ -402,17 +369,10 @@ export default function NotFoundSection({
   }
   return (
     <>
-      <Box sx={{ mb: 2 }}>
-        <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>
-          Not Found
-        </Typography>
-        <Typography variant="body2">
-          Phase assignments and detector activity are checked separately. An
-          approach can have detector activity even when its phase was not observed.
-        </Typography>
-      </Box>
-      <Paper sx={{ p: 2, bgcolor: 'grey.50' }}>
-        <Stack spacing={2}>
+      <ReportSectionHeader
+        title="Not Found"
+        description="Items in the saved setup with no activity that day."
+        actions={
           <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap"
             role="group" aria-label="Not Found selection actions">
             {hasSelectableAssignments && <Button
@@ -459,113 +419,115 @@ export default function NotFoundSection({
               Ignore Selected
             </Button>
           </Stack>
-          {!validSelection && (
-            <Alert severity="warning">
-              This selection would leave an approach without a vehicle phase or
-              overlap. Keep an assignment or use Delete entire approach.
-            </Alert>
-          )}
-          {candidates.map((approach) => (
-            <Paper
-              key={approach.id}
-              component="section"
-              aria-label={`Current configuration: ${approach.description || approach.id}`}
-              variant="outlined"
-              sx={{ p: 2 }}
-            >
-              <Typography variant="h6">
-                {approach.description || `Approach ${approach.id}`}
-              </Typography>
-              <NavigationProvider>
-                <ApproachEditorGrid
-                  errors={errors}
-                  approach={approach}
-                  pedsAre1to1={pedsAre1to1}
-                  updateApproach={updateApproach}
-                />
-              </NavigationProvider>
-              <Stack spacing={1} sx={{ mt: 2 }}>
-                {assignments
-                  .filter((item) => {
-                    const [numberField, overlapField] =
-                      assignmentFields[item.assignment.role]
-                    return (
-                      item.assignment.approachId === approach.id &&
-                      pending(item) &&
-                      Number(approach[numberField]) ===
-                        item.assignment.phaseNumber &&
-                      Boolean(approach[overlapField]) ===
-                        item.assignment.isOverlap
-                    )
-                  })
-                  .map((missing) => {
-                    const { role, isOverlap, phaseNumber } = missing.assignment
-                    const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
-                    const canTransfer = transferPermissiveDetectors && !approach.isNew &&
-                      approach.detectors.length > 0 && availableDestinations(missing.assignment).length > 0
-                    return (
-                      <Stack
-                        key={missing.id}
-                        direction="row"
-                        spacing={1}
-                        alignItems="center"
-                        flexWrap="wrap"
-                      >
-                        {canRemoveAssignment(missing) && (
-                          <Checkbox
-                            size="small"
-                            checked={!!selected[missing.id]}
-                            onChange={() => toggle(missing.id)}
-                            inputProps={{
-                              'aria-label': `Select ${approach.description || approach.id} - ${label}`,
-                            }}
-                          />
-                        )}
+        }
+      />
+      <Stack spacing={2}>
+        {!validSelection && (
+          <Alert severity="warning">
+            This selection would leave an approach without a vehicle phase or
+            overlap. Keep at least one vehicle assignment.
+          </Alert>
+        )}
+        {candidates.map((approach) => (
+          <Paper
+            key={approach.id}
+            component="section"
+            aria-label={`Current configuration: ${approach.description || approach.id}`}
+            variant="outlined"
+            sx={{
+              p: 2,
+              bgcolor: 'grey.50',
+              // The phase table's own gray header would disappear into the box.
+              '& .MuiTableCell-stickyHeader': { bgcolor: 'background.paper' },
+            }}
+          >
+            <Typography variant="h6" sx={{ mb: 1 }}>
+              {approach.description || `Approach ${approach.id}`}
+            </Typography>
+            <NavigationProvider>
+              <ApproachEditorGrid
+                errors={errors}
+                approach={approach}
+                pedsAre1to1={pedsAre1to1}
+                updateApproach={updateApproach}
+              />
+            </NavigationProvider>
+            <Stack spacing={1} sx={{ mt: 2 }}>
+              {assignments
+                .filter((item) => {
+                  const [numberField, overlapField] =
+                    assignmentFields[item.assignment.role]
+                  return (
+                    item.assignment.approachId === approach.id &&
+                    pending(item) &&
+                    Number(approach[numberField]) ===
+                      item.assignment.phaseNumber &&
+                    Boolean(approach[overlapField]) ===
+                      item.assignment.isOverlap
+                  )
+                })
+                .map((missing) => {
+                  const { role, isOverlap, phaseNumber } = missing.assignment
+                  const label = `${role} ${isOverlap ? 'overlap' : 'phase'} ${phaseNumber}`
+                  const conversion = missing.assignment.permissiveConversion
+                  return (
+                    <Stack
+                      key={missing.id}
+                      direction="row"
+                      spacing={1}
+                      alignItems="center"
+                      flexWrap="wrap"
+                    >
+                      {canRemoveAssignment(missing) && (
+                        <Checkbox
+                          size="small"
+                          checked={!!selected[missing.id]}
+                          onChange={() => toggle(missing.id)}
+                          inputProps={{
+                            'aria-label': `Select ${approach.description || approach.id} - ${label}`,
+                          }}
+                        />
+                      )}
+                      <Typography variant="body2">
+                        Not observed: {label}.
+                      </Typography>
+                      {canRemoveAssignment(missing) ? (
+                        <Button
+                          size="small"
+                          color="error"
+                          variant="outlined"
+                          onClick={() => {
+                            setSelected({ [missing.id]: true })
+                            setConfirmRemoval(true)
+                          }}
+                        >
+                          Remove {label}
+                        </Button>
+                      ) : !conversion && (
                         <Typography variant="body2">
-                          Not observed: {label}.
+                          Set a different vehicle phase or overlap to keep this approach.
                         </Typography>
-                        {canRemoveAssignment(missing) ? (
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="outlined"
-                            onClick={() => {
-                              setSelected({ [missing.id]: true })
-                              setConfirmRemoval(true)
-                            }}
-                          >
-                            Remove {label}
-                          </Button>
-                        ) : !canTransfer && (
-                          <Typography variant="body2">
-                            Set a different vehicle phase or overlap to keep this approach.
-                          </Typography>
-                        )}
-                        {canTransfer && (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={() => {
-                              setConversion(missing.assignment)
-                              setConversionError('')
-                              setDeleteInactiveDetectors(false)
-                              setPermissiveApproachId(String(missing.assignment.permissiveConversion?.defaultApproachId ?? ''))
-                            }}
-                          >
-                            Convert to permissive
-                          </Button>
-                        )}
-                      </Stack>
-                    )
-                  })}
-              </Stack>
-              <Typography variant="subtitle2" sx={{ mt: 2 }}>
-                Configured detectors
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Counts show recorded activations during this comparison.
-              </Typography>
-              {approach.detectors.length ? (
+                      )}
+                      {conversion && (
+                        <PermissiveReviewButton
+                          review={{ ...missing.assignment, permissiveConversion: conversion }}
+                          observed={false}
+                          approaches={approaches}
+                          onApply={turn => applyPermissiveReview(turn, missing.id)}
+                        />
+                      )}
+                    </Stack>
+                  )
+                })}
+            </Stack>
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>
+              Configured detectors
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Counts show recorded activations during this comparison.
+            </Typography>
+            {approach.detectors.length ? (
+              <TableContainer component={Paper} sx={detectorTable}>
                 <Table size="small" aria-label="Current detector configuration">
                   <TableHead>
                     <TableRow>
@@ -603,11 +565,13 @@ export default function NotFoundSection({
                     })}
                   </TableBody>
                 </Table>
-              ) : (
-                <Typography variant="body2">
-                  No detectors configured.
-                </Typography>
-              )}
+              </TableContainer>
+            ) : (
+              <Typography variant="body2">
+                No detectors configured.
+              </Typography>
+            )}
+            {canDeleteApproach(approach.id) && (
               <Stack spacing={1} alignItems="flex-start" sx={{ mt: 2 }}>
                 <Typography variant="body2">
                   Removing a phase or overlap keeps this approach and its
@@ -622,99 +586,44 @@ export default function NotFoundSection({
                   Delete entire approach: {approach.description || approach.id}
                 </Button>
               </Stack>
-            </Paper>
-          ))}
+            )}
+          </Paper>
+        ))}
+        {hasDetectorEvidence && (
           <Box component="section" aria-label="Not Found detector channels">
             <DiscrepancySectionCard title="Detector Channels">
               {missingDetectorRows.length ? (
-                <Table size="small" aria-label="Detector channels with no recorded activations">
-                  <caption>No activations were recorded for these channels during the comparison.</caption>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Channel</TableCell>
-                      <TableCell>Current approach</TableCell>
-                      <TableCell>Detector Identifier / Zone</TableCell>
-                      <TableCell>Actions</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {missingDetectorRows.map(({ item, approach, detector }) => (
-                      <TableRow key={detector.id}>
-                        <TableCell>
-                          <DiscrepancyButton item={item} selected={!!selected[String(item.id)]}
-                            onToggle={() => toggle(String(item.id))} />
-                        </TableCell>
-                        <TableCell>{approach.description || approach.id}</TableCell>
-                        <TableCell>{detector.dectectorIdentifier || 'Not configured'}</TableCell>
-                        <TableCell>{detectorActions(approach, detector)}</TableCell>
+                <TableContainer component={Paper} sx={detectorTable}>
+                  <Table size="small" aria-label="Detector channels with no recorded activations">
+                    <caption>No activations were recorded for these channels during the comparison.</caption>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Channel</TableCell>
+                        <TableCell>Current approach</TableCell>
+                        <TableCell>Detector Identifier / Zone</TableCell>
+                        <TableCell>Actions</TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHead>
+                    <TableBody>
+                      {missingDetectorRows.map(({ item, approach, detector }) => (
+                        <TableRow key={detector.id}>
+                          <TableCell>
+                            <DiscrepancyButton item={item} selected={!!selected[String(item.id)]}
+                              onToggle={() => toggle(String(item.id))} />
+                          </TableCell>
+                          <TableCell>{approach.description || approach.id}</TableCell>
+                          <TableCell>{detector.dectectorIdentifier || 'Not configured'}</TableCell>
+                          <TableCell>{detectorActions(approach, detector)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               ) : <Typography variant="body2">No unobserved detector channels to review.</Typography>}
             </DiscrepancySectionCard>
           </Box>
-        </Stack>
-      </Paper>
-      <Dialog open={!!conversion} onClose={() => { if (!saving) setConversion(null) }} aria-labelledby="permissive-conversion-title">
-        <DialogTitle id="permissive-conversion-title">Convert left turn to permissive</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <Typography>
-              Move detectors from {conversionApproach?.description || 'this left turn'} to the selected through approach.
-            </Typography>
-            <TextField
-              select
-              label="Destination through approach"
-              value={selectedPermissive ? permissiveApproachId : ''}
-              onChange={(event) => setPermissiveApproachId(event.target.value)}
-              disabled={saving}
-            >
-              {conversionOptions.map(option => (
-                <MenuItem key={option.approachId} value={String(option.approachId)}>
-                  Phase {option.phaseNumber} · {option.description}
-                </MenuItem>
-              ))}
-            </TextField>
-            <Typography>
-              {keepPermissive
-                ? `Existing permissive ${keepPermissive.isOverlap ? 'overlap' : 'phase'} ${keepPermissive.number} will stay unchanged.`
-                : assignment
-                ? `Permissive phase to save: ${opposingPhase} (opposing through phase)`
-                : selectedPermissive
-                  ? 'The opposing through phase could not be determined for this destination.'
-                  : 'Select a destination to see the permissive phase.'}
-            </Typography>
-            <FormControlLabel
-              control={<Checkbox checked={deleteInactiveDetectors} disabled={saving || !canDeleteInactive}
-                onChange={event => setDeleteInactiveDetectors(event.target.checked)} />}
-              label="Move only detectors with activations and delete detectors with zero activations"
-            />
-            {deleteInactiveDetectors && canDeleteInactive ? (
-              <Alert severity="warning">
-                Move {conversionDetectors.length - inactiveDetectors.length} detector(s). Permanently delete
-                channels {inactiveDetectors.map(detector => detector.detectorChannel).join(', ')} with zero activations on the selected date.
-              </Alert>
-            ) : (
-              <Typography color="text.secondary" variant="body2">
-                {canDeleteInactive ? 'All detectors will move by default.' : allEvaluated
-                  ? 'Selective transfer requires both a detector with activations and a detector with zero activations.'
-                  : 'Selective transfer requires activation counts for every detector on this approach.'}
-              </Typography>
-            )}
-            <Typography color="text.secondary" variant="body2">
-              This saves immediately and removes the original left-turn approach. Moved detectors keep their channels and settings.
-            </Typography>
-            {conversionError && <Alert severity="error">{conversionError}</Alert>}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button disabled={saving} onClick={() => setConversion(null)}>Cancel</Button>
-          <Button variant="contained" disabled={!canConvert || saving} onClick={() => void applyPermissiveConversion()}>
-            {keepPermissive ? 'Transfer detectors' : 'Convert to permissive'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        )}
+      </Stack>
       <Dialog open={confirmRemoval} onClose={() => { if (!saving) setConfirmRemoval(false) }}>
         <DialogTitle>Remove selected assignments and detectors?</DialogTitle>
         <DialogContent>

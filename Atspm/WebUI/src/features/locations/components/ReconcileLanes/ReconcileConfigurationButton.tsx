@@ -1,8 +1,13 @@
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SyncIcon from '@mui/icons-material/Sync'
+import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import { LoadingButton } from '@mui/lab'
 import {
   Box,
   Button,
+  Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,9 +17,18 @@ import {
   TextField,
 } from '@mui/material'
 import { ReactNode, useEffect, useState } from 'react'
-import { LaneDialog } from './LaneDialog'
+import { LaneDialog, type LaneStatus } from './LaneDialog'
 import { hasLaneDecoder, type LaneDeviceCapability } from './laneDecoders'
 import ReconciliationTemplatePicker, { type useReconciliationTemplate } from './ReconciliationTemplatePicker'
+
+// Fills the popup below the tabs, so only the report scrolls and Close stays at the bottom.
+const tabPanel = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: '1 1 0',
+  minHeight: 320,
+  '&[hidden]': { display: 'none' },
+}
 
 export default function ReconcileConfigurationButton({
   onReconcileApproaches,
@@ -42,138 +56,181 @@ export default function ReconcileConfigurationButton({
   const lanesEnabled = devices.some(hasLaneDecoder)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('approaches')
-  const [lanesVisited, setLanesVisited] = useState(false)
-  const [lanesBusy, setLanesBusy] = useState(false)
-  const busy = approachesBusy || lanesBusy
+  const [laneRun, setLaneRun] = useState(0)
+  const [laneStatus, setLaneStatus] = useState<LaneStatus>({ running: false, failed: false })
+  const [laneControls, setLaneControls] = useState<HTMLElement | null>(null)
+  const runLanes = () => setLaneRun((previous) => previous + 1)
+  // Reading the cameras can be slow, so it only holds up the Lanes tab.
+  const comparing = approachesBusy || (tab === 'lanes' && laneStatus.running)
+
   useEffect(() => {
-    if (wizardReviewOpen) setTab('approaches')
+    if (!wizardReviewOpen) return
+    setTab('approaches')
+    runLanes()
   }, [wizardReviewOpen])
 
+  const compare = () => {
+    void onReconcileApproaches()
+    runLanes()
+  }
+  const changeDate = (next: string) => {
+    if (!next || next === date) return
+    setLaneRun(0)
+    onDateChange(next)
+  }
   const close = () => {
-    if (busy) return
+    if (approachesBusy) return
     setOpen(false)
     onCloseWizardReview?.()
   }
-  const dateField = (
-    <TextField
-      label="Reconciliation date"
-      type="date"
-      size="small"
-      value={date}
-      onChange={(event) => onDateChange(event.target.value)}
-      InputLabelProps={{ shrink: true }}
-      disabled={busy}
-      helperText="Uses the full day in the location’s time."
-    />
-  )
-  const reconciliationInputs = (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2 }}>
-      {dateField}
-      {templatePicker && <ReconciliationTemplatePicker picker={templatePicker} disabled={busy} />}
-    </Box>
-  )
   return (
     <>
-      {!lanesEnabled && !wizardReviewOpen && reconciliationInputs}
       <LoadingButton
         startIcon={<SyncIcon />}
         loading={approachesBusy || capabilitiesLoading}
         loadingPosition="start"
         variant="outlined"
         onClick={() => {
-          if (lanesEnabled) {
-            setOpen(true)
-            setTab('approaches')
-          }
-          void onReconcileApproaches()
+          setOpen(true)
+          setTab('approaches')
+          compare()
         }}
       >
         Reconcile Approaches
       </LoadingButton>
-      {(lanesEnabled || wizardReviewOpen) && (
-        <Dialog
-          open={open || wizardReviewOpen}
-          keepMounted
-          disableEscapeKeyDown={busy}
-          onClose={close}
-          fullWidth
-          maxWidth="xl"
-          aria-labelledby="reconcile-dialog-title"
-        >
-          <DialogTitle id="reconcile-dialog-title">
-            {lanesEnabled
-              ? 'Reconcile Approaches and Lanes'
-              : 'Reconcile Approaches'}
-          </DialogTitle>
-          <Box sx={{ px: 3, pt: 1, pb: 1 }}>{reconciliationInputs}</Box>
-          {lanesEnabled && (
-            <Tabs
-              value={tab}
-              onChange={(_, value) => {
-                setTab(value)
-                if (value === 'lanes') setLanesVisited(true)
-              }}
-              aria-label="Reconciliation"
-            >
-              <Tab
-                label="Approaches"
-                value="approaches"
-                id="reconcile-approaches-tab"
-                aria-controls="reconcile-approaches-panel"
-              />
-              <Tab
-                label="Lanes"
-                value="lanes"
-                id="reconcile-lanes-tab"
-                aria-controls="reconcile-lanes-panel"
-              />
-            </Tabs>
-          )}
-          <Box
-            role={lanesEnabled ? 'tabpanel' : undefined}
-            hidden={lanesEnabled && tab !== 'approaches'}
-            id="reconcile-approaches-panel"
-            aria-labelledby={
-              lanesEnabled ? 'reconcile-approaches-tab' : undefined
-            }
+      <Dialog
+        open={open || wizardReviewOpen}
+        keepMounted
+        disableEscapeKeyDown={approachesBusy}
+        onClose={close}
+        TransitionProps={{ onExited: () => setLaneRun(0) }}
+        fullWidth
+        maxWidth="xl"
+        // A fixed height keeps the popup from shrinking and growing each time it compares.
+        PaperProps={{ sx: { height: '100%' } }}
+        aria-labelledby="reconcile-dialog-title"
+      >
+        <DialogTitle id="reconcile-dialog-title">
+          {lanesEnabled
+            ? 'Reconcile Approaches and Lanes'
+            : 'Reconcile Approaches'}
+        </DialogTitle>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2, px: 3, py: 1 }}>
+          <TextField
+            label="Reconciliation date"
+            type="date"
+            size="small"
+            value={date}
+            onChange={(event) => changeDate(event.target.value)}
+            InputLabelProps={{ shrink: true }}
+            disabled={approachesBusy}
+            helperText="Uses the full day in the location’s time."
+          />
+          {templatePicker && <ReconciliationTemplatePicker picker={templatePicker} disabled={approachesBusy} />}
+          {/* The Lanes tab adds its own inputs here, so both tabs share one top row. */}
+          <Box ref={setLaneControls} sx={{ display: lanesEnabled && tab === 'lanes' ? 'contents' : 'none' }} />
+          <LoadingButton
+            variant="contained"
+            startIcon={<PlayArrowIcon />}
+            loading={comparing}
+            loadingPosition="start"
+            disabled={comparing}
+            onClick={compare}
+            sx={{ height: 40, ml: 'auto' }}
           >
-            <DialogContent>
-              <LoadingButton
-                loading={approachesBusy}
-                disabled={busy}
-                onClick={() => void onReconcileApproaches()}
-              >
-                Compare approaches
-              </LoadingButton>
-              {approachReport}
-            </DialogContent>
-            <DialogActions>
-              <Button disabled={busy} onClick={close}>
-                Close
-              </Button>
-            </DialogActions>
+            Compare
+          </LoadingButton>
+        </Box>
+        {lanesEnabled && (
+          <Tabs
+            value={tab}
+            onChange={(_, value) => setTab(value)}
+            aria-label="Reconciliation"
+            sx={{ mx: 3, borderBottom: 1, borderColor: 'divider' }}
+          >
+            <Tab
+              label="Approaches"
+              value="approaches"
+              id="reconcile-approaches-tab"
+              aria-controls="reconcile-approaches-panel"
+            />
+            <Tab
+              label={<LanesTabLabel status={laneStatus} />}
+              aria-label="Lanes"
+              title={laneStatusText(laneStatus)}
+              value="lanes"
+              disabled={laneStatus.running && tab !== 'lanes'}
+              id="reconcile-lanes-tab"
+              aria-controls="reconcile-lanes-panel"
+            />
+          </Tabs>
+        )}
+        <Box
+          role={lanesEnabled ? 'tabpanel' : undefined}
+          hidden={lanesEnabled && tab !== 'approaches'}
+          sx={tabPanel}
+          id="reconcile-approaches-panel"
+          aria-labelledby={
+            lanesEnabled ? 'reconcile-approaches-tab' : undefined
+          }
+        >
+          <DialogContent>
+            {approachReport}
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={approachesBusy} onClick={close}>
+              Close
+            </Button>
+          </DialogActions>
+        </Box>
+        {lanesEnabled && (
+          <Box
+            role="tabpanel"
+            hidden={tab !== 'lanes'}
+            sx={tabPanel}
+            id="reconcile-lanes-panel"
+            aria-labelledby="reconcile-lanes-tab"
+          >
+            <LaneDialog
+              devices={devices}
+              date={date}
+              run={laneRun}
+              referenceApproaches={templatePicker?.reference.data}
+              referenceName={templatePicker?.template?.primaryName}
+              referenceLoading={templatePicker?.reference.isLoading}
+              onClose={close}
+              closeDisabled={approachesBusy}
+              onStatusChange={setLaneStatus}
+              controlsContainer={laneControls}
+            />
           </Box>
-          {lanesEnabled && lanesVisited && (
-            <Box
-              role="tabpanel"
-              hidden={tab !== 'lanes'}
-              id="reconcile-lanes-panel"
-              aria-labelledby="reconcile-lanes-tab"
-            >
-              <LaneDialog
-                devices={devices}
-                date={date}
-                templateId={templatePicker?.template?.id}
-                referenceApproaches={templatePicker?.reference.data}
-                referenceName={templatePicker?.template?.primaryName}
-                referenceLoading={templatePicker?.reference.isLoading}
-                onClose={close}
-                onBusyChange={setLanesBusy}
-              />
-            </Box>
-          )}
-        </Dialog>
-      )}
+        )}
+      </Dialog>
     </>
+  )
+}
+
+function laneStatusText({ running, failed, findings }: LaneStatus) {
+  if (running) return 'Comparing lanes…'
+  if (failed) return 'The lane comparison failed. Open for details.'
+  if (findings === undefined) return undefined
+  if (findings === 0) return 'Nothing to check'
+  return `${findings} ${findings === 1 ? 'item' : 'items'} to check`
+}
+
+function LanesTabLabel({ status: { running, failed, findings } }: { status: LaneStatus }) {
+  return (
+    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, height: 20 }}>
+      Lanes
+      {running ? (
+        <CircularProgress size={14} color="inherit" aria-hidden />
+      ) : failed ? (
+        <WarningAmberIcon fontSize="small" color="warning" />
+      ) : findings === 0 ? (
+        <CheckCircleOutlineIcon fontSize="small" color="success" />
+      ) : findings ? (
+        <Chip component="span" size="small" variant="outlined" color="warning" label={findings} sx={{ height: 20 }} />
+      ) : null}
+    </Box>
   )
 }

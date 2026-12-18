@@ -164,11 +164,7 @@ export function ApproachEditorGrid({
               col={4}
               rowCount={rowCount}
               colCount={colCount}
-              value={
-                approach.pedestrianPhaseNumber === undefined && pedsAre1to1
-                  ? approach.protectedPhaseNumber
-                  : (approach.pedestrianPhaseNumber ?? '')
-              }
+              value={pedsAre1to1 ? approach.protectedPhaseNumber : (approach.pedestrianPhaseNumber ?? '')}
               onUpdate={(v) => handleUpdate('pedestrianPhaseNumber', v)}
               disabled={pedsAre1to1}
             />
@@ -179,13 +175,7 @@ export function ApproachEditorGrid({
               col={5}
               rowCount={rowCount}
               colCount={colCount}
-              value={
-                approach.pedestrianDetectors
-                  ? approach.pedestrianDetectors.toString()
-                  : pedsAre1to1
-                    ? approach.protectedPhaseNumber
-                    : ''
-              }
+              value={approach.pedestrianDetectors || (pedsAre1to1 ? approach.protectedPhaseNumber : '')}
               onUpdate={(v) =>
                 handleUpdate('pedestrianDetectors', v?.toString())
               }

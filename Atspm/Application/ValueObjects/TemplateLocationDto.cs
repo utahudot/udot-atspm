@@ -15,6 +15,8 @@
 // limitations under the License.
 #endregion
 
+using System.Text.Json.Serialization;
+
 namespace Utah.Udot.Atspm.ValueObjects
 {
     /// <summary>
@@ -69,10 +71,21 @@ namespace Utah.Udot.Atspm.ValueObjects
         public PermissiveConversionDto? PermissiveConversion { get; set; }
     }
 
-    public record PermissivePhaseOptionDto(int ApproachId, int PhaseNumber, string Description, int? OpposingPhaseNumber);
+    public record PermissivePhaseOptionDto(int ApproachId, int PhaseNumber, string Description);
 
     public record PermissiveConversionDto(
-        IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId);
+        IReadOnlyList<PermissivePhaseOptionDto> Options, int? DefaultApproachId,
+        bool FyaDetected, int? OpposingApproachId);
+
+    public record PermissiveReviewDto(int ApproachId, int PhaseNumber, PermissiveConversionDto PermissiveConversion);
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum ComparisonStatus { NoData, Matched, Discrepancies }
+
+    public sealed record ReconciliationStatus(
+        ComparisonStatus VehiclePhases, ComparisonStatus VehicleOverlaps,
+        ComparisonStatus? PedestrianPhases, ComparisonStatus? PedestrianOverlaps,
+        ComparisonStatus DetectorChannels);
 
     public class TemplateLocationModifiedDto
     {
@@ -82,6 +95,17 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// Location
         /// </summary>
         public int LocationId { get; set; }
+
+        /// <summary>True when there were no controller events to compare.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool NoControllerEvents { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ReconciliationStatus? CategoryStatus { get; set; }
+
+        /// <summary>Observed left turns to review when the controller reports FYA activity.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<PermissiveReviewDto>? PermissiveReviews { get; set; }
 
         ///// <summary>
         ///// Location
@@ -103,6 +127,10 @@ namespace Utah.Udot.Atspm.ValueObjects
         /// This is Pedestrian Phases that occurred in the logs but were not found in your current location.
         /// </summary>
         public List<short> LoggedButUnusedPedestrianPhases { get; set; } = new List<short>();
+
+        /// <summary>Pedestrian overlaps that occurred in the logs but were not found in your current location.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<short>? LoggedButUnusedPedestrianOverlaps { get; set; }
 
         /// <summary>
         /// This is Detector Channels that occurred in the logs but were not found in your current location.

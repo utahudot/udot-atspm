@@ -2,25 +2,27 @@ import { dk } from '@/features/locations/components/ApproachesReconcilationRepor
 import type { Approach } from '@/api/config'
 import type { ApproachTemplateMatches } from '@/pages/api/approach-template-matches'
 import { type ConfigApproach, type LocationStore } from '@/features/locations/components/editLocation/locationStore'
-import ExpandLessIcon from '@mui/icons-material/ExpandLess'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import {
-  Alert,
-  Box,
-  ButtonBase,
-  Collapse,
-  Divider,
-  Paper,
-  Typography,
-} from '@mui/material'
+import { Alert, Paper, Stack, Typography } from '@mui/material'
 import { useMemo, useState } from 'react'
 import type { DiscrepancyItem } from './DiscrepancyRow'
 import FoundDetectorChannelsSection from './FoundDetectorChannelsSection'
 import FoundPhasesSection from './FoundPhasesSection'
 import NotFoundSection from './NotFoundSection'
+import PermissiveReviewButton, { findPermissiveReview } from './PermissiveReviewButton'
+import ReportSectionHeader from './ReportSectionHeader'
+import { ReviewList, ReviewRow } from './ReviewList'
+import SummaryBar from './SummaryBar'
 import useDiscrepancyStatuses, {
   LocationDiscrepancyReport,
 } from './useDiscrepancyStatuses'
+
+const categoryLabels = {
+  vehiclePhases: 'Vehicle phases',
+  vehicleOverlaps: 'Vehicle overlaps',
+  pedestrianPhases: 'Pedestrian phases',
+  pedestrianOverlaps: 'Pedestrian overlaps',
+  detectorChannels: 'Detector channels',
+} as const
 
 interface ApproachesReconcilationReportProps {
   categories: LocationDiscrepancyReport
@@ -40,7 +42,6 @@ export function ApproachesReconciliationView({
   updateApproach,
   deleteDetector,
   reassignDetector,
-  transferPermissiveDetectors,
   addApproach,
   addDetector,
   onIgnore,
@@ -61,7 +62,6 @@ export function ApproachesReconciliationView({
     deleteApproach: (approach: ConfigApproach) => void | Promise<boolean>
     deleteDetector: (id: number) => void | Promise<boolean>
     reassignDetector?: LocationStore['reassignDetector']
-    transferPermissiveDetectors?: LocationStore['transferPermissiveDetectors']
     errors?: LocationStore['errors']
     onIgnore?: () => void
     detectionTypes?: import('@/features/locations/types').DetectionType[]
@@ -73,9 +73,6 @@ export function ApproachesReconciliationView({
     categories,
     approaches
   )
-
-  const [open, setOpen] = useState(true)
-  const toggle = () => setOpen(!open)
 
   const [selectedNotFound, setSelectedNotFound] = useState<
     Record<string, boolean>
@@ -140,94 +137,160 @@ export function ApproachesReconciliationView({
     [categories.notFoundDetectorChannels]
   )
 
+  // Older Config API images return only the warning for an empty day.
+  const noEvents = 'No controller events were found for the selected date.'
+  if (categories.noControllerEvents || categories.warnings?.includes(noEvents)) {
+    return (
+      <Alert severity="warning" sx={{ my: 2 }}>
+        {noEvents} No comparison was performed. Choose another date and try again.
+      </Alert>
+    )
+  }
+
+  const status = categories.categoryStatus
+  const countMissing = (isOverlap: boolean, isPedestrian: boolean) =>
+    (categories.missingPhaseAssignments ?? []).filter(
+      (a) => a.isOverlap === isOverlap && (a.role === 'pedestrian') === isPedestrian
+    ).length
+  const discrepancyCounts = {
+    vehiclePhases: foundPhases.length + countMissing(false, false),
+    vehicleOverlaps: foundOverlaps.length + countMissing(true, false),
+    pedestrianPhases:
+      (categories.foundPedestrianPhases?.length ?? 0) + countMissing(false, true),
+    pedestrianOverlaps:
+      (categories.foundPedestrianOverlaps?.length ?? 0) + countMissing(true, true),
+    detectorChannels:
+      foundDetectors.length +
+      Object.values(categories.detectorActivationCounts ?? {}).filter((count) => count === 0).length,
+  }
+  const statusText = (key: keyof typeof categoryLabels) => {
+    if (status?.[key] === 'Matched') return 'Matched'
+    if (status?.[key] === 'NoData') return 'No data'
+    const count = discrepancyCounts[key]
+    // Older Config API images do not list every discrepancy they report.
+    if (!count) return 'Discrepancies'
+    return `${count} ${count === 1 ? 'discrepancy' : 'discrepancies'}`
+  }
+  const warnings = categories.warnings ?? []
+  const turnReviews = (categories.permissiveReviews ?? []).flatMap((review) => {
+    const turn = findPermissiveReview(review, true, approaches)?.turn
+    return turn ? [{ review, name: turn.description || turn.id }] : []
+  })
+  const hasFound = foundPhases.length + foundOverlaps.length + foundDetectors.length > 0
+  const hasMissing = notFoundApproaches.length + notFoundDetectors.length +
+    (categories.missingPhaseAssignments?.length ?? 0) > 0
+
   return (
-    <Paper sx={{ p: 2, my: 2 }}>
-      <ButtonBase
-        aria-expanded={open}
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          width: '100%',
-          textAlign: 'left',
-        }}
-        onClick={toggle}
-      >
-        <Typography variant="h4">Approaches Reconciliation Report</Typography>
-        {open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-      </ButtonBase>
-
-      <Collapse in={open}>
-        <Divider sx={{ my: 2 }} />
-        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-          Compare recorded phase, overlap, and detector-channel events with the
-          saved approach configuration.
-        </Typography>
-        {categories.warnings?.map((warning) => (
-          <Alert severity="warning" key={warning} sx={{ mb: 2 }}>
-            {warning}
-          </Alert>
-        ))}
-
-        <Box sx={{ mb: 2 }}>
-          <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>
-            Found
-          </Typography>
-          <Typography variant="body2" color="textSecondary">
-            The event log contains activity for items without a matching assignment.
-          </Typography>
-        </Box>
-
-        <FoundPhasesSection
-          approaches={approaches}
-          updateApproach={updateApproach}
-          items={foundPhases}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundPhases}
-          setSelected={setSelectedFoundPhases}
-          pedsAre1to1={pedsAre1to1}
-          reference={reference}
-          addApproach={(phase, properties) =>
-            addApproach(phase, false, properties)
-          }
+    <>
+      {status && (
+        <SummaryBar
+          label="Results by type"
+          items={(Object.keys(categoryLabels) as Array<keyof typeof categoryLabels>).flatMap((key) => {
+            const result = status[key]
+            return result ? [{ label: categoryLabels[key], status: result, text: statusText(key) }] : []
+          })}
         />
+      )}
 
-        <FoundPhasesSection
-          title="Overlaps"
-          approaches={approaches}
-          updateApproach={updateApproach}
-          items={foundOverlaps}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundOverlaps}
-          setSelected={setSelectedFoundOverlaps}
-          isOverlap
-          pedsAre1to1={pedsAre1to1}
-          reference={reference}
-          addApproach={(phase, properties) =>
-            addApproach(phase, true, properties)
-          }
-        />
+      {warnings.length + turnReviews.length > 0 && (
+        <>
+          <ReportSectionHeader
+            title="Needs Review"
+            description="Check these by hand. The events alone can't settle them."
+          />
+          <ReviewList label="Needs Review">
+            {turnReviews.map(({ review, name }) => (
+              <ReviewRow
+                key={review.approachId}
+                warning
+                actions={
+                  <PermissiveReviewButton
+                    review={review}
+                    observed
+                    approaches={approaches}
+                    onApply={updateApproach}
+                  />
+                }
+              >
+                <Typography variant="body2">{name} may also run permissive.</Typography>
+              </ReviewRow>
+            ))}
+            {warnings.map((warning) => (
+              <ReviewRow key={warning} warning>
+                <Typography variant="body2">{warning}</Typography>
+              </ReviewRow>
+            ))}
+          </ReviewList>
+        </>
+      )}
 
-        <FoundDetectorChannelsSection
-          key={foundDetectors.map((d) => d.id).join('-')}
-          items={foundDetectors}
-          itemStatuses={itemStatuses}
-          updateStatus={updateStatus}
-          selected={selectedFoundDetectors}
-          setSelected={setSelectedFoundDetectors}
-          approaches={approaches}
-          addDetector={addDetector}
-          detectionTypes={detectionTypes}
-          locationTypeName={locationTypeName}
-          locationIdentifier={locationIdentifier}
-          reference={reference}
-        />
+      {(!status || hasFound) && (
+        <>
+          <ReportSectionHeader
+            title="Found"
+            description="The event log contains activity for items without a matching assignment."
+          />
+          <Paper variant="outlined" sx={{ px: 2, py: 1, bgcolor: 'grey.50' }}>
+            <Stack spacing={1}>
+              {(!status || foundPhases.length > 0) && (
+                <FoundPhasesSection
+                  approaches={approaches}
+                  updateApproach={updateApproach}
+                  items={foundPhases}
+                  itemStatuses={itemStatuses}
+                  updateStatus={updateStatus}
+                  selected={selectedFoundPhases}
+                  setSelected={setSelectedFoundPhases}
+                  pedsAre1to1={pedsAre1to1}
+                  reference={reference}
+                  addApproach={(phase, properties) =>
+                    addApproach(phase, false, properties)
+                  }
+                />
+              )}
+              {(!status || foundOverlaps.length > 0) && (
+                <FoundPhasesSection
+                  title="Overlaps"
+                  approaches={approaches}
+                  updateApproach={updateApproach}
+                  items={foundOverlaps}
+                  itemStatuses={itemStatuses}
+                  updateStatus={updateStatus}
+                  selected={selectedFoundOverlaps}
+                  setSelected={setSelectedFoundOverlaps}
+                  isOverlap
+                  pedsAre1to1={pedsAre1to1}
+                  reference={reference}
+                  addApproach={(phase, properties) =>
+                    addApproach(phase, true, properties)
+                  }
+                />
+              )}
+              {(!status || foundDetectors.length > 0) && (
+                <FoundDetectorChannelsSection
+                  key={foundDetectors.map((d) => d.id).join('-')}
+                  items={foundDetectors}
+                  itemStatuses={itemStatuses}
+                  updateStatus={updateStatus}
+                  selected={selectedFoundDetectors}
+                  setSelected={setSelectedFoundDetectors}
+                  approaches={approaches}
+                  addDetector={addDetector}
+                  detectionTypes={detectionTypes}
+                  locationTypeName={locationTypeName}
+                  locationIdentifier={locationIdentifier}
+                  reference={reference}
+                />
+              )}
+            </Stack>
+          </Paper>
+        </>
+      )}
 
-        <Divider sx={{ my: 2 }} />
-
+      {(!status || hasMissing) && (
         <NotFoundSection
+          requireRemovalCandidate={!!status}
+          hasDetectorEvidence={status?.detectorChannels !== 'NoData'}
           errors={errors}
           pedsAre1to1={pedsAre1to1}
           approaches={approaches}
@@ -242,11 +305,10 @@ export function ApproachesReconciliationView({
           deleteApproach={deleteApproach}
           deleteDetector={deleteDetector}
           reassignDetector={reassignDetector}
-          transferPermissiveDetectors={transferPermissiveDetectors}
           detectorActivationCounts={categories.detectorActivationCounts}
           onIgnore={onIgnore}
         />
-      </Collapse>
-    </Paper>
+      )}
+    </>
   )
 }

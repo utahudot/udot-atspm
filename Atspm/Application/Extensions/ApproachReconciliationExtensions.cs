@@ -39,18 +39,5 @@ namespace Utah.Udot.Atspm.Extensions
                 DirectionTypes.SW => DirectionTypes.NE,
                 _ => DirectionTypes.NA
             };
-
-        public static int? FindOpposingThroughPhase(this Approach approach, IEnumerable<Approach> approaches)
-        {
-            var opposite = approach.DirectionTypeId.GetOpposingDirection();
-            if (opposite == DirectionTypes.NA)
-                return null;
-
-            var phases = approaches.Where(candidate => candidate.DirectionTypeId == opposite &&
-                    candidate.ProtectedPhaseNumber > 0 && !candidate.IsProtectedPhaseOverlap &&
-                    candidate.HasThroughDetectors())
-                .Select(candidate => candidate.ProtectedPhaseNumber).Distinct().Take(2).ToArray();
-            return phases.Length == 1 ? phases[0] : null;
-        }
     }
 }

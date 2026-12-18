@@ -1,4 +1,3 @@
-import DiscrepancySectionCard from '@/features/locations/components/ApproachesReconcilationReport/DiscrepancySectionCard'
 import { useNotificationStore } from '@/stores/notifications'
 import {
   Alert,
@@ -9,14 +8,13 @@ import {
   DialogContent,
   DialogTitle,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   Typography,
-  useTheme,
 } from '@mui/material'
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavigationProvider } from '../Cell/CellNavigation'
+import FoundItemsRow from './FoundItemsRow'
 import { ApproachEditorGrid } from '../editApproach/ApproachEditorGrid'
 import type { ConfigApproach } from '../editLocation/locationStore'
 import type { FoundItemReference } from './ApproachesReconciliationView'
@@ -70,7 +68,6 @@ export default function FoundPhasesSection({
           Boolean(draft.isPermissivePhaseOverlap) === isOverlap))
     )
   }
-  const theme = useTheme()
   const { addNotification } = useNotificationStore()
 
   const [availableItems, setAvailableItems] = useState<DiscrepancyItem[]>(items)
@@ -101,7 +98,6 @@ export default function FoundPhasesSection({
     const protectedPhaseNumber = approach?.protectedPhaseNumber ?? (match?.permissive ? 0 : phase)
     const isProtectedPhaseOverlap = approach?.isProtectedPhaseOverlap ??
       (!match?.permissive && isOverlap)
-    const lockPeds = pedsAre1to1 && !isProtectedPhaseOverlap && protectedPhaseNumber > 0
     return {
       id: index + 1,
       description: approach?.description || 'New Approach',
@@ -111,9 +107,9 @@ export default function FoundPhasesSection({
       isProtectedPhaseOverlap,
       permissivePhaseNumber: approach?.permissivePhaseNumber ?? (match?.permissive ? phase : null),
       isPermissivePhaseOverlap: approach?.isPermissivePhaseOverlap ?? Boolean(match?.permissive && isOverlap),
-      pedestrianPhaseNumber: lockPeds ? protectedPhaseNumber : approach?.pedestrianPhaseNumber ?? null,
-      pedestrianDetectors: lockPeds ? String(protectedPhaseNumber) : approach?.pedestrianDetectors ?? '',
-      isPedestrianPhaseOverlap: lockPeds ? false : approach?.isPedestrianPhaseOverlap ?? false,
+      pedestrianPhaseNumber: approach?.pedestrianPhaseNumber ?? null,
+      pedestrianDetectors: approach?.pedestrianDetectors ?? '',
+      isPedestrianPhaseOverlap: approach?.isPedestrianPhaseOverlap ?? false,
       directionTypeId: approach?.directionTypeId ?? ('NA' as unknown as ConfigApproach['directionTypeId']),
       mph: approach?.mph ?? null,
       transitSignalPriorityNumber: approach?.transitSignalPriorityNumber ?? null,
@@ -121,13 +117,14 @@ export default function FoundPhasesSection({
   }
 
   const attachPhase = (existing: ConfigApproach, phase: number) => {
-    if (!existing.protectedPhaseNumber && matches?.[phase]?.permissive === false)
-      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
-    if (!existing.permissivePhaseNumber)
-      return { ...existing, permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
-    if (!existing.protectedPhaseNumber)
-      return { ...existing, protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
-    return existing
+    const attachProtected = !existing.protectedPhaseNumber &&
+      (existing.permissivePhaseNumber || matches?.[phase]?.permissive === false)
+    if (!attachProtected && existing.permissivePhaseNumber) return existing
+
+    const assignment = attachProtected
+      ? { protectedPhaseNumber: phase, isProtectedPhaseOverlap: isOverlap }
+      : { permissivePhaseNumber: phase, isPermissivePhaseOverlap: isOverlap }
+    return { ...existing, ...assignment }
   }
 
   const reviewPhases = (itemsToReview: DiscrepancyItem[]) => {
@@ -175,21 +172,10 @@ export default function FoundPhasesSection({
           ...draft,
           protectedPhaseNumber: normalizePhase(draft.protectedPhaseNumber),
           permissivePhaseNumber: normalizePhase(draft.permissivePhaseNumber),
-          pedestrianPhaseNumber:
-            pedsAre1to1 &&
-            !draft.isProtectedPhaseOverlap &&
-            Number(draft.protectedPhaseNumber) > 0
-              ? normalizePhase(draft.protectedPhaseNumber)
-              : normalizePhase(draft.pedestrianPhaseNumber),
-          pedestrianDetectors:
-            pedsAre1to1 &&
-            !draft.isProtectedPhaseOverlap &&
-            Number(draft.protectedPhaseNumber) > 0
-              ? String(draft.protectedPhaseNumber)
-              : draft.pedestrianDetectors,
+          pedestrianPhaseNumber: normalizePhase(draft.pedestrianPhaseNumber),
         }
         if (targets[index] && updateApproach) {
-          const current = approaches.find((a) => a.id === targets[index])
+          const current = approaches.find(a => a.id === targets[index])
           if (!current) return
           updateApproach({
             ...properties,
@@ -221,61 +207,56 @@ export default function FoundPhasesSection({
 
   return (
     <>
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 2, backgroundColor: theme.palette.grey[50] }}
+      <FoundItemsRow
+        title={title}
+        actions={
+          <>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={selectedItems.length === 0}
+              onClick={() => reviewPhases(selectedItems)}
+              sx={{ height: 28 }}
+            >
+              Add Selected ({selectedItems.length})
+            </Button>
+            <Button
+              size="small"
+              variant="text"
+              disabled={selectedItems.length === 0}
+              onClick={clear}
+              sx={{ height: 28 }}
+            >
+              Clear
+            </Button>
+          </>
+        }
       >
-        <DiscrepancySectionCard
-          title={title}
-          actions={
-            <>
+        {matchedItems.length > 0 && (
+          <Stack spacing={0.5} sx={{ mb: 1 }}>
+            {matchedItems.map(({ item, approach }) => (
               <Button
-                size="small"
-                variant="outlined"
-                disabled={selectedItems.length === 0}
-                onClick={() => reviewPhases(selectedItems)}
-                sx={{ height: 28 }}
+                key={item.id}
+                sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                onClick={() => reviewPhases([item])}
               >
-                Add Selected ({selectedItems.length})
+                Review {isOverlap ? 'overlap' : 'phase'} {item.label} · {approach.description || 'Template approach'}
               </Button>
-              <Button
-                size="small"
-                variant="text"
-                disabled={selectedItems.length === 0}
-                onClick={clear}
-                sx={{ height: 28 }}
-              >
-                Clear
-              </Button>
-            </>
-          }
-        >
-          {matchedItems.length > 0 && (
-            <Stack spacing={0.5} sx={{ mb: 1 }}>
-              {matchedItems.map(({ item, approach }) => (
-                <Button
-                  key={item.id}
-                  sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
-                  onClick={() => reviewPhases([item])}
-                >
-                  Review {isOverlap ? 'overlap' : 'phase'} {item.label} · {approach.description || 'Template approach'}
-                </Button>
-              ))}
-            </Stack>
-          )}
-          {reference && availableItems.length > 0 && matchedItems.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
-              No unique phase assignments in the selected template.
-            </Typography>
-          )}
-          <DiscrepancyRow
-            items={availableItems}
-            itemStatuses={itemStatuses}
-            isSelected={(it) => !!selected[it.id.toString()]}
-            onToggleSelected={(it) => toggle(it.id.toString())}
-          />
-        </DiscrepancySectionCard>
-      </Paper>
+            ))}
+          </Stack>
+        )}
+        {reference && availableItems.length > 0 && matchedItems.length === 0 && (
+          <Typography variant="body2" color="text.secondary">
+            No unique phase assignments in the selected template.
+          </Typography>
+        )}
+        <DiscrepancyRow
+          items={availableItems}
+          itemStatuses={itemStatuses}
+          isSelected={(it) => !!selected[it.id.toString()]}
+          onToggleSelected={(it) => toggle(it.id.toString())}
+        />
+      </FoundItemsRow>
       <Dialog
         open={drafts.length > 0}
         onClose={() => setDrafts([])}
@@ -346,16 +327,12 @@ export default function FoundPhasesSection({
                   )}
                   <ApproachEditorGrid
                     approach={draft}
-                    pedsAre1to1={
-                      pedsAre1to1 &&
-                      !draft.isProtectedPhaseOverlap &&
-                      Number(draft.protectedPhaseNumber) > 0
-                    }
-                    updateApproach={(updated) =>
+                    pedsAre1to1={pedsAre1to1}
+                    updateApproach={(updated) => {
                       setDrafts((current) =>
                         current.map((a, i) => (i === index ? updated : a))
                       )
-                    }
+                    }}
                   />
                 </Box>
               ))}

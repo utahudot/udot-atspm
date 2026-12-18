@@ -21,7 +21,7 @@ public sealed class LaneReconciliationService(ILocationRepository locations, IDe
     {
         var decoders = resolver.GetConfiguredDecoders(device, decoder =>
             decoder.SupportsLaneReconciliation && decoder.CanDecode(device));
-        var canReadZones = decoders.Length > 0 && zoneProviders.Count(provider => provider.CanRead(device)) == 1;
+        var canReadZones = zoneProviders.Count(provider => provider.CanRead(device)) == 1;
         return new LaneDeviceCapability(device.Id, device.DeviceIdentifier, decoders, canReadZones,
             TmcCountSourceResolver.GetDeviceNames(device, "LaneMonitoringZones"));
     }

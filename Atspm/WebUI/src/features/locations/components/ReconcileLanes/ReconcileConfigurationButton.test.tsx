@@ -73,6 +73,11 @@ function changeDraftChannel(before: number, after: number) {
   fireEvent.keyDown(input, { key: 'Enter' })
 }
 
+const resultFor = (type: string) =>
+  within(screen.getByRole('list', { name: 'Lane results' })).getByText(type).closest('li')
+
+const needsReview = () => within(screen.getByRole('list', { name: 'Lanes that need review' }))
+
 async function openReview(
   warnings: string[] = [],
   aliases = false,
@@ -181,25 +186,27 @@ async function openReview(
   expect(picker).toBeVisible()
   const date = screen.getByLabelText('Reconciliation date')
   expect(date.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: 'Lanes' }))
-  const compare = screen.getByRole('button', { name: 'Compare lanes' })
+  const multipleDecoders = additionalDevices.some(({ laneDecoders }) =>
+    laneDecoders.some((name) => name !== 'VisionCameraAPI'))
+  const lanes = screen.getByRole('tab', { name: 'Lanes' })
+  // Lanes are compared with the approaches. The tab opens once the cameras are read.
+  if (!multipleDecoders) expect(lanes).toBeDisabled()
+  await waitFor(() => expect(lanes).toBeEnabled())
+  fireEvent.click(lanes)
+  const compare = screen.getByRole('button', { name: 'Compare' })
   expect(screen.getByLabelText('Reference template location')).toBe(picker)
   expect(picker.compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(picker).toHaveValue('')
-  if (additionalDevices.some(({ laneDecoders }) => laneDecoders.some((name) => name !== 'VisionCameraAPI'))) {
-    expect(compare).toBeDisabled()
+  if (multipleDecoders) {
+    expect(screen.getByText('Choose a Decoder to check the lanes.')).toBeVisible()
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Decoder' }))
     fireEvent.click(screen.getByRole('option', { name: 'Vision Camera API' }))
   } else {
     expect(screen.queryByLabelText('Decoder')).not.toBeInTheDocument()
   }
-  await waitFor(() =>
-    expect(compare).toBeEnabled()
-  )
-  expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
-  expect(configRequest).not.toHaveBeenCalled()
-  fireEvent.click(compare)
   await screen.findByRole('table', { name: 'Observed zone counts' })
+  expect(compare).toBeEnabled()
+  expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
   return client
 }
 
@@ -207,9 +214,9 @@ it('includes the exact counts in a low-volume warning and in the counts table', 
   const client = await openReview([], false, false, 651, 2, [], 'L', 167)
   const warning = screen.getByText(/low-volume unassigned movements/)
   expect(warning).toHaveTextContent(/minimum of 5 \(2 Right/)
-  const alert = warning.closest('[role="alert"]')
-  expect(alert).toHaveTextContent(/^Suggested action · Verify the lane permits Right before adding a detector/)
-  expect(alert).toHaveTextContent('Device 7 reported 167 Through, 651 Left, and 2 Right across 96 returned bins.')
+  const finding = warning.closest('li')
+  expect(finding).toHaveTextContent(/^Verify the lane permits Right before adding a detector/)
+  expect(finding).toHaveTextContent('Device 7 reported 167 Through, 651 Left, and 2 Right across 96 returned bins.')
   expect(screen.getByRole('row', { name: '7 Lane Alpha 301 167 651 2 96' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Show Lane Alpha counts' })).not.toBeInTheDocument()
   client.clear()
@@ -217,7 +224,7 @@ it('includes the exact counts in a low-volume warning and in the counts table', 
 
 it('shows a movement addition as a review option above the evidence when a template has not confirmed it', async () => {
   const client = await openReview([], false, false, 651, 45, [], 'L', 0)
-  expect(screen.getByText('Review option · Add a Right-turn detector to zone Lane Alpha')).toBeVisible()
+  expect(needsReview().getByText('Add a Right-turn detector to zone Lane Alpha')).toBeVisible()
   client.clear()
 })
 
@@ -238,8 +245,8 @@ it.each([
   { zone: 'Standard 301', movement: 5, sameLane: true, recommended: false, context: /uses Standard 301 at the same channel/i },
 ])('uses template evidence only when it agrees with the same zone, lane and movements ($zone, $movement, $sameLane)', async ({ zone, movement, sameLane, recommended, context }) => {
   const client = await openReview()
-  expect(screen.getByText('Recommended lane changes (0)')).toBeVisible()
-  expect(screen.getByRole('region', { name: 'Review movements' })).toBeVisible()
+  expect(resultFor('Recommended lane changes')).toHaveTextContent('No template selected')
+  expect(needsReview().getByRole('button', { name: /Add Channel .*Lane Alpha Through/ })).toBeVisible()
   ;(configRequest as jest.Mock).mockResolvedValueOnce({ id: 2, approaches: [
     { description: 'Northbound Through', directionTypeId: 1, protectedPhaseNumber: 1, detectors: [
       { detectorChannel: 301, dectectorIdentifier: zone, movementType: movement, laneType: 1, laneNumber: sameLane ? 1 : 2 },
@@ -252,7 +259,7 @@ it.each([
   })
   fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
   expect(await screen.findByText(context)).toBeVisible()
-  expect(screen.getByText(`Recommended lane changes (${recommended ? 1 : 0})`)).toBeVisible()
+  expect(resultFor('Recommended lane changes')).toHaveTextContent(recommended ? /1$/ : /None$/)
   expect(screen.queryByRole('table', { name: 'Template context' })).not.toBeInTheDocument()
   expect(screen.getByText(/channel 319.*lane 2.*Left/i)).toBeVisible()
   expect(configRequest).toHaveBeenCalledWith(expect.objectContaining({
@@ -270,7 +277,7 @@ it('shows the Config API provider limitation instead of a generic zone failure',
   ;(configRequest as jest.Mock).mockRejectedValueOnce({ response: { data: { error: {
     message: 'The built-in provider supports Econolite Vision FIR/AI cameras; other products require a compatible zone provider.',
   } } } })
-  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
   expect(await screen.findByText(/Get Zones failed: The built-in provider supports Econolite Vision/)).toBeVisible()
 })
 
@@ -313,7 +320,7 @@ it.each([false, true])('prefills Add Detector from the unique template zone and 
   })
   fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
   const context = await screen.findByText(/Standard Intersection shows Northbound · channel .*lane 4 · Right/)
-  fireEvent.click(within(context.closest<HTMLElement>('[role="alert"]')!).getByRole('button', { name: 'Add Detector' }))
+  fireEvent.click(within(context.closest('li')!).getByRole('button', { name: 'Add Detector' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Add detector for zone Unused' }))
   expect(dialog.getByRole('combobox', { name: 'Approach' })).toHaveTextContent('(10)')
   expect(dialog.getByText(/Prefilled from Standard Intersection/)).toBeVisible()
@@ -341,7 +348,7 @@ it('prefills template lane details and the observed movement when the template m
   })
   fireEvent.click(await screen.findByRole('option', { name: /Standard Intersection/ }))
   await screen.findByText('Standard Intersection shows Northbound · channel 301 · lane 2 · Left.')
-  const warning = screen.getByText(/low-volume unassigned movements/).closest<HTMLElement>('[role="alert"]')!
+  const warning = screen.getByText(/low-volume unassigned movements/).closest('li')!
   fireEvent.click(within(warning).getByRole('button', { name: 'Add Detector' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Add detector for zone Lane Alpha' }))
   expect(dialog.getByText(/Prefilled lane details from Standard Intersection/)).toHaveTextContent(
@@ -401,11 +408,30 @@ it('reads independent zones and report evidence, separates warnings, and stages 
   client.clear()
 })
 
-it('blocks opening stale suggestions after review inputs change', async () => {
+it('blocks stale suggestions until changed inputs are rechecked against the same camera reading', async () => {
   const client = await openReview()
-  fireEvent.change(screen.getByLabelText('Minimum observed count'), { target: { value: '10' } })
-  expect(screen.getByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ })).toBeDisabled()
+  const add = () => screen.queryByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ })
+  const minimum = screen.getByLabelText('Minimum observed count')
+  fireEvent.change(minimum, { target: { value: '10' } })
+  expect(add()).toBeDisabled()
   expect(useLocationStore.getState().approaches[0].detectors).toHaveLength(1)
+  await waitFor(() => expect(add()).toBeEnabled())
+  fireEvent.change(minimum, { target: { value: '100' } })
+  await waitFor(() => expect(add()).not.toBeInTheDocument())
+  expect(reportsRequest).toHaveBeenCalledTimes(1)
+  expect(configRequest).toHaveBeenCalledTimes(1)
+  client.clear()
+})
+
+it('rechecks while a phase is blank', async () => {
+  const client = await openReview()
+  act(() => useLocationStore.setState({
+    approaches: useLocationStore.getState().approaches.map(a => ({ ...a, protectedPhaseNumber: '' as any })),
+  }))
+  const add = screen.getByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ })
+  expect(add).toBeDisabled()
+  await waitFor(() => expect(add).toBeEnabled())
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   client.clear()
 })
 
@@ -455,8 +481,8 @@ it('lets the user narrow a combined lane instead of splitting it and stages the 
   const add = screen.getByRole('button', {
     name: /Add Channel .* zone Lane Alpha Left/,
   })
-  expect(remove.closest('[role="alert"]')).toHaveTextContent('no L observed')
-  expect(add.closest('[role="alert"]')).toBeNull()
+  expect(remove.closest('li')).toHaveTextContent('no L observed')
+  expect(add.closest('li')).not.toHaveTextContent('no L observed')
   fireEvent.click(add)
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(add).toBeVisible())
@@ -536,9 +562,9 @@ it('lets users change the suggested detector channel and destination in its revi
   act(() => useLocationStore.setState({ approaches: [
     source, { ...source, id: 20, description: 'Destination through', detectors: [] },
   ] }))
-  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
-  await screen.findByRole('table', { name: 'Observed zone counts' })
-  fireEvent.click(screen.getByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ }))
+  const add = screen.getByRole('button', { name: /Add Channel .* zone Lane Alpha Through/ })
+  await waitFor(() => expect(add).toBeEnabled())
+  fireEvent.click(add)
   changeDraftChannel(65, 118)
   fireEvent.mouseDown(detectorDraft().getByRole('combobox', { name: 'Approach' }))
   fireEvent.click(screen.getByRole('option', { name: 'Destination through (20)' }))
@@ -573,7 +599,7 @@ it.each([
   { devices: [{ id: 8, laneDecoders: [], canReadZones: false }] },
   { devices: [{ id: 8, laneDecoders: [], canReadZones: true }] },
 ])(
-  'keeps approaches available when there is no compatible lane decoder',
+  'opens the approach dialog without a Lanes tab when no compatible decoder exists',
   ({ devices }) => {
     jest.clearAllMocks()
     const reconcile = jest.fn().mockResolvedValue(undefined)
@@ -584,7 +610,7 @@ it.each([
         devices={devices}
         onReconcileApproaches={reconcile}
         approachesBusy={false}
-        approachReport={null}
+        approachReport={<div>Approach results</div>}
       />
     )
     fireEvent.click(
@@ -592,7 +618,10 @@ it.each([
     )
     expect(reconcile).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('tab', { name: 'Lanes' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const dialog = within(screen.getByRole('dialog', { name: 'Reconcile Approaches' }))
+    expect(dialog.getByLabelText('Reconciliation date')).toBeVisible()
+    expect(dialog.getByRole('button', { name: 'Compare' })).toBeVisible()
+    expect(dialog.getByText('Approach results')).toBeVisible()
     expect(reportsRequest).not.toHaveBeenCalled()
   }
 )
@@ -631,7 +660,7 @@ it('keeps lane findings across tab switches after a draft is canceled', async ()
 })
 
 
-it('blocks Escape, backdrop and Close while lane comparison is pending', async () => {
+it('keeps the popup usable while lanes are compared and cancels when it closes', async () => {
   const client = await openReview()
   let finish!: (value: unknown) => void
   ;(reportsRequest as jest.Mock).mockImplementationOnce(
@@ -640,31 +669,56 @@ it('blocks Escape, backdrop and Close while lane comparison is pending', async (
         finish = resolve
       })
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
-  const dialog = screen.getByRole('dialog')
-  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape', keyCode: 27 })
-  fireEvent.click(document.querySelector('.MuiDialog-container')!)
-  expect(dialog).toBeVisible()
-  expect(
-    screen.getByRole('button', { name: 'Close' })
-  ).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+  expect(screen.getByText('Reading zones and statistics…')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled()
   fireEvent.click(screen.getByRole('tab', { name: 'Approaches' }))
-  expect(
-    screen.getByRole('button', { name: 'Close' })
-  ).toBeDisabled()
+  expect(screen.getByText('Mock approach results')).toBeVisible()
+  expect(screen.getByRole('tab', { name: 'Lanes' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Compare' })).toBeEnabled()
+
+  const { signal } = (reportsRequest as jest.Mock).mock.calls[1][0]
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(signal.aborted).toBe(true)
   await act(async () =>
     finish({ zoneEvidence: [], sourceDeviceIds: [7], warnings: [] })
   )
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', { name: 'Close' })
-    ).toBeEnabled()
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  )
+  expect(screen.queryByRole('table', { name: 'Observed zone counts', hidden: true })).not.toBeInTheDocument()
   client.clear()
+})
+
+it('shows the number of lane findings on the tab and warns when the comparison fails', async () => {
+  const client = await openReview()
+  const lanes = screen.getByRole('tab', { name: 'Lanes' })
+  expect(lanes).toHaveAttribute('title', '2 items to check')
+  expect(lanes).toHaveTextContent('2')
+  ;(reportsRequest as jest.Mock).mockRejectedValueOnce(new Error('Report service unavailable'))
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Report service unavailable')
+  expect(lanes).toHaveAttribute('title', 'The lane comparison failed. Open for details.')
+  client.clear()
+})
+
+it('blocks Escape, backdrop and Close while approaches are compared', () => {
+  const close = jest.fn()
+  render(
+    <ReconcileConfigurationButton
+      date="2026-10-01"
+      onDateChange={jest.fn()}
+      devices={[]}
+      onReconcileApproaches={jest.fn()}
+      approachesBusy
+      approachReport={null}
+      wizardReviewOpen
+      onCloseWizardReview={close}
+    />
+  )
+  const dialog = screen.getByRole('dialog')
+  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape', keyCode: 27 })
+  fireEvent.click(document.querySelector('.MuiDialog-container')!)
+  expect(close).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
 })
 
 it('does not repair a detector outside the selected source', async () => {
@@ -705,7 +759,7 @@ it('does not repair a detector outside the selected source', async () => {
         },
       ],
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Compare lanes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
     await screen.findByText(/another configured decoder may own/)
     expect(
       screen.queryByRole('button', { name: /Change Channel 302/ })

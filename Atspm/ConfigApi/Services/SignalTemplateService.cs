@@ -59,17 +59,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                     .ToListAsync();
                 var indianaEvents = compressedLocationsEvents.SelectMany(s => s.Data);
                 if (date.HasValue)
-                {
-                    var eventsInDay = indianaEvents.Where(item => item.Timestamp >= start && item.Timestamp < end).ToList();
-                    if (eventsInDay.Count == 0)
-                        return new TemplateLocationModifiedDto
-                        {
-                            Id = sourceLocation.Id.ToString(),
-                            LocationId = sourceLocation.Id,
-                            ReconciliationWarnings = new() { "No controller events were found for the selected date." }
-                        };
-                    indianaEvents = eventsInDay;
-                }
+                    indianaEvents = indianaEvents.Where(item => item.Timestamp >= start && item.Timestamp < end);
                 return ModifyLocationWithEvents(sourceLocation, indianaEvents);
             }
             else
@@ -80,9 +70,18 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
 
         public static TemplateLocationModifiedDto ModifyLocationWithEvents(Location sourceLocation, IEnumerable<IndianaEvent> indianaEvents)
         {
+            var events = indianaEvents.ToList();
+            if (events.Count == 0)
+                return new TemplateLocationModifiedDto
+                {
+                    Id = sourceLocation.Id.ToString(),
+                    LocationId = sourceLocation.Id,
+                    NoControllerEvents = true,
+                    ReconciliationWarnings = new() { "No controller events were found for the selected date." }
+                };
+
             // Phase and overlap identifiers are separate namespaces. A matching number
             // in the other namespace must never validate a configured assignment.
-            var events = indianaEvents.ToList();
             var protectedOrPermissivePhasesInUse = events.Where(e => e.EventCode is 1 or 8 or 11)
                 .Select(e => e.EventParam).ToHashSet();
             var overlapPhasesInUse = events.Where(e => e.EventCode >= 61 && e.EventCode <= 64)
@@ -94,8 +93,10 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
             var detectorActivations = events.Where(e => e.EventCode == 82)
                 .GroupBy(e => e.EventParam).ToDictionary(group => group.Key, group => group.Count());
             var detectorChannelsInUse = detectorActivations.Keys.ToHashSet();
-            var detectorActivationCounts = sourceLocation.Approaches.SelectMany(a => a.Detectors)
-                .Select(d => d.DetectorChannel).Distinct().ToDictionary(channel => channel,
+            var detectors = sourceLocation.Approaches.SelectMany(a => a.Detectors).ToList();
+            var detectorActivationCounts = detectorChannelsInUse.Count == 0
+                ? new Dictionary<int, int>()
+                : detectors.Select(d => d.DetectorChannel).Distinct().ToDictionary(channel => channel,
                     channel => channel is >= short.MinValue and <= short.MaxValue
                         ? detectorActivations.GetValueOrDefault((short)channel) : 0);
             var warnings = new List<string>();
@@ -119,63 +120,90 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                 return null;
             }
 
-            bool Observed(int? number, bool overlap, bool pedestrian = false)
-            {
-                if (!number.HasValue) return false;
-                if (pedestrian)
-                    return overlap
-                        ? pedestrianOverlapsInUse.Contains((short)number.Value)
-                        : pedestrianPhasesInUse.Contains((short)number.Value);
-                return overlap
-                    ? overlapPhasesInUse.Contains((short)number.Value)
-                    : protectedOrPermissivePhasesInUse.Contains((short)number.Value);
-            }
+            HashSet<short> Evidence(bool overlap, bool pedestrian = false) => pedestrian
+                ? (overlap ? pedestrianOverlapsInUse : pedestrianPhasesInUse)
+                : (overlap ? overlapPhasesInUse : protectedOrPermissivePhasesInUse);
 
-            void CheckAssignment(int approachId, string role, int? number, bool overlap,
-                ICollection<MissingPhaseAssignmentDto> missingAssignments, bool pedestrian = false)
-            {
-                // Report each field independently even when another phase or detector
-                // keeps the approach active. Zero means unassigned, not a missing phase.
-                if (number > 0 && !Observed(number, overlap, pedestrian))
-                    missingAssignments.Add(new MissingPhaseAssignmentDto
-                    {
-                        ApproachId = approachId, Role = role,
-                        PhaseNumber = number.Value, IsOverlap = overlap
-                    });
-            }
+            bool Observed(int? number, bool overlap, bool pedestrian = false) =>
+                number > 0 && Evidence(overlap, pedestrian).Contains((short)number.Value);
+
+            // Removing or converting an approach affects every configured assignment.
+            bool CanEvaluate(Approach a) =>
+                (a.ProtectedPhaseNumber <= 0 || Evidence(a.IsProtectedPhaseOverlap).Count > 0) &&
+                (a.PermissivePhaseNumber is null or <= 0 || Evidence(a.IsPermissivePhaseOverlap).Count > 0) &&
+                (sourceLocation.PedsAre1to1 || a.PedestrianPhaseNumber is null or <= 0 ||
+                    Evidence(a.IsPedestrianPhaseOverlap, true).Count > 0) &&
+                (!a.Detectors.Any() || detectorChannelsInUse.Count > 0);
 
             var missingAssignments = new List<MissingPhaseAssignmentDto>();
+            MissingPhaseAssignmentDto? CheckAssignment(Approach approach, string role, int? number, bool overlap, bool pedestrian = false)
+            {
+                if (number is null or <= 0 || Observed(number, overlap, pedestrian))
+                    return null;
+
+                if (Evidence(overlap, pedestrian).Count == 0)
+                {
+                    if (overlap)
+                    {
+                        var name = string.IsNullOrWhiteSpace(approach.Description) ? $"Approach {approach.Id}" : approach.Description;
+                        var hint = Observed(number, false, pedestrian)
+                            ? $" Phase {number} was observed. Check the overlap setting before adding another approach."
+                            : "";
+                        warnings.Add($"{name} has configured {role} overlap {number}, but no {(pedestrian ? "pedestrian" : "vehicle")} overlap events were recorded.{hint}");
+                    }
+                    return null;
+                }
+
+                var missing = new MissingPhaseAssignmentDto
+                {
+                    ApproachId = approach.Id, Role = role, PhaseNumber = number.Value, IsOverlap = overlap
+                };
+                missingAssignments.Add(missing);
+                return missing;
+            }
+
             var throughApproaches = sourceLocation.Approaches.Where(approach =>
                 !approach.IsProtectedPhaseOverlap && approach.ProtectedPhaseNumber > 0 &&
-                approach.HasThroughDetectors() && Observed(approach.ProtectedPhaseNumber, false)).ToArray();
+                approach.HasThroughDetectors() && Observed(approach.ProtectedPhaseNumber, false))
+                .DistinctBy(a => (a.DirectionTypeId, a.ProtectedPhaseNumber)).ToArray();
+            var throughOptions = throughApproaches.Select(a =>
+                new PermissivePhaseOptionDto(a.Id, a.ProtectedPhaseNumber, a.Description)).ToArray();
+            int? UniqueThroughId(DirectionTypes direction)
+            {
+                if (direction == DirectionTypes.NA) return null;
+                var matches = throughApproaches.Where(a => a.DirectionTypeId == direction).ToArray();
+                return matches.Length == 1 ? matches[0].Id : null;
+            }
+
+            var permissiveReviews = new List<PermissiveReviewDto>();
             foreach (var approach in sourceLocation.Approaches)
             {
-                CheckAssignment(approach.Id, "protected", approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap, missingAssignments);
-                CheckAssignment(approach.Id, "permissive", approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap, missingAssignments);
+                var missingProtected = CheckAssignment(approach, "protected", approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap);
+                CheckAssignment(approach, "permissive", approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap);
                 if (!sourceLocation.PedsAre1to1)
-                    CheckAssignment(approach.Id, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, missingAssignments, pedestrian: true);
-            }
-            foreach (var assignment in missingAssignments.Where(item => item.Role == "protected" && !item.IsOverlap))
-            {
-                var turn = sourceLocation.Approaches.First(approach => approach.Id == assignment.ApproachId);
-                if (turn.HasThroughDetectors() ||
-                    !turn.Detectors.Any(detector => detector.DateDisabled == null && detector.MovementType == MovementTypes.L))
+                    CheckAssignment(approach, "pedestrian", approach.PedestrianPhaseNumber, approach.IsPedestrianPhaseOverlap, pedestrian: true);
+
+                if (approach.ProtectedPhaseNumber <= 0 || approach.IsProtectedPhaseOverlap ||
+                    throughApproaches.Length == 0 || approach.HasThroughDetectors() || !CanEvaluate(approach))
                     continue;
 
-                var options = throughApproaches.Where(approach => approach.Id != turn.Id).ToArray();
-                if (options.Length == 0)
+                // FYA identifiers are controller-specific. Offer a manual review without
+                // treating a matching identifier as proof of a particular turn's operation.
+                if (missingProtected == null && (fyaIdentifiers.Count == 0 || approach.PermissivePhaseNumber > 0))
+                    continue;
+                if (!approach.Detectors.Any(d => d.DateDisabled == null && d.MovementType == MovementTypes.L &&
+                    detectorActivationCounts.GetValueOrDefault(d.DetectorChannel) > 0))
                     continue;
 
-                var sameDirection = options.Where(approach => turn.DirectionTypeId != DirectionTypes.NA &&
-                    approach.DirectionTypeId == turn.DirectionTypeId).ToArray();
-                assignment.PermissiveConversion = new PermissiveConversionDto(
-                    options.Select(approach => new PermissivePhaseOptionDto(
-                        approach.Id, approach.ProtectedPhaseNumber, approach.Description,
-                        approach.FindOpposingThroughPhase(sourceLocation.Approaches))).ToArray(),
-                    sameDirection.Length == 1 ? sameDirection[0].Id : null);
+                var direction = approach.DirectionTypeId;
+                var conversion = new PermissiveConversionDto(throughOptions, UniqueThroughId(direction),
+                    fyaIdentifiers.Count > 0, UniqueThroughId(direction.GetOpposingDirection()));
+                if (missingProtected == null)
+                    permissiveReviews.Add(new(approach.Id, approach.ProtectedPhaseNumber, conversion));
+                else
+                    missingProtected.PermissiveConversion = conversion;
             }
 
-            var newVersion = (Location)sourceLocation.Clone();
             bool ApproachObserved(Approach approach) =>
                 Observed(approach.ProtectedPhaseNumber, approach.IsProtectedPhaseOverlap) ||
                 Observed(approach.PermissivePhaseNumber, approach.IsPermissivePhaseOverlap) ||
@@ -183,32 +211,18 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
                 // Preserve approaches supported by detector activity even when no phase
                 // transition occurred in the observation window.
                 approach.Detectors.Any(d => detectorChannelsInUse.Contains((short)d.DetectorChannel));
-            var removedApproaches = newVersion.Approaches.Where(a => !ApproachObserved(a)).ToList();
-            newVersion.Approaches = newVersion.Approaches.Where(ApproachObserved).ToList();
-            var removedDetectors = new List<string>();
+            var removedApproaches = sourceLocation.Approaches
+                .Where(a => a.ProtectedPhaseNumber > 0 || a.PermissivePhaseNumber > 0 ||
+                    PedestrianPhase(a) > 0 || a.Detectors.Any())
+                .Where(a => CanEvaluate(a) && !ApproachObserved(a)).ToList();
+            var removedDetectors = sourceLocation.Approaches.Except(removedApproaches)
+                .SelectMany(a => a.Detectors)
+                .Where(d => detectorActivationCounts.TryGetValue(d.DetectorChannel, out var count) && count == 0)
+                .Select(d => d.DetectorChannel.ToString()).ToList();
+            var unattachedDetectorChannels = detectorChannelsInUse
+                .Except(detectors.Select(d => (short)d.DetectorChannel)).ToList();
 
-            foreach (var approach in newVersion.Approaches)
-            {
-                removedDetectors.AddRange(approach.Detectors
-                    .Where(det => !detectorChannelsInUse.Contains((short)det.DetectorChannel))
-                    .Select(det => det.DetectorChannel.ToString())
-                    .ToList());
-
-                approach.Detectors = approach.Detectors
-                    .Where(det => detectorChannelsInUse.Contains((short)det.DetectorChannel))
-                    .ToList();
-            }
-
-            // Step 2: Collect all detectorChannels attached to any approach
-            var usedDetectorChannels = newVersion.Approaches
-                .SelectMany(approach => approach.Detectors.Select(det => (short)det.DetectorChannel))
-                .Distinct()
-                .ToList();
-
-            // Step 3: Find all detectorChannels from the input array that are not attached to any approach
-            var unattachedDetectorChannels = detectorChannelsInUse.Except(usedDetectorChannels).ToList();
-
-            var usedProtectedOrPermissivePhases = newVersion.Approaches.SelectMany(a => new int?[]
+            var usedProtectedOrPermissivePhases = sourceLocation.Approaches.SelectMany(a => new int?[]
                 {
                     a.IsProtectedPhaseOverlap ? null : a.ProtectedPhaseNumber,
                     a.IsPermissivePhaseOverlap ? null : a.PermissivePhaseNumber
@@ -217,35 +231,53 @@ namespace Utah.Udot.Atspm.ConfigApi.Services
 
             // Each field has its own overlap flag; one flagged field must not consume
             // the regular phase number from another field on the same approach.
-            var usedOverlapPhases = newVersion.Approaches.SelectMany(a => new int?[]
+            var usedOverlapPhases = sourceLocation.Approaches.SelectMany(a => new int?[]
                 {
                     a.IsProtectedPhaseOverlap ? a.ProtectedPhaseNumber : null,
                     a.IsPermissivePhaseOverlap ? a.PermissivePhaseNumber : null
                 }).Where(p => p.HasValue).Select(p => (short)p.Value).ToHashSet();
             var unattachedOverlapPhases = overlapPhasesInUse.Except(usedOverlapPhases).OrderBy(p => p).ToList();
+            var unattachedPedestrianOverlaps = new List<short>();
             var unattachedPedestrianPhases = new List<short>();
             if (!sourceLocation.PedsAre1to1)
             {
-                var usedPedestrianPhases = newVersion.Approaches.Where(a => !a.IsPedestrianPhaseOverlap)
+                var usedPedestrianPhases = sourceLocation.Approaches.Where(a => !a.IsPedestrianPhaseOverlap)
                     .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
                 unattachedPedestrianPhases = pedestrianPhasesInUse.Except(usedPedestrianPhases).OrderBy(p => p).ToList();
                 foreach (var phase in unattachedPedestrianPhases)
                     warnings.Add($"Pedestrian phase {phase} was observed without a configured pedestrian phase assignment. Review the crosswalk mapping and one-to-one pedestrian setting manually; do not add it as a vehicle phase.");
-                var usedPedestrianOverlaps = newVersion.Approaches.Where(a => a.IsPedestrianPhaseOverlap)
+                var usedPedestrianOverlaps = sourceLocation.Approaches.Where(a => a.IsPedestrianPhaseOverlap)
                     .Select(PedestrianPhase).Where(p => p > 0).Select(p => (short)p.Value);
-                foreach (var overlap in pedestrianOverlapsInUse.Except(usedPedestrianOverlaps).OrderBy(p => p))
+                unattachedPedestrianOverlaps = pedestrianOverlapsInUse.Except(usedPedestrianOverlaps).OrderBy(p => p).ToList();
+                foreach (var overlap in unattachedPedestrianOverlaps)
                     warnings.Add($"Pedestrian overlap {overlap} was observed without a configured pedestrian overlap assignment. Review the crosswalk mapping manually; do not add it as a vehicle phase.");
             }
+
+            static ComparisonStatus Status(HashSet<short> evidence, bool differences) =>
+                evidence.Count == 0 ? ComparisonStatus.NoData :
+                differences ? ComparisonStatus.Discrepancies : ComparisonStatus.Matched;
+
+            ComparisonStatus PhaseStatus(List<short> unused, bool overlap, bool pedestrian = false) =>
+                Status(Evidence(overlap, pedestrian), unused.Count > 0 || missingAssignments.Any(a =>
+                    a.IsOverlap == overlap && (a.Role == "pedestrian") == pedestrian));
 
             return new TemplateLocationModifiedDto
             {
                 Id = sourceLocation.Id.ToString(),
-                LocationId = newVersion.Id,
+                LocationId = sourceLocation.Id,
+                CategoryStatus = new ReconciliationStatus(
+                    PhaseStatus(unattachedProtectedOrPermissivePhases, false),
+                    PhaseStatus(unattachedOverlapPhases, true),
+                    sourceLocation.PedsAre1to1 ? null : PhaseStatus(unattachedPedestrianPhases, false, true),
+                    sourceLocation.PedsAre1to1 ? null : PhaseStatus(unattachedPedestrianOverlaps, true, true),
+                    Status(detectorChannelsInUse, unattachedDetectorChannels.Count > 0 || detectorActivationCounts.ContainsValue(0))),
                 ReconciliationWarnings = warnings,
                 MissingPhaseAssignments = missingAssignments,
+                PermissiveReviews = permissiveReviews.Count > 0 ? permissiveReviews : null,
                 LoggedButUnusedProtectedOrPermissivePhases = unattachedProtectedOrPermissivePhases,
                 LoggedButUnusedOverlapPhases = unattachedOverlapPhases,
                 LoggedButUnusedPedestrianPhases = unattachedPedestrianPhases,
+                LoggedButUnusedPedestrianOverlaps = unattachedPedestrianOverlaps.Count > 0 ? unattachedPedestrianOverlaps : null,
                 LoggedButUnusedDetectorChannels = unattachedDetectorChannels,
                 RemovedDetectors = removedDetectors,
                 DetectorActivationCounts = detectorActivationCounts,

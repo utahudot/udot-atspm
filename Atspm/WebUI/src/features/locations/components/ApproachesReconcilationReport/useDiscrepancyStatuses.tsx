@@ -7,11 +7,22 @@ export interface MissingPhaseAssignment {
   role: 'protected' | 'permissive' | 'pedestrian'
   phaseNumber: number
   isOverlap: boolean
-  permissiveConversion?: {
-    options: { approachId: number; phaseNumber: number; description: string; opposingPhaseNumber: number | null }[]
-    defaultApproachId: number | null
-  } | null
+  permissiveConversion?: PermissiveConversion | null
 }
+
+export interface PermissiveConversion {
+  options: { approachId: number; phaseNumber: number; description: string }[]
+  defaultApproachId: number | null
+  fyaDetected?: boolean
+  opposingApproachId?: number | null
+}
+
+export interface PermissiveReview {
+  approachId: number
+  phaseNumber: number
+  permissiveConversion: PermissiveConversion
+}
+
 export const assignmentKey = (a: MissingPhaseAssignment) =>
   `NOT_FOUND_ASSIGNMENT:${a.approachId}:${a.role}:${a.phaseNumber}:${a.isOverlap}`
 export const assignmentFields = {
@@ -19,13 +30,26 @@ export const assignmentFields = {
   permissive: ['permissivePhaseNumber', 'isPermissivePhaseOverlap'],
   pedestrian: ['pedestrianPhaseNumber', 'isPedestrianPhaseOverlap'],
 } as const
+type ComparisonStatus = 'Matched' | 'NoData' | 'Discrepancies'
+
 export interface LocationDiscrepancyReport {
+  categoryStatus?: {
+    vehiclePhases: ComparisonStatus
+    vehicleOverlaps: ComparisonStatus
+    pedestrianPhases?: ComparisonStatus | null
+    pedestrianOverlaps?: ComparisonStatus | null
+    detectorChannels: ComparisonStatus
+  }
+  noControllerEvents?: boolean
   detectorActivationCounts?: Record<string, number>
   missingPhaseAssignments?: MissingPhaseAssignment[]
+  permissiveReviews?: PermissiveReview[]
   notFoundApproaches: { id: number; description?: string }[]
   notFoundDetectorChannels: string[]
   foundPhaseNumbers: number[]
   foundOverlapNumbers?: number[]
+  foundPedestrianPhases?: number[]
+  foundPedestrianOverlaps?: number[]
   warnings?: string[]
   foundDetectorChannels: number[]
 }

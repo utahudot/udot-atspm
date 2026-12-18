@@ -16,7 +16,6 @@ export default function ApproachesReconcilationReport({
     updateApproach,
     deleteDetector,
     reassignDetector,
-    transferPermissiveDetectors,
     addApproach,
     addDetector,
     errors,
@@ -26,7 +25,6 @@ export default function ApproachesReconcilationReport({
     updateApproach: state.updateApproach,
     deleteDetector: state.deleteDetector,
     reassignDetector: state.reassignDetector,
-    transferPermissiveDetectors: state.transferPermissiveDetectors,
     addApproach: state.addApproach,
     addDetector: state.addDetector,
     errors: state.errors,
@@ -46,7 +44,6 @@ export default function ApproachesReconcilationReport({
       updateApproach={updateApproach}
       deleteDetector={deleteDetector}
       reassignDetector={reassignDetector}
-      transferPermissiveDetectors={transferPermissiveDetectors}
       addApproach={addApproach}
       addDetector={addDetector}
     />

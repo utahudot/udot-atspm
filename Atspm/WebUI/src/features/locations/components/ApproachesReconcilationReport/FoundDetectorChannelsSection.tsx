@@ -11,7 +11,6 @@ import {
   DialogTitle,
   Menu,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   Typography,
@@ -27,7 +26,7 @@ import type {
   LocationStore,
 } from '../editLocation/locationStore'
 import DiscrepancyRow, { DiscrepancyItem } from './DiscrepancyRow'
-import DiscrepancySectionCard from './DiscrepancySectionCard'
+import FoundItemsRow from './FoundItemsRow'
 import type { ItemStatus } from './useDiscrepancyStatuses'
 import type { FoundItemReference } from './ApproachesReconciliationView'
 
@@ -202,90 +201,85 @@ export default function FoundDetectorChannelsSection({
 
   return (
     <>
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, backgroundColor: theme.palette.grey[50] }}
-      >
-        <DiscrepancySectionCard
-          title="Detector Channels"
-          actions={
-            <>
-              {selectedCount > 0 ? (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    mr: 1,
-                    color: theme.palette.text.secondary,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {selectedCount} selected
-                </Typography>
-              ) : null}
-
-              <Button
-                size="small"
-                variant="outlined"
-                disabled={selectedCount === 0 || approaches.length === 0}
-                onClick={onOpenMenu}
-                endIcon={<KeyboardArrowDownIcon />}
-                sx={{ height: 28 }}
+      <FoundItemsRow
+        title="Detector Channels"
+        actions={
+          <>
+            {selectedCount > 0 ? (
+              <Typography
+                variant="body2"
+                sx={{
+                  mr: 1,
+                  color: theme.palette.text.secondary,
+                  whiteSpace: 'nowrap',
+                }}
               >
-                Add selected to...
-              </Button>
+                {selectedCount} selected
+              </Typography>
+            ) : null}
 
-              <Menu anchorEl={anchorEl} open={open} onClose={onCloseMenu}>
-                {approaches.map((a) => (
-                  <MenuItem
-                    key={a.id}
-                    onClick={() => reviewDetectors(selectedItems, a.id)}
-                  >
-                    {a.description || a.id}
-                    {a.id === recommendedDestination && ' (template match)'}
-                  </MenuItem>
-                ))}
-              </Menu>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={selectedCount === 0 || approaches.length === 0}
+              onClick={onOpenMenu}
+              endIcon={<KeyboardArrowDownIcon />}
+              sx={{ height: 28 }}
+            >
+              Add selected to...
+            </Button>
 
-              <Button
-                size="small"
-                variant="text"
-                disabled={selectedCount === 0}
-                onClick={clear}
-                sx={{ height: 28 }}
-              >
-                Clear
-              </Button>
-            </>
-          }
-        >
-          {matchedChannels.length > 0 && (
-            <Stack spacing={0.5} sx={{ mb: 1 }}>
-              {matchedChannels.map(({ item, match }) => (
-                <Button
-                  key={item.id}
-                  sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
-                  onClick={() => reviewDetectors([item], match.destinationId ?? 0)}
+            <Menu anchorEl={anchorEl} open={open} onClose={onCloseMenu}>
+              {approaches.map((a) => (
+                <MenuItem
+                  key={a.id}
+                  onClick={() => reviewDetectors(selectedItems, a.id)}
                 >
-                  Review detector {item.label} · {match.detector.dectectorIdentifier || 'Template detector'}
-                  {match.description && ` · ${match.description}`}
-                </Button>
+                  {a.description || a.id}
+                  {a.id === recommendedDestination && ' (template match)'}
+                </MenuItem>
               ))}
-            </Stack>
-          )}
-          {reference && availableItems.length > 0 && matchedChannels.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
-              No unique channel matches in the selected template.
-            </Typography>
-          )}
-          <DiscrepancyRow
-            items={availableItems}
-            itemStatuses={itemStatuses}
-            isSelected={(it) => !!selected[it.id.toString()]}
-            onToggleSelected={(it) => toggle(it.id.toString())}
-            buttonWidth={60}
-          />
-        </DiscrepancySectionCard>
-      </Paper>
+            </Menu>
+
+            <Button
+              size="small"
+              variant="text"
+              disabled={selectedCount === 0}
+              onClick={clear}
+              sx={{ height: 28 }}
+            >
+              Clear
+            </Button>
+          </>
+        }
+      >
+        {matchedChannels.length > 0 && (
+          <Stack spacing={0.5} sx={{ mb: 1 }}>
+            {matchedChannels.map(({ item, match }) => (
+              <Button
+                key={item.id}
+                sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                onClick={() => reviewDetectors([item], match.destinationId ?? 0)}
+              >
+                Review detector {item.label} · {match.detector.dectectorIdentifier || 'Template detector'}
+                {match.description && ` · ${match.description}`}
+              </Button>
+            ))}
+          </Stack>
+        )}
+        {reference && availableItems.length > 0 && matchedChannels.length === 0 && (
+          <Typography variant="body2" color="text.secondary">
+            No unique channel matches in the selected template.
+          </Typography>
+        )}
+        <DiscrepancyRow
+          items={availableItems}
+          itemStatuses={itemStatuses}
+          isSelected={(it) => !!selected[it.id.toString()]}
+          onToggleSelected={(it) => toggle(it.id.toString())}
+          buttonWidth={60}
+        />
+      </FoundItemsRow>
       <Dialog
         open={Boolean(draft)}
         onClose={() => setDraft(null)}
