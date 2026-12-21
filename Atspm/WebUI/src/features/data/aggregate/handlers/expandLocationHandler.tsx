@@ -1,7 +1,8 @@
 import {
-  LaneType,
+  ApproachReadDto,
+  DetectorReadDto,
   Location,
-  LocationExpanded,
+  LocationReadDto,
 } from '@/features/locations/types'
 import { Dispatch, SetStateAction, useEffect, useState } from 'react'
 
@@ -30,7 +31,7 @@ export interface ExpandDetectorForAggregation {
   dectectorIdentifier: string
   detChannel: number
   laneNumber: number
-  laneType: LaneType
+  laneType: string
   exclude: boolean
 }
 
@@ -51,9 +52,22 @@ export interface ExpandLocationForAggregation {
   approaches: ExpandApproachForAggregation[]
 }
 
-interface props {
-  locations: LocationExpanded[]
-  setSelectedLocations: Dispatch<SetStateAction<LocationExpanded[]>>
+export type AggregateLocation = Pick<
+  LocationReadDto,
+  'locationIdentifier' | 'primaryName' | 'secondaryName'
+> & {
+  id: string | number
+  approaches: (Pick<ApproachReadDto, 'id' | 'description'> & {
+    detectors: Pick<
+      DetectorReadDto,
+      'id' | 'dectectorIdentifier' | 'detectorChannel' | 'laneNumber' | 'laneType'
+    >[]
+  })[]
+}
+
+interface ExpandLocationOptions {
+  locations: AggregateLocation[]
+  setSelectedLocations: Dispatch<SetStateAction<AggregateLocation[]>>
   changeLocation(location: Location | null): void
 }
 
@@ -61,11 +75,7 @@ export const useExpandLocationHandler = ({
   locations,
   setSelectedLocations,
   changeLocation,
-}: {
-  locations: Location[];
-  setSelectedLocations: Dispatch<SetStateAction<Location[]>>;
-  changeLocation: (location: Location | null) => void;
-}): ExpandLocationHandler => {
+}: ExpandLocationOptions): ExpandLocationHandler => {
   const [updatedLocations, setUpdatedLocations] = useState<
     ExpandLocationForAggregation[]
   >([])
@@ -103,7 +113,7 @@ export const useExpandLocationHandler = ({
                   dectectorIdentifier: detector.dectectorIdentifier,
                   detChannel: detector.detectorChannel,
                   laneNumber: detector.laneNumber as number,
-                  laneType: detector.laneType as LaneType,
+                  laneType: detector.laneType,
                   exclude: existingDetector?.exclude ?? false,
                 }
               }),

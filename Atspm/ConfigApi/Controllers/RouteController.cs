@@ -18,8 +18,10 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
+using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.ConfigApi.Services;
 using Utah.Udot.Atspm.Data.Models;
+using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Utah.Udot.ATSPM.ConfigApi.DTO;
 using static Microsoft.AspNetCore.Http.StatusCodes;
@@ -68,6 +70,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         /// </summary>
         /// <param name="route"></param>
         /// <returns></returns>
+        [AuthorizePermission(AtspmAuthorization.Permissions.GeneralConfigurationsEdit)]
         [HttpPost("api/v1/UpsertRoute")]
         [ProducesResponseType(Status200OK)]
         [ProducesResponseType(Status400BadRequest)]

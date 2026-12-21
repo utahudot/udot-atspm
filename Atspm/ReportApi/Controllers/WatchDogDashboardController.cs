@@ -17,11 +17,14 @@
 
 using Microsoft.AspNetCore.Mvc;
 using Utah.Udot.Atspm.Business.Watchdog;
+using Utah.Udot.Atspm.Common;
+using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Utah.Udot.ATSPM.ReportApi.ReportServices;
 
 namespace Utah.Udot.ATSPM.ReportApi.Controllers
 {
     [ApiController]
+    [AuthorizePermission(AtspmAuthorization.Permissions.WatchdogView)]
     [Route("api/v{version:apiVersion}/[controller]")]
     public class WatchDogDashboardController : ControllerBase
     {

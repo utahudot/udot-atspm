@@ -38,5 +38,19 @@ namespace Utah.Udot.ATSPM.ConfigApi.DTO
         public double LatencyCorrection { get; set; }
         public int? ApproachId { get; set; }
         public ICollection<DetectionTypeDto> DetectionTypes { get; set; }
+
+        /// <summary>Optional comments for read responses.</summary>
+        public ICollection<DetectorCommentDto>? DetectorComments { get; set; }
+    }
+
+    /// <summary>Detector comment metadata without a detector back reference.</summary>
+    public sealed class DetectorCommentDto : AtspmConfigModelBase<int>
+    {
+        /// <summary>Comment timestamp.</summary>
+        public DateTime TimeStamp { get; init; }
+        /// <summary>Comment text.</summary>
+        public string Comment { get; init; } = string.Empty;
+        /// <summary>Detector key.</summary>
+        public int DetectorId { get; init; }
     }
 }

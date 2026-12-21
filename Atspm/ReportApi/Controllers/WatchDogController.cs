@@ -18,7 +18,9 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Utah.Udot.Atspm.Business.Watchdog;
+using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Infrastructure.Attributes;
 
 namespace Utah.Udot.Atspm.ReportApi.Controllers
 {
@@ -26,6 +28,7 @@ namespace Utah.Udot.Atspm.ReportApi.Controllers
     /// Preempt request report controller
     /// </summary>
     [ApiVersion(1.0)]
+    [AuthorizePermission(AtspmAuthorization.Permissions.WatchdogView)]
     public class WatchdogController : ReportControllerBase<WatchDogOptions, WatchDogResult>
     {
         /// <inheritdoc/>

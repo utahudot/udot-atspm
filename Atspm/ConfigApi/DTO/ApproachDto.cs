@@ -35,6 +35,11 @@ namespace Utah.Udot.ATSPM.ConfigApi.DTO
         public int? TransitSignalPriorityNumber { get; set; }
         public int LocationId { get; set; }
         public DirectionTypes DirectionTypeId { get; set; }
+
+        /// <summary>Optional direction metadata for read responses.</summary>
+        public DirectionTypeDto? DirectionType { get; set; }
+
         public ICollection<DetectorDto> Detectors { get; set; }
     }
+
 }

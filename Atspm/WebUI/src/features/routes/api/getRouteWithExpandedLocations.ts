@@ -15,17 +15,19 @@
 // limitations under the License.
 // #endregion
 import { useGetRequest } from '@/hooks/useGetRequest'
-import { Route } from '../types'
+import { Route, RouteWithExpandedLocations } from '../types'
 
 type UseDataOptions = {
   routeId: string
   includeLocationDetail: boolean
 }
 
-export const useGetRouteWithExpandedLocations = ({
+export const useGetRouteWithExpandedLocations = <
+  T extends Route | RouteWithExpandedLocations = Route,
+>({
   routeId,
   includeLocationDetail,
 }: UseDataOptions) => {
   const route = `GetRouteView/${routeId}?includeLocationDetail=${includeLocationDetail}`
-  return useGetRequest<Route>({ route, enabled: false })
+  return useGetRequest<T>({ route, enabled: false })
 }

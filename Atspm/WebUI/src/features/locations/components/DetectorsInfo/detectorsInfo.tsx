@@ -2,7 +2,7 @@ import { useGetDetectionType, useGetLocationType } from '@/api/config'
 import DetectionTypesCell from '@/features/locations/components/editDetector/DetectionTypesCell'
 import { laneTypeOptions } from '@/features/locations/components/editDetector/LaneTypeCell'
 import { hardwareTypes } from '@/features/locations/components/editDetector/selectOptions'
-import { LocationExpanded } from '@/features/locations/types'
+import { LocationExpanded, LocationReadDto } from '@/features/locations/types'
 import { getMovementTypeDisplay } from '@/features/locations/utils/movementTypes'
 import CheckBoxIcon from '@mui/icons-material/CheckBox'
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
@@ -26,7 +26,7 @@ const DataGridStyle: SxProps<Theme> = {
 } as const
 
 interface CustomToolbarProps {
-  location: LocationExpanded
+  location: Pick<LocationReadDto, 'primaryName' | 'secondaryName'>
 }
 
 function CustomToolbar({ location }: CustomToolbarProps) {
@@ -51,7 +51,7 @@ function CustomToolbar({ location }: CustomToolbarProps) {
 }
 
 interface DetectorsInfoProps {
-  location: LocationExpanded | undefined
+  location: LocationExpanded | LocationReadDto | undefined
 }
 
 function DetectorsInfo({ location }: DetectorsInfoProps) {
@@ -76,8 +76,14 @@ function DetectorsInfo({ location }: DetectorsInfoProps) {
     return []
   }, [locationType, detectionRes.data])
 
-  const detectors = location?.approaches?.flatMap(
-    (approach) => approach.detectors || []
+  const detectors = location?.approaches?.flatMap((approach) =>
+    (approach.detectors ?? []).map((detector) => ({
+      ...detector,
+      direction: approach.directionType?.description,
+      phase: approach.protectedPhaseNumber,
+      permPhase: approach.permissivePhaseNumber,
+      overlap: approach.isProtectedPhaseOverlap,
+    }))
   )
 
   if (!location || !location.approaches?.length || !detectors?.length) {
@@ -93,14 +99,14 @@ function DetectorsInfo({ location }: DetectorsInfoProps) {
       id: detector.id,
       dectectorIdentifier: detector.dectectorIdentifier,
       detectorChannel: detector.detectorChannel,
-      direction: detector.approach?.directionType?.description,
-      phase: detector.approach?.protectedPhaseNumber,
-      permPhase: detector.approach?.permissivePhaseNumber,
-      overlap: detector.approach?.isProtectedPhaseOverlap,
+      direction: detector.direction,
+      phase: detector.phase,
+      permPhase: detector.permPhase,
+      overlap: detector.overlap,
       detectionTypes: detector.detectionTypes,
       detectionHardware: detector.detectionHardware,
       latencyCorrection: detector.latencyCorrection,
-      movementType: detector.movementType,
+      movementType: String(detector.movementType),
       laneNumber: detector.laneNumber,
       laneType: laneTypeOptions.find(
         (o) => o.abbreviation === detector.laneType
@@ -110,13 +116,12 @@ function DetectorsInfo({ location }: DetectorsInfoProps) {
       movementDelay: detector.movementDelay,
       minSpeedFilter: detector.minSpeedFilter,
       comment: detector.detectorComments
-        ?.map((comment) => comment.comment)
+        ?.map((comment) =>
+          typeof comment === 'string' ? comment : comment.comment
+        )
         .join(', '),
     }))
-    .sort((a, b) => {
-      if (a.detectorChannel < b.detectorChannel) return -1
-      if (a.detectorChannel > b.detectorChannel) return 1
-    })
+    .sort((a, b) => a.detectorChannel - b.detectorChannel)
 
   const columns: GridColDef[] = [
     {

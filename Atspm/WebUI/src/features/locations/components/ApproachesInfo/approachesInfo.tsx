@@ -1,4 +1,4 @@
-import { LocationExpanded } from '@/features/locations/types'
+import { LocationExpanded, LocationReadDto } from '@/features/locations/types'
 import CheckBoxIcon from '@mui/icons-material/CheckBox'
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
 import { Box } from '@mui/material'
@@ -13,7 +13,7 @@ import {
 } from '@mui/x-data-grid'
 
 interface ApproachesInfoProps {
-  location: LocationExpanded | undefined
+  location: LocationExpanded | LocationReadDto | undefined
 }
 
 const DataGridStyle: SxProps<Theme> = {
@@ -24,7 +24,11 @@ const DataGridStyle: SxProps<Theme> = {
   },
 } as const
 
-function CustomToolbar({ location }: { location: LocationExpanded }) {
+function CustomToolbar({
+  location,
+}: {
+  location: Pick<LocationReadDto, 'primaryName' | 'secondaryName'>
+}) {
   const fileName =
     `${location.primaryName} & ${location.secondaryName} Approaches Configuration`.replace(
       / /g,

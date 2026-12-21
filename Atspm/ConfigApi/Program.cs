@@ -104,6 +104,7 @@ builder.Host
         s.AddAutoMapper(c =>
         {
             c.AddProfile<VersionMappingProfile>();
+            c.AddProfile<LocationReadMappingProfile>();
         });
 
         s.AddScoped<ILocationManager, LocationManager>();

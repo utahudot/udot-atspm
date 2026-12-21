@@ -1,10 +1,10 @@
-import { Location } from '@/features/locations/types'
+import { Location, LocationReadDto } from '@/features/locations/types'
 import CheckBoxIcon from '@mui/icons-material/CheckBox'
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
 import { Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 
 interface LocationInfoProps {
-  location: Location
+  location: Location | LocationReadDto
 }
 
 function LocationInfo({ location }: LocationInfoProps) {
