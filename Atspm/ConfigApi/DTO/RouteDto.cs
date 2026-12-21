@@ -105,6 +105,9 @@ namespace Utah.Udot.ATSPM.ConfigApi.DTO
 
     public class DirectionTypeDto
     {
+        /// <summary>Optional direction key for read responses.</summary>
+        public DirectionTypes? Id { get; set; }
+
         public string Description { get; set; }
         public string Abbreviation { get; set; }
         public int DisplayOrder { get; set; }

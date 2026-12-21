@@ -7,7 +7,10 @@ import SelectDateTime from '@/components/selectTimeSpan'
 import { ChartOptions, ChartType } from '@/features/charts/common/types'
 import ChartsContainer from '@/features/charts/components/chartsContainer'
 import SelectChart from '@/features/charts/components/selectChart'
-import { useLatestVersionOfAllLocations } from '@/features/locations/api'
+import {
+  useLatestVersionOfAllLocations,
+  usePrefetchLocationConfiguration,
+} from '@/features/locations/api'
 import LocationsConfigContainer from '@/features/locations/components/locationConfigContainer'
 import SelectLocation from '@/features/locations/components/selectLocation'
 import useMissingDays from '@/hooks/useMissingDays'
@@ -35,6 +38,7 @@ const PerformanceMeasures = () => {
 
   const [currentTab, setCurrentTab] = useState('1')
   const [location, setLocation] = useState<Location | null>(null)
+  usePrefetchLocationConfiguration(location?.locationIdentifier, location?.id)
   const [calendarStartDate, setCalendarStartDate] = useState<Date>(
     startOfWeek(startOfMonth(startOfToday()))
   )

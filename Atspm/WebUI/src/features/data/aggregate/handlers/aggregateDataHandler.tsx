@@ -7,10 +7,10 @@ import {
   useRouteHandler,
 } from '@/components/handlers/routeHandler'
 import { getChartErrorMessage } from '@/features/charts/components/chartsContainer/getChartErrorMessage'
-import { useGetLocation } from '@/features/locations/api'
-import { LocationExpanded } from '@/features/locations/types'
+import { useGetPublicLocation } from '@/features/locations/api'
 import { useMovementTypeOptions } from '@/features/locations/utils/useMovementTypeOptions'
 import { useGetRouteWithExpandedLocations } from '@/features/routes/api/getRouteWithExpandedLocations'
+import { RouteWithExpandedLocations } from '@/features/routes/types'
 import { DateTimeProps, TimeOnlyProps } from '@/types/TimeProps'
 import { dateToTimestamp } from '@/utils/dateTime'
 import { startOfToday, startOfTomorrow } from 'date-fns'
@@ -41,6 +41,7 @@ import {
 } from './aggregateRequest'
 import { toAggregateCharts } from './aggregateResponse'
 import {
+  AggregateLocation,
   ExpandLocationHandler,
   useExpandLocationHandler,
 } from './expandLocationHandler'
@@ -130,40 +131,39 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     'line' | 'bar' | 'pie'
   >(chartTypeOptions[0].id)
   const [binSize, setBinSize] = useState<number>(binSizeMarks[0].value)
-  const [locationId, setLocationId] = useState<string>('')
+  const locationHandler = useLocationHandler()
+  const locationId = locationHandler.location?.id ?? ''
   const [averageOrSum, setAverageOrSum] = useState<number>(0)
   const [selectedLocations, setSelectedLocations] = useState<
-    LocationExpanded[]
+    AggregateLocation[]
   >([])
   const [result, setResult] = useState<AggregateResult | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [noDataFound, setNoDataFound] = useState(false)
   const [routeExpandedLocations, setRouteExpandedLocations] = useState<
-    LocationExpanded[]
+    AggregateLocation[]
   >([])
   const {
     data: locationExpandedData,
-    refetch: refetchLocationExpanded,
     status,
-  } = useGetLocation(locationId)
+  } = useGetPublicLocation(locationId)
   const postMutation = usePostAggregateData()
   const routeHandler = useRouteHandler()
   const {
     data: routeWithExpandedLocations,
     refetch: refectRouteExpanded,
     status: routeStatus,
-  } = useGetRouteWithExpandedLocations({
+  } = useGetRouteWithExpandedLocations<RouteWithExpandedLocations>({
     routeId: routeHandler.routeId,
     includeLocationDetail: true,
   })
-  const locationHandler = useLocationHandler()
   const expandedLocationsHandler = useExpandLocationHandler({
     locations: selectedLocations,
     setSelectedLocations,
     changeLocation: locationHandler.changeLocation,
   })
 
-  const locationIds = selectedLocations.map((location) => location.id)
+  const locationIds = selectedLocations.map((location) => String(location.id))
 
   const getAggregateTypeEnumValue = (enumString: string): number => {
     if (Object.values(AggregationType).includes(enumString)) {
@@ -272,7 +272,7 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
   useEffect(() => {
     if (routeExpandedLocations && routeExpandedLocations.length > 0) {
       const filteredExpandedLocations = routeExpandedLocations.filter(
-        (location) => !locationIds.includes(location.id)
+        (location) => !locationIds.includes(String(location.id))
       )
       if (filteredExpandedLocations.length > 0) {
         setSelectedLocations((prev) => [...prev, ...filteredExpandedLocations])
@@ -289,29 +289,15 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
   }, [routeStatus, routeWithExpandedLocations])
 
   useEffect(() => {
-    if (locationHandler.location) {
-      setLocationId(locationHandler.location.id)
-    } else if (locationHandler.location === null) {
-      setLocationId('')
-    }
-  }, [locationHandler.location])
-
-  useEffect(() => {
-    if (locationId !== '') {
-      refetchLocationExpanded()
-    }
-  }, [locationId, refetchLocationExpanded])
-
-  useEffect(() => {
     if (status === 'success' && locationExpandedData) {
       setSelectedLocations((prevArr) => {
         return prevArr.some(
           (location) =>
             location.locationIdentifier ===
-            locationExpandedData.value[0].locationIdentifier
+            locationExpandedData.locationIdentifier
         )
           ? prevArr
-          : [...prevArr, ...locationExpandedData.value]
+          : [...prevArr, locationExpandedData]
       })
     }
   }, [locationExpandedData, status])

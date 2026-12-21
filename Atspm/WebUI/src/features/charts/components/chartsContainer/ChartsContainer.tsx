@@ -174,10 +174,6 @@ export default function ChartsContainer({
   const displayCharts = () => {
     if (!chartData || chartData.data.charts.length === 0) return null
 
-    if (showConfig) {
-      return <LocationsConfigContainer locationIdentifier={location} />
-    }
-
     switch (chartType) {
       case ChartType.ApproachVolume:
         return (

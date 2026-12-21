@@ -14,7 +14,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import { Location, LocationExpanded } from '@/features/locations/types'
+import {
+  Location,
+  LocationExpanded,
+} from '@/features/locations/types'
 import { useDeleteRequest } from '@/hooks/useDeleteRequest'
 import { useGetRequest } from '@/hooks/useGetRequest'
 import { usePostRequest } from '@/hooks/usePostRequest'
@@ -23,6 +26,7 @@ import { ApiResponse } from '@/types'
 import { AxiosHeaders } from 'axios'
 import Cookies from 'js-cookie'
 import { QueryKey, UseQueryOptions } from 'react-query'
+import { useLocationConfigData } from './getLocationConfigData'
 
 const route = '/Location'
 const token = Cookies.get('token')
@@ -37,6 +41,10 @@ export function useGetLocation(id: number) {
     headers,
     enabled: false,
   })
+}
+
+export function useGetPublicLocation(id: string | number) {
+  return useLocationConfigData({ locationId: id })
 }
 
 export function useCreateLocation() {

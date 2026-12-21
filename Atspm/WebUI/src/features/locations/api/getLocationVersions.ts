@@ -14,20 +14,34 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import { Location } from '@/features/locations/types'
-import { configAxios } from '@/lib/axios'
+import { LocationVersionSummary } from '@/features/locations/types'
+import { configRequest } from '@/lib/axios'
 import { ExtractFnReturnType, QueryConfig } from '@/lib/react-query'
-import { useQuery } from 'react-query'
+import { ApiResponse } from '@/types'
+import { QueryFunctionContext, useQuery } from 'react-query'
 
 export const fetchVersionData = async (
-  locationId: string | null
-): Promise<Location[]> => {
-  const response = await configAxios.get(
-    `Location/GetAllVersionsOfLocation(identifier='${locationId}')`
-  )
+  locationId: string | null,
+  signal?: AbortSignal
+): Promise<LocationVersionSummary[]> => {
+  if (!locationId) throw new Error('A location identifier is required.')
+
+  const identifier = encodeURIComponent(locationId.replace(/'/g, "''"))
+  const response = await configRequest<ApiResponse<LocationVersionSummary>>({
+    url: `Location/GetAllVersionsOfLocation(identifier='${identifier}')?$select=id,locationIdentifier,start,note`,
+    method: 'GET',
+    signal,
+  })
 
   return response.value
 }
+
+export const locationVersionQueryOptions = (locationId: string | null) => ({
+  queryKey: ['versionData', locationId] as const,
+  queryFn: ({ signal }: QueryFunctionContext) =>
+    fetchVersionData(locationId, signal),
+  staleTime: 5 * 60 * 1000,
+})
 
 type QueryFnType = typeof fetchVersionData
 
@@ -41,9 +55,8 @@ export const useLocationVersions = ({
   config,
 }: useConfigOptions) => {
   return useQuery<ExtractFnReturnType<QueryFnType>>({
+    ...locationVersionQueryOptions(locationId),
     ...config,
-    enabled: !!locationId,
-    queryKey: ['versionData', locationId],
-    queryFn: () => fetchVersionData(locationId),
+    enabled: !!locationId && config?.enabled !== false,
   })
 }

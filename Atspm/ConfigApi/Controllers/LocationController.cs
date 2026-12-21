@@ -16,8 +16,13 @@
 #endregion
 
 using Asp.Versioning;
+using AutoMapper;
+using AutoMapper.QueryableExtensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
+using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Utah.Udot.Atspm.Business.Watchdog;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.ConfigApi.Models;
@@ -28,6 +33,7 @@ using Utah.Udot.Atspm.Infrastructure.Attributes;
 using Utah.Udot.Atspm.Infrastructure.Services;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
 using Utah.Udot.Atspm.Specifications;
+using Utah.Udot.ATSPM.ConfigApi.DTO;
 using Utah.Udot.NetStandardToolkit.Extensions;
 using static Microsoft.AspNetCore.Http.StatusCodes;
 using static Microsoft.AspNetCore.OData.Query.AllowedQueryOptions;
@@ -39,10 +45,31 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
     /// </summary>
     /// 
     [ApiVersion(1.0)]
-    public class LocationController(ILocationRepository repository, ILocationManager locationManager) : LocationPolicyControllerBase<Location, int>(repository)
+    public class LocationController(ILocationRepository repository, ILocationManager locationManager, IMapper mapper) : LocationPolicyControllerBase<Location, int>(repository)
     {
         private readonly ILocationRepository _repository = repository;
         private readonly ILocationManager _locationManager = locationManager;
+        private readonly IMapper _mapper = mapper;
+
+        // Preserve enum names for public readers while shared edit DTOs keep their existing serialization.
+        private static readonly JsonSerializerOptions PublicLocationJsonOptions = new(JsonSerializerDefaults.Web)
+        {
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        /// <inheritdoc/>
+        [AuthorizePermission(AtspmAuthorization.Permissions.DeviceView)]
+        public override ActionResult<IQueryable<Location>> Get(ODataQueryOptions<Location> options)
+        {
+            return base.Get(options);
+        }
+
+        /// <inheritdoc/>
+        [AuthorizePermission(AtspmAuthorization.Permissions.DeviceView)]
+        public override ActionResult<Location> Get(int key, ODataQueryOptions<Location> options)
+        {
+            return base.Get(key, options);
+        }
 
         #region NavigationProperties
 
@@ -81,7 +108,7 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>
-        //[Authorize(Policy = "CanViewLocationConfigurations")]
+        [AuthorizePermission(AtspmAuthorization.Permissions.DeviceView)]
         [EnableQuery(AllowedQueryOptions = Count | Expand | Filter | Select | OrderBy | Top | Skip)]
         [ProducesResponseType(Status200OK)]
         [ProducesResponseType(Status404NotFound)]
@@ -173,6 +200,29 @@ namespace Utah.Udot.Atspm.ConfigApi.Controllers
         #endregion
 
         #region Functions
+
+        /// <summary>
+        /// Gets a fixed public location response with device summaries and no connection details.
+        /// </summary>
+        /// <param name="key">Location version key.</param>
+        /// <param name="cancellationToken">Cancels the database read when the request ends.</param>
+        /// <returns>One location DTO, including explicitly mapped related DTOs.</returns>
+        [HttpGet("api/v{version:apiVersion}/Location/{key:int}/GetPublicLocation")]
+        [ProducesResponseType(typeof(LocationReadDto), Status200OK)]
+        [ProducesResponseType(Status404NotFound)]
+        public async Task<ActionResult<LocationReadDto>> GetPublicLocation([FromRoute] int key, CancellationToken cancellationToken)
+        {
+            var result = await _repository.GetList()
+                .Where(location => location.Id == key)
+                .AsSplitQuery()
+                .ProjectTo<LocationReadDto>(_mapper.ConfigurationProvider)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (result == null)
+                return NotFound(key);
+
+            return new JsonResult(result, PublicLocationJsonOptions);
+        }
 
         /// <summary>
         /// Get latest version of <see cref="Location"/> and related entities that match <paramref name="identifier"/>

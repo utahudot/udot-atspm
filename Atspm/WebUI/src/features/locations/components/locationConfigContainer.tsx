@@ -12,7 +12,7 @@ import {
   SelectChangeEvent,
   Typography,
 } from '@mui/material'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import {
   useLocationConfigData,
@@ -21,6 +21,7 @@ import {
 import ApproachesInfo from '@/features/locations/components/ApproachesInfo/approachesInfo'
 import DetectorsInfo from '@/features/locations/components/DetectorsInfo/detectorsInfo'
 import LocationInfo from '@/features/locations/components/LocationInfo/locationInfo'
+import { LocationVersionSummary } from '@/features/locations/types'
 import { format } from 'date-fns'
 
 interface LocationsConfigContainerProps {
@@ -30,7 +31,10 @@ interface LocationsConfigContainerProps {
 function LocationsConfigContainer({
   locationIdentifier,
 }: LocationsConfigContainerProps) {
-  const [version, setVersion] = useState({ id: '', note: '' })
+  const [selectedVersion, setSelectedVersion] = useState<{
+    locationIdentifier: string
+    id: number
+  } | null>(null)
   const [isLocationInfoExpanded, setIsLocationInfoExpanded] = useState(true)
   const [isApproachesExpanded, setIsApproachesExpanded] = useState(true)
   const [isDetectorsExpanded, setIsDetectorsExpanded] = useState(true)
@@ -39,25 +43,26 @@ function LocationsConfigContainer({
     locationId: locationIdentifier,
   })
 
-  useEffect(() => {
-    if (versionData) {
-      const newestVersion = versionData.reduce((newest, current) => {
-        return new Date(newest.start) > new Date(current.start)
-          ? newest
-          : current
-      }, versionData[0])
-      setVersion({ id: newestVersion.id, note: newestVersion.note })
-    }
-  }, [versionData])
+  const latestVersion = versionData?.reduce<LocationVersionSummary | undefined>(
+    (newest, current) =>
+      !newest || Date.parse(current.start) > Date.parse(newest.start)
+        ? current
+        : newest,
+    undefined
+  )
+  const version =
+    (selectedVersion?.locationIdentifier === locationIdentifier
+      ? versionData?.find((item) => item.id === selectedVersion.id)
+      : undefined) ?? latestVersion
 
   const { data: configData } = useLocationConfigData({
-    locationId: version.id,
+    locationId: version?.id ?? null,
   })
 
   const handleChange = (event: SelectChangeEvent) => {
-    setVersion({
-      id: event.target.value as string,
-      note: versionData?.find((v) => v.id === event.target.value)?.note || '',
+    setSelectedVersion({
+      locationIdentifier,
+      id: Number(event.target.value),
     })
   }
 
@@ -72,7 +77,7 @@ function LocationsConfigContainer({
     )
   }
 
-  const location = configData[0]
+  const location = configData
 
   return (
     <Box>
@@ -88,15 +93,15 @@ function LocationsConfigContainer({
             Version
           </InputLabel>
           <Select
-            value={version.id}
+            value={String(version?.id ?? '')}
             label="Version"
             labelId="location-version-select-label"
             id={'location-version-select'}
             inputProps={{ id: 'location-version-select' }}
             onChange={handleChange}
           >
-            {versionData.map((version, index) => (
-              <MenuItem key={index} value={version.id}>
+            {versionData.map((version) => (
+              <MenuItem key={version.id} value={String(version.id)}>
                 {format(version.start, 'MM/dd/yyyy')} - {version.note}
               </MenuItem>
             ))}
