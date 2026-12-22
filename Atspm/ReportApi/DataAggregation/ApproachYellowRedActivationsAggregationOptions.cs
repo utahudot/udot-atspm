@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 using Utah.Udot.Atspm.Data.Enums;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -76,21 +75,21 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         //                                     TimePeriodOptions.SelectedBinSize + " bins";
 
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new YellowRedActivationsAggregationBySignal(this, signal, approachYellowRedActivationAggregationRepository, options);
+                new YellowRedActivationsAggregationBySignal(this, signal, phaseNumber, approachYellowRedActivationAggregationRepository, options);
             return splitFailAggregationBySignal.Average;
         }
 
         protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
-                new YellowRedActivationsAggregationBySignal(this, signal, approachYellowRedActivationAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+                new YellowRedActivationsAggregationBySignal(this, signal, phaseNumber, approachYellowRedActivationAggregationRepository, options);
+            return splitFailAggregationBySignal.Total;
         }
 
-        protected override int GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
+        protected override double GetAverageByDirection(Location signal, DirectionTypes direction, AggregationOptions options)
         {
             var splitFailAggregationBySignal =
                 new YellowRedActivationsAggregationBySignal(this, signal, direction, approachYellowRedActivationAggregationRepository, options);
@@ -101,7 +100,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             var yellowRedActivationsAggregationBySignal =
                 new YellowRedActivationsAggregationBySignal(this, signal, direction, approachYellowRedActivationAggregationRepository, options);
-            return yellowRedActivationsAggregationBySignal.Average;
+            return yellowRedActivationsAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -127,18 +126,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<YellowRedActivationsAggregationBySignal>();
-            Parallel.ForEach(signals,
-                signal => { aggregations.Add(new YellowRedActivationsAggregationBySignal(this, signal, approachYellowRedActivationAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new YellowRedActivationsAggregationBySignal(this, signal, approachYellowRedActivationAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var splitFailAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += splitFailAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, BinCombination.Sum);
             return binsContainers;
         }
 

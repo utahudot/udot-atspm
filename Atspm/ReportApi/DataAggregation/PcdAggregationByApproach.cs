@@ -19,22 +19,6 @@ using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
-    //change to enum
-    //public const string VOLUME = "Volume";
-    //public const string TOTAL_DELAY = "TotalDelay";
-    //public const string ARRIVALS_ON_YELLOW = "ArrivalsOnYellow";
-    //public const string ARRIVALS_ON_RED = "ArrivalsOnRed";
-    //public const string ARRIVALS_ON_GREEN = "ArrivalsOnGreen";
-
-    public enum PcdAggregatedDataType
-    {
-        Volume,
-        TotalDelay,
-        ArrivalsOnYellow,
-        ArrivalsOnRed,
-        ArrivalsOnGreen
-    }
-
     public class PcdAggregationByApproach : AggregationByApproach
     {
 
@@ -60,7 +44,8 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             int dataType,
             AggregationOptions options)
         {
-            var dataTypeEnum = (PcdAggregatedDataType)dataType;
+            // The data type is numbered as the options class lists it, the order the page sends.
+            var dataTypeEnum = (PcdAggregationDataTypes)dataType;
             var pcdAggregations =
                 approachPcdAggregationRepository.GetAggregationsBetweenDates(approach.Location.LocationIdentifier, options.Start, options.End)
                 .Where(a => a.ApproachId == approach.Id && a.IsProtectedPhase == getProtectedPhase)
@@ -82,25 +67,25 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             double pcdCount = 0;
                             switch (dataTypeEnum)
                             {
-                                case PcdAggregatedDataType.ArrivalsOnGreen:
+                                case PcdAggregationDataTypes.ArrivalsOnGreen:
                                     pcdCount =
                                         pcdAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.ArrivalsOnGreen);
                                     break;
-                                case PcdAggregatedDataType.ArrivalsOnRed:
+                                case PcdAggregationDataTypes.ArrivalsOnRed:
                                     pcdCount =
                                         pcdAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.ArrivalsOnRed);
                                     break;
-                                case PcdAggregatedDataType.ArrivalsOnYellow:
+                                case PcdAggregationDataTypes.ArrivalsOnYellow:
                                     pcdCount =
                                         pcdAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.ArrivalsOnYellow);
                                     break;
-                                case PcdAggregatedDataType.TotalDelay:
+                                case PcdAggregationDataTypes.TotalDelay:
                                     pcdCount = pcdAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End).Sum(s => s.TotalDelay);
                                     break;
-                                case PcdAggregatedDataType.Volume:
+                                case PcdAggregationDataTypes.Volume:
                                     pcdCount = pcdAggregations.Where(s => s.Start >= bin.Start && s.Start < bin.End).Sum(s => s.Volume);
                                     break;
                                 default:

@@ -33,8 +33,8 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             )
             : base(signal, phaseNumber, phaseTerminationAggregationOptions, dataType, options)
         {
-            LoadBins(signal, phaseNumber, phaseTerminationAggregationOptions, dataType, options);
             this.phaseTerminationAggregationRepository = phaseTerminationAggregationRepository;
+            LoadBins(signal, phaseNumber, phaseTerminationAggregationOptions, dataType, options);
         }
 
         protected override void LoadBins(
@@ -46,7 +46,11 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             )
         {
             var dataTypeEnum = (PhaseTerminationDataType)dataType;
-            var splitFails = phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).ToList();
+            var splitFails = phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End)
+                .Where(a => a.PhaseNumber == phaseNumber)
+                // Approaches that share a phase each store the same record for it, so it counts once.
+                .DistinctBy(a => a.Start)
+                .ToList();
             if (splitFails != null)
             {
                 var concurrentBinContainers = new ConcurrentBag<BinsContainer>();

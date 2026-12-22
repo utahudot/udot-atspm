@@ -85,6 +85,17 @@ namespace Utah.Udot.Atspm.Business.Bins
                 if (BinFactory.GetTimeOfDayEnd(TimeOfDayEndHour.Value, TimeOfDayEndMinute.Value) <=
                     new TimeSpan(TimeOfDayStartHour.Value, TimeOfDayStartMinute.Value, 0))
                     return "The end time of day must be later than the start time of day.";
+                // Only whole bins are charted, so a shorter window would chart nothing.
+                var binMinutes = SelectedBinSize switch
+                {
+                    BinSize.FifteenMinute => 15,
+                    BinSize.ThirtyMinute => 30,
+                    BinSize.Hour => 60,
+                    _ => 0
+                };
+                if (BinFactory.GetTimeOfDayEnd(TimeOfDayEndHour.Value, TimeOfDayEndMinute.Value) -
+                    new TimeSpan(TimeOfDayStartHour.Value, TimeOfDayStartMinute.Value, 0) < TimeSpan.FromMinutes(binMinutes))
+                    return "The time between the start and end time of day must be at least one bin long.";
             }
             if (BinFactory.GetBins(this).All(container => container.Bins.Count == 0))
             {

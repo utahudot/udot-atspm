@@ -1,8 +1,4 @@
-import {
-  LaneType,
-  Location,
-  LocationExpanded,
-} from '@/features/locations/types'
+import { LaneType, Location } from '@/features/locations/types'
 import { Dispatch, SetStateAction, useEffect, useState } from 'react'
 
 export interface ExpandLocationHandler {
@@ -51,20 +47,12 @@ export interface ExpandLocationForAggregation {
   approaches: ExpandApproachForAggregation[]
 }
 
-interface props {
-  locations: LocationExpanded[]
-  setSelectedLocations: Dispatch<SetStateAction<LocationExpanded[]>>
-  changeLocation(location: Location | null): void
-}
-
 export const useExpandLocationHandler = ({
   locations,
   setSelectedLocations,
-  changeLocation,
 }: {
   locations: Location[];
   setSelectedLocations: Dispatch<SetStateAction<Location[]>>;
-  changeLocation: (location: Location | null) => void;
 }): ExpandLocationHandler => {
   const [updatedLocations, setUpdatedLocations] = useState<
     ExpandLocationForAggregation[]
@@ -133,7 +121,6 @@ export const useExpandLocationHandler = ({
             oldLocation.locationIdentifier !== location.locationIdentifier
         )
       )
-      changeLocation(null)
     },
     updateLocationExclude(location) {
       setUpdatedLocations((prevArr) =>
@@ -152,7 +139,7 @@ export const useExpandLocationHandler = ({
             return {
               ...oldLocation,
               approaches: oldLocation.approaches.map((oldApproach) => {
-                if (oldApproach.description === approach.description) {
+                if (oldApproach.approachId === approach.approachId) {
                   return { ...oldApproach, open: !oldApproach.open };
                 }
                 return oldApproach;
@@ -170,7 +157,7 @@ export const useExpandLocationHandler = ({
             return {
               ...oldLocation,
               approaches: oldLocation.approaches.map((oldApproach) => {
-                if (oldApproach.description === approach.description) {
+                if (oldApproach.approachId === approach.approachId) {
                   return { ...oldApproach, exclude: !oldApproach.exclude };
                 }
                 return oldApproach;
@@ -188,7 +175,7 @@ export const useExpandLocationHandler = ({
             return {
               ...oldLocation,
               approaches: oldLocation.approaches.map((oldApproach) => {
-                if (oldApproach.description === approach.description) {
+                if (oldApproach.approachId === approach.approachId) {
                   return {
                     ...oldApproach,
                     detectors: oldApproach.detectors.map((oldDetector) => {

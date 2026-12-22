@@ -2,8 +2,8 @@ import { Location } from '@/api/config'
 import { useLatestVersionOfAllLocations } from '@/features/locations/api'
 import LocationInput from '@/features/locations/components/selectLocation/LocationInput'
 import SelectLocationMap from '@/features/locations/components/selectLocationMap'
-import { Button } from '@mui/material'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { Box } from '@mui/material'
+import { ReactNode, memo, useCallback, useMemo, useState } from 'react'
 
 interface SelectLocationProps {
   location: Location | null
@@ -12,7 +12,8 @@ interface SelectLocationProps {
   route?: number[][]
   center?: [number, number]
   mapHeight?: number | string
-  addLocationBtn?: boolean
+  // Shown to the right of the location box, such as an Add button.
+  inputAction?: ReactNode
 }
 
 export interface Filters {
@@ -29,8 +30,8 @@ export function SelectLocation({
   chartsDisabled,
   route,
   center,
-  addLocationBtn,
   mapHeight,
+  inputAction,
 }: SelectLocationProps) {
   const { data } = useLatestVersionOfAllLocations()
 
@@ -68,13 +69,17 @@ export function SelectLocation({
 
   return (
     <>
-      <LocationInput
-        location={location}
-        locations={filteredLocations}
-        handleChange={handleChange}
-        filters={filters}
-      />
-      {addLocationBtn && <Button sx={{ ml: 0 }}>Add Location</Button>}
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <LocationInput
+            location={location}
+            locations={filteredLocations}
+            handleChange={handleChange}
+            filters={filters}
+          />
+        </Box>
+        {inputAction}
+      </Box>
       <br />
       <SelectLocationMap
         location={location}

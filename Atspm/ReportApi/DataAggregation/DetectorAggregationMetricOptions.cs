@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
@@ -29,6 +28,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             this.detectorEventCountAggregation = detectorEventCountAggregation;
         }
+
+        // Detector counts have no protected or permissive split.
+        protected override bool SeparatesProtectedAndPermissive => false;
 
         //public override string YAxisTitle { get; }
 
@@ -92,9 +94,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
                     var dataPoint = new AggregationDataPoint();
                     if (options.SelectedAggregationType == AggregationCalculationType.Sum)
-                        dataPoint.Value = binsContainers.FirstOrDefault().SumValue;
+                        dataPoint.Value = BinCombiner.Total(binsContainers);
                     else
-                        dataPoint.Value = binsContainers.FirstOrDefault().AverageValue;
+                        dataPoint.Value = BinCombiner.Average(binsContainers);
                     dataPoint.Identifier = detector.DectectorIdentifier;
                     series.DataPoints.Add(dataPoint);
                 }
@@ -231,19 +233,16 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         private AggregationResult GetTimeOfDayXAxisDetectorSeriesChart(Location signal, AggregationOptions options)
         {
             var chart = new AggregationResult();
-            var seriesList = new ConcurrentBag<Series>();
+            var seriesList = new List<Series>();
+            // One detector at a time: the repository's database context can't run queries in parallel.
             foreach (var approach in signal.Approaches)
-            {
-                var detectors = approach.Detectors.ToList();
-                Parallel.For(0, detectors.Count, i =>
+                foreach (var detector in approach.Detectors)
                 {
-                    var binsContainers = GetBinsContainersByDetector(detectors[i], options, detectorEventCountAggregation);
-                    var series = CreateSeries(detectors[i].DectectorIdentifier);
+                    var binsContainers = GetBinsContainersByDetector(detector, options, detectorEventCountAggregation);
+                    var series = CreateSeries(detector.DectectorIdentifier);
                     SetTimeAggregateSeries(series, binsContainers, options);
                     seriesList.Add(series);
-                    ;
-                });
-            }
+                }
             var orderedSeries = seriesList.OrderBy(s => s.Identifier).ToList();
             foreach (var series in orderedSeries)
             {

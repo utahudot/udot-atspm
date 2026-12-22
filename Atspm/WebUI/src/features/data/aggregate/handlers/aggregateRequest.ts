@@ -31,11 +31,10 @@ const isValidDate = (date: Date | null) => !!date && isValid(date)
 
 const getMinuteOfDay = (time: Date) => time.getHours() * 60 + time.getMinutes()
 
-// An End Time of 00:00 means the end of the day. The server takes hours 0 to
-// 23, so the end of the day is sent as 23:59, the same value the server
-// itself uses for whole days.
-const getEndMinuteOfDay = (time: Date) =>
-  Math.min(getMinuteOfDay(time) || 1440, 1439)
+// An End Time of 00:00 means the end of the day, for checking it against
+// Start Time. It is sent as 00:00, which the server also reads as the end of
+// the day, so the day's last bin is whole.
+const getEndMinuteOfDay = (time: Date) => getMinuteOfDay(time) || 1440
 
 // The server includes each day that starts before End.
 const hasSelectedDayInRange = (start: Date, end: Date, days: number[]) => {
@@ -85,18 +84,17 @@ export const createTimeOptions = ({
       ...range,
       timeOfDayStartHour: 0,
       timeOfDayStartMinute: 0,
-      timeOfDayEndHour: 23,
-      timeOfDayEndMinute: 59,
+      timeOfDayEndHour: 0,
+      timeOfDayEndMinute: 0,
       daysOfWeek: allDays,
       timeOption: TimePeriodOption.StartToEnd,
     }
-  const endMinute = getEndMinuteOfDay(endTime)
   return {
     ...range,
     timeOfDayStartHour: startTime.getHours(),
     timeOfDayStartMinute: startTime.getMinutes(),
-    timeOfDayEndHour: Math.floor(endMinute / 60),
-    timeOfDayEndMinute: endMinute % 60,
+    timeOfDayEndHour: endTime.getHours(),
+    timeOfDayEndMinute: endTime.getMinutes(),
     daysOfWeek: selectedDays,
     timeOption: TimePeriodOption.TimePeriod,
   }

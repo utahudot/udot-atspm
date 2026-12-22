@@ -47,8 +47,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             this.approachSplitFailAggregationRepository = approachSplitFailAggregationRepository;
             ApproachSplitFailures = new List<SplitFailAggregationByApproach>();
             foreach (var approach in signal.Approaches)
+            {
+                // A phase can be one approach's protected phase and another's permissive phase.
                 if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
                     ApproachSplitFailures.Add(
                         new SplitFailAggregationByApproach(
                             approach,
@@ -60,19 +61,19 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             approachSplitFailAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachSplitFailures.Add(
-                            new SplitFailAggregationByApproach(
-                                approach,
-                                approachSplitFailAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                approachSplitFailAggregationRepository,
-                                options
-                                ));
-                }
+                if (approach.PermissivePhaseNumber == phaseNumber)
+                    ApproachSplitFailures.Add(
+                        new SplitFailAggregationByApproach(
+                            approach,
+                            approachSplitFailAggregationOptions,
+                            options.Start,
+                            options.End,
+                            false,
+                            options.DataType,
+                            approachSplitFailAggregationRepository,
+                            options
+                            ));
+            }
             LoadBins(null, null, options);
         }
 
@@ -80,24 +81,27 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             ApproachSplitFailAggregationOptions approachSplitFailAggregationOptions,
             Location signal,
             DirectionTypes direction,
+            IApproachSplitFailAggregationRepository approachSplitFailAggregationRepository,
             AggregationOptions options
             ) : base(approachSplitFailAggregationOptions, signal, options)
         {
+            this.approachSplitFailAggregationRepository = approachSplitFailAggregationRepository;
             ApproachSplitFailures = new List<SplitFailAggregationByApproach>();
             foreach (var approach in signal.Approaches)
                 if (approach.DirectionType.Id == direction)
                 {
-                    ApproachSplitFailures.Add(
-                        new SplitFailAggregationByApproach(
-                            approach,
-                            approachSplitFailAggregationOptions,
-                            options.Start,
-                            options.End,
-                            true,
-                            options.DataType,
-                            approachSplitFailAggregationRepository,
-                            options
-                            ));
+                    if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                        ApproachSplitFailures.Add(
+                            new SplitFailAggregationByApproach(
+                                approach,
+                                approachSplitFailAggregationOptions,
+                                options.Start,
+                                options.End,
+                                true,
+                                options.DataType,
+                                approachSplitFailAggregationRepository,
+                                options
+                                ));
                     if (approach.PermissivePhaseNumber != null)
                         ApproachSplitFailures.Add(
                             new SplitFailAggregationByApproach(
@@ -150,17 +154,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             foreach (var approach in signal.Approaches)
             {
-                ApproachSplitFailures.Add(
-                    new SplitFailAggregationByApproach(
-                        approach,
-                        approachSplitFailAggregation,
-                        options.TimeOptions.Start,
-                        options.TimeOptions.End,
-                        true,
-                        options.DataType,
-                        approachSplitFailAggregationRepository,
-                        options
-                        ));
+                if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                    ApproachSplitFailures.Add(
+                        new SplitFailAggregationByApproach(
+                            approach,
+                            approachSplitFailAggregation,
+                            options.TimeOptions.Start,
+                            options.TimeOptions.End,
+                            true,
+                            options.DataType,
+                            approachSplitFailAggregationRepository,
+                            options
+                            ));
                 if (approach.PermissivePhaseNumber != null)
                     ApproachSplitFailures.Add(
                         new SplitFailAggregationByApproach(

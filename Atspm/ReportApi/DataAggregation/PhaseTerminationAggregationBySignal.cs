@@ -101,7 +101,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         private List<int> GetAvailablePhasesForSignal(Location signal, AggregationOptions options)
         {
             var availablePhases =
-                phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(s => s.PhaseNumber).Distinct().ToList();
+                phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(s => s.PhaseNumber).Where(PhaseAggregationMetricOptions.IsPhase).Distinct().ToList();
 
             return availablePhases;
         }

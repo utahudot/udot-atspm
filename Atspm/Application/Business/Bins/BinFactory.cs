@@ -213,9 +213,9 @@ namespace Utah.Udot.Atspm.Business.Bins
                         while (start < end)
                         {
                             var endBin = start.AddMinutes(minutes);
-                            // Only whole bins between Start and End: a bin cut short would chart
-                            // as a time of day of its own.
-                            if (start >= timeOptions.Start && endBin <= timeOptions.End)
+                            // Only whole bins between Start and End, and inside the day's time
+                            // window: a bin cut short would chart as a time of day of its own.
+                            if (start >= timeOptions.Start && endBin <= timeOptions.End && endBin <= end)
                                 binsContainer.Bins.Add(new Bin { Start = start, End = endBin });
                             start = endBin;
                         }
@@ -226,11 +226,12 @@ namespace Utah.Udot.Atspm.Business.Bins
             return binsContainers;
         }
 
-        // A time period that ends at 00:00 runs to the end of the day.
+        // A time period that ends at 00:00 runs to the end of the day, and so does one that ends at
+        // 23:59, the last time of day a caller can name: its last bin is whole.
         public static TimeSpan GetTimeOfDayEnd(int hour, int minute)
         {
             var end = new TimeSpan(hour, minute, 0);
-            return end == TimeSpan.Zero ? TimeSpan.FromDays(1) : end;
+            return end == TimeSpan.Zero || end == new TimeSpan(23, 59, 0) ? TimeSpan.FromDays(1) : end;
         }
 
         private static List<DateTime> GetDaysToProcess(DateTime startDate, DateTime endDate, List<DayOfWeek> daysOfWeek)

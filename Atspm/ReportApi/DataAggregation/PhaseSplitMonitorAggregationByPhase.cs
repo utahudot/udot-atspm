@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -47,63 +46,30 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             )
         {
             var dataTypeEnum = (SplitMonitorDataTypes)dataType;
-            var splitFails = phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Where(a => a.PhaseNumber == phaseNumber).ToList();
-            if (splitFails != null)
+            var splitMonitors = phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End)
+                .Where(a => a.PhaseNumber == phaseNumber)
+                // Approaches that share a phase each store the same record for it, so it counts once.
+                .DistinctBy(a => a.Start)
+                .ToList();
+            var combination = PhaseSplitMonitorAggregationOptions.CombinationFor(dataType);
+            BinsContainers = BinsContainers.Select(binsContainer => new BinsContainer(binsContainer.Start, binsContainer.End)
             {
-                var concurrentBinContainers = new ConcurrentBag<BinsContainer>();
-                //foreach (var binsContainer in binsContainers)
-                Parallel.ForEach(BinsContainers, binsContainer =>
+                Combination = combination,
+                Bins = binsContainer.Bins.Select(bin =>
                 {
-                    var tempBinsContainer =
-                        new BinsContainer(binsContainer.Start, binsContainer.End);
-                    var concurrentBins = new ConcurrentBag<Bin>();
-                    //foreach (var bin in binsContainer.Bins)
-                    Parallel.ForEach(binsContainer.Bins, bin =>
+                    var records = splitMonitors.Where(s => s.Start >= bin.Start && s.Start < bin.End).ToList();
+                    // Percentile splits can't be added, so they are averaged. A record with no cycles
+                    // stores -1 and is left out. The records don't keep a cycle count to weight by.
+                    var splits = records.Select(s => s.EightyFifthPercentileSplit).Where(split => split >= 0).ToList();
+                    var value = dataTypeEnum switch
                     {
-                        if (splitFails.Any(s => s.Start >= bin.Start && s.Start < bin.End))
-                        {
-                            double terminationCount = 0;
-                            switch (dataTypeEnum)
-                            {
-                                case SplitMonitorDataTypes.EightyFifthPercentileSplit:
-                                    terminationCount =
-                                        (int)splitFails.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.EightyFifthPercentileSplit);
-                                    break;
-                                case SplitMonitorDataTypes.SkippedCount:
-                                    terminationCount =
-                                        splitFails.Where(s => s.Start >= bin.Start && s.Start < bin.End)
-                                            .Sum(s => s.SkippedCount);
-                                    break;
-                                default:
-
-                                    throw new Exception("Unknown Aggregate Data Type for Split Failure");
-                            }
-
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = terminationCount,
-                                Average = terminationCount
-                            });
-                        }
-                        else
-                        {
-                            concurrentBins.Add(new Bin
-                            {
-                                Start = bin.Start,
-                                End = bin.End,
-                                Sum = 0,
-                                Average = 0
-                            });
-                        }
-                    });
-                    tempBinsContainer.Bins = concurrentBins.OrderBy(c => c.Start).ToList();
-                    concurrentBinContainers.Add(tempBinsContainer);
-                });
-                BinsContainers = concurrentBinContainers.OrderBy(b => b.Start).ToList();
-            }
+                        SplitMonitorDataTypes.EightyFifthPercentileSplit => splits.DefaultIfEmpty(0).Average(),
+                        SplitMonitorDataTypes.SkippedCount => records.Sum(s => s.SkippedCount),
+                        _ => throw new Exception("Unknown Aggregate Data Type for Split Monitor")
+                    };
+                    return new Bin { Start = bin.Start, End = bin.End, Sum = value, Average = value, Weight = splits.Count };
+                }).ToList()
+            }).ToList();
         }
 
     }

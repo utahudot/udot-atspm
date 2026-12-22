@@ -114,6 +114,21 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.Bins
         }
 
         [Fact]
+        public void GetBins_TimePeriod_EndTimeInsideABinLeavesThatBinOutOnEveryDay()
+        {
+            // Hour bins from 06:00 to 08:30: the 08:00 bin would count 08:30 to 09:00.
+            var allDays = Enum.GetValues<DayOfWeek>().ToList();
+            var options = MorningPeakHourBins(new DateTime(2026, 10, 1), new DateTime(2026, 10, 3), allDays);
+            options.TimeOfDayEndHour = 8;
+            options.TimeOfDayEndMinute = 30;
+
+            var bins = BinFactory.GetBins(options).Single().Bins;
+
+            Assert.Equal(4, bins.Count);
+            Assert.All(bins, bin => Assert.True(bin.End.TimeOfDay <= new TimeSpan(8, 0, 0)));
+        }
+
+        [Fact]
         public void GetBins_DayBins_StartAndEndInsideTheWindowCutTheFirstAndLastDays()
         {
             var allDays = Enum.GetValues<DayOfWeek>().ToList();
@@ -232,13 +247,16 @@ namespace Utah.Udot.Atspm.ApplicationTests.Business.Bins
             Assert.Equal(new DateTime(2026, 1, 1, 6, 0, 0), containers[1].Bins.Single().Start);
         }
 
-        [Fact]
-        public void GetBins_TimePeriodEndingAtMidnight_RunsToEndOfDay()
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(23, 59)]
+        public void GetBins_TimePeriodEndingAtMidnight_RunsToEndOfDay(int endHour, int endMinute)
         {
             var allDays = Enum.GetValues<DayOfWeek>().ToList();
             var options = MorningPeakHourBins(new DateTime(2026, 10, 1), new DateTime(2026, 10, 3), allDays);
             options.TimeOfDayStartHour = 22;
-            options.TimeOfDayEndHour = 0;
+            options.TimeOfDayEndHour = endHour;
+            options.TimeOfDayEndMinute = endMinute;
 
             var bins = BinFactory.GetBins(options).Single().Bins;
 

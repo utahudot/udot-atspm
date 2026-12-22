@@ -52,33 +52,16 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             LoadBins(null, null, options);
         }
 
-        protected override void LoadBins(SignalAggregationMetricOptions phaseSplitMonitorAggregationOptions, Location signal, AggregationOptions options)
-        {
-            for (var i = 0; i < BinsContainers.Count; i++)
-                for (var binIndex = 0; binIndex < BinsContainers[i].Bins.Count; binIndex++)
-                {
-                    var bin = BinsContainers[i].Bins[binIndex];
-                    foreach (var approachSplitFailAggregationContainer in SplitMonitorAggregations)
-                    {
-                        bin.Sum += approachSplitFailAggregationContainer.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = SplitMonitorAggregations.Count > 0 ? bin.Sum / SplitMonitorAggregations.Count : 0;
-                    }
-                }
-        }
+        protected override void LoadBins(SignalAggregationMetricOptions phaseSplitMonitorAggregationOptions, Location signal, AggregationOptions options) =>
+            CombinePhases(options);
 
-        protected override void LoadBins(ApproachAggregationMetricOptions? phaseSplitMonitorAggregationOptions, Location? signal, AggregationOptions options)
-        {
-            for (var i = 0; i < BinsContainers.Count; i++)
-            {
-                for (var binIndex = 0; binIndex < BinsContainers[i].Bins.Count; binIndex++)
-                {
-                    var bin = BinsContainers[i].Bins[binIndex];
-                    foreach (var approachSplitFailAggregationContainer in SplitMonitorAggregations)
-                        bin.Sum += approachSplitFailAggregationContainer.BinsContainers[i].Bins[binIndex].Sum;
-                    bin.Average = SplitMonitorAggregations.Count > 0 ? bin.Sum / SplitMonitorAggregations.Count : 0;
-                }
-            }
-        }
+        protected override void LoadBins(ApproachAggregationMetricOptions? phaseSplitMonitorAggregationOptions, Location? signal, AggregationOptions options) =>
+            CombinePhases(options);
+
+        // Skipped counts are added across phases; percentile splits are averaged.
+        private void CombinePhases(AggregationOptions options) =>
+            BinCombiner.Merge(BinsContainers, SplitMonitorAggregations.Select(p => p.BinsContainers).ToList(),
+                PhaseSplitMonitorAggregationOptions.CombinationFor(options.DataType));
 
         private void GetSplitMonitorAggregationContainersForAllPhases(
             PhaseSplitMonitorAggregationOptions phaseSplitMonitorAggregationOptions, Location signal, AggregationOptions options)
@@ -102,7 +85,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             Location signal, AggregationOptions options
             )
         {
-            var availablePhases = phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(x => x.PhaseNumber).Distinct().ToList();
+            var availablePhases = phaseSplitMonitorAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(x => x.PhaseNumber).Where(PhaseAggregationMetricOptions.IsPhase).Distinct().ToList();
             return availablePhases;
         }
 

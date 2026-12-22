@@ -48,8 +48,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             this.detectorEventCountAggregationRepository = detectorEventCountAggregationRepository;
             ApproachDetectorVolumes = new List<DetectorAggregationByApproach>();
             foreach (var approach in signal.Approaches)
-                if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
+                if (ApproachAggregationMetricOptions.GetPrimaryPhase(approach) == phaseNumber)
                     ApproachDetectorVolumes.Add(
                         new DetectorAggregationByApproach(
                             approach,
@@ -58,15 +57,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             detectorEventCountAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachDetectorVolumes.Add(new DetectorAggregationByApproach(
-                            approach,
-                            detectorVolumeAggregationOptions,
-                            false,
-                            detectorEventCountAggregationRepository,
-                            options
-                            ));
-                }
             LoadBins(null, null, options);
         }
 
@@ -82,7 +72,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             ApproachDetectorVolumes = new List<DetectorAggregationByApproach>();
             foreach (var approach in signal.Approaches)
                 if (approach.DirectionType.Id == direction)
-                {
                     ApproachDetectorVolumes.Add(
                         new DetectorAggregationByApproach(
                             approach,
@@ -91,16 +80,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             detectorEventCountAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null)
-                        ApproachDetectorVolumes.Add(
-                            new DetectorAggregationByApproach(
-                                approach,
-                                detectorVolumeAggregationOptions,
-                                false,
-                                detectorEventCountAggregationRepository,
-                                options
-                                ));
-                }
             LoadBins(null, null, options);
         }
 
@@ -140,8 +119,8 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         private void GetApproachDetectorVolumeAggregationContainersForAllApporaches(
             DetectorVolumeAggregationOptions detectorVolumeAggregationOptions, Location signal, AggregationOptions options)
         {
+            // An approach's detectors count once: detector counts have no protected or permissive split.
             foreach (var approach in signal.Approaches)
-            {
                 ApproachDetectorVolumes.Add(
                     new DetectorAggregationByApproach(
                         approach,
@@ -150,16 +129,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                         detectorEventCountAggregationRepository,
                         options
                         ));
-                if (approach.PermissivePhaseNumber != null)
-                    ApproachDetectorVolumes.Add(
-                        new DetectorAggregationByApproach(
-                            approach,
-                            detectorVolumeAggregationOptions,
-                            false,
-                            detectorEventCountAggregationRepository,
-                            options
-                            ));
-            }
         }
     }
 }

@@ -48,8 +48,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             this.approachYellowRedActivationAggregationRepository = approachYellowRedActivationAggregationRepository;
             ApproachYellowRedActivationsures = new List<YellowRedActivationsAggregationByApproach>();
             foreach (var approach in signal.Approaches)
+            {
+                // A phase can be one approach's protected phase and another's permissive phase.
                 if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
                     ApproachYellowRedActivationsures.Add(
                         new YellowRedActivationsAggregationByApproach(
                             approach,
@@ -61,19 +62,19 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             approachYellowRedActivationAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachYellowRedActivationsures.Add(
-                            new YellowRedActivationsAggregationByApproach(
-                                approach,
-                                approachYellowRedActivationsAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                approachYellowRedActivationAggregationRepository,
-                                options
-                                ));
-                }
+                if (approach.PermissivePhaseNumber == phaseNumber)
+                    ApproachYellowRedActivationsures.Add(
+                        new YellowRedActivationsAggregationByApproach(
+                            approach,
+                            approachYellowRedActivationsAggregationOptions,
+                            options.Start,
+                            options.End,
+                            false,
+                            options.DataType,
+                            approachYellowRedActivationAggregationRepository,
+                            options
+                            ));
+            }
             LoadBins(null, null, options);
         }
 
@@ -89,17 +90,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             foreach (var approach in signal.Approaches)
                 if (approach.DirectionType.Id == direction)
                 {
-                    ApproachYellowRedActivationsures.Add(
-                        new YellowRedActivationsAggregationByApproach(
-                            approach,
-                            approachYellowRedActivationsAggregationOptions,
-                            options.Start,
-                            options.End,
-                            true,
-                            options.DataType,
-                            approachYellowRedActivationAggregationRepository,
-                            options
-                            ));
+                    if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                        ApproachYellowRedActivationsures.Add(
+                            new YellowRedActivationsAggregationByApproach(
+                                approach,
+                                approachYellowRedActivationsAggregationOptions,
+                                options.Start,
+                                options.End,
+                                true,
+                                options.DataType,
+                                approachYellowRedActivationAggregationRepository,
+                                options
+                                ));
                     if (approach.PermissivePhaseNumber != null)
                         ApproachYellowRedActivationsures.Add(
                             new YellowRedActivationsAggregationByApproach(
@@ -151,17 +153,18 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             foreach (var approach in signal.Approaches)
             {
-                ApproachYellowRedActivationsures.Add(
-                    new YellowRedActivationsAggregationByApproach(
-                        approach,
-                        yellowRedActivationsAggregationOptions,
-                        options.Start,
-                        options.End,
-                        true,
-                        options.DataType,
-                        approachYellowRedActivationAggregationRepository,
-                        options
-                        ));
+                if (ApproachAggregationMetricOptions.HasProtectedPhase(approach))
+                    ApproachYellowRedActivationsures.Add(
+                        new YellowRedActivationsAggregationByApproach(
+                            approach,
+                            yellowRedActivationsAggregationOptions,
+                            options.Start,
+                            options.End,
+                            true,
+                            options.DataType,
+                            approachYellowRedActivationAggregationRepository,
+                            options
+                            ));
                 if (approach.PermissivePhaseNumber != null)
                     ApproachYellowRedActivationsures.Add(
                         new YellowRedActivationsAggregationByApproach(

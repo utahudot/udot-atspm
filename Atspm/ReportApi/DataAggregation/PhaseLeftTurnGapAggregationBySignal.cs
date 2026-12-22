@@ -51,8 +51,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             this.phaseLeftTurnGapAggregationRepository = phaseLeftTurnGapAggregationRepository;
             ApproachLeftTurnGaps = new List<PhaseLeftTurnGapAggregationByApproach>();
             foreach (var approach in signal.Approaches)
-                if (approach.ProtectedPhaseNumber == phaseNumber)
-                {
+                if (ApproachAggregationMetricOptions.GetPrimaryPhase(approach) == phaseNumber)
                     ApproachLeftTurnGaps.Add(
                         new PhaseLeftTurnGapAggregationByApproach(
                             approach,
@@ -64,18 +63,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             phaseLeftTurnGapAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null && approach.PermissivePhaseNumber == phaseNumber)
-                        ApproachLeftTurnGaps.Add(
-                            new PhaseLeftTurnGapAggregationByApproach(
-                                approach,
-                                phaseLeftTurnGapAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                phaseLeftTurnGapAggregationRepository, options
-                                ));
-                }
             LoadBins(null, null, options);
         }
 
@@ -91,7 +78,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             ApproachLeftTurnGaps = new List<PhaseLeftTurnGapAggregationByApproach>();
             foreach (var approach in signal.Approaches)
                 if (approach.DirectionType.Id == direction)
-                {
                     ApproachLeftTurnGaps.Add(
                         new PhaseLeftTurnGapAggregationByApproach(
                             approach,
@@ -103,19 +89,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                             phaseLeftTurnGapAggregationRepository,
                             options
                             ));
-                    if (approach.PermissivePhaseNumber != null)
-                        ApproachLeftTurnGaps.Add(
-                            new PhaseLeftTurnGapAggregationByApproach(
-                                approach,
-                                phaseLeftTurnGapAggregationOptions,
-                                options.Start,
-                                options.End,
-                                false,
-                                options.DataType,
-                                phaseLeftTurnGapAggregationRepository,
-                                options
-                                ));
-                }
             LoadBins(null, null, options);
         }
 
@@ -155,8 +128,8 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             Location signal,
             AggregationOptions options)
         {
+            // Left turn gap records have no protected or permissive split, so each approach is read once.
             foreach (var approach in signal.Approaches)
-            {
                 ApproachLeftTurnGaps.Add(
                     new PhaseLeftTurnGapAggregationByApproach(
                         approach,
@@ -168,19 +141,6 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                         phaseLeftTurnGapAggregationRepository,
                         options
                         ));
-                if (approach.PermissivePhaseNumber != null)
-                    ApproachLeftTurnGaps.Add(
-                        new PhaseLeftTurnGapAggregationByApproach(
-                            approach,
-                            phaseLeftTurnGapAggregationOptions,
-                            options.Start,
-                            options.End,
-                            false,
-                            options.DataType,
-                            phaseLeftTurnGapAggregationRepository,
-                            options
-                            ));
-            }
         }
 
 

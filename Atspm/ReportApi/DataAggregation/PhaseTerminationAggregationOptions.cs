@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -67,21 +66,21 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         protected override List<int> GetAvailablePhaseNumbers(Location signal, AggregationOptions options)
         {
-            return phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Distinct().ToList();
+            return phaseTerminationAggregationRepository.GetAggregationsBetweenDates(signal.LocationIdentifier, options.Start, options.End).Select(a => a.PhaseNumber).Where(IsPhase).Distinct().ToList();
         }
 
-        protected override int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
-            var splitFailAggregationBySignal =
-                new PhaseTerminationAggregationBySignal(this, signal, phaseTerminationAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            var phaseTerminationAggregationBySignal =
+                new PhaseTerminationAggregationBySignal(this, signal, phaseNumber, phaseTerminationAggregationRepository, options);
+            return phaseTerminationAggregationBySignal.Average;
         }
 
-        protected override int GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
+        protected override double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options)
         {
-            var splitFailAggregationBySignal =
-                new PhaseTerminationAggregationBySignal(this, signal, phaseTerminationAggregationRepository, options);
-            return splitFailAggregationBySignal.Average;
+            var phaseTerminationAggregationBySignal =
+                new PhaseTerminationAggregationBySignal(this, signal, phaseNumber, phaseTerminationAggregationRepository, options);
+            return phaseTerminationAggregationBySignal.Total;
         }
 
         protected override List<BinsContainer> GetBinsContainersBySignal(Location signal, AggregationOptions options)
@@ -100,17 +99,12 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 
         public override List<BinsContainer> GetBinsContainersByRoute(List<Location> signals, AggregationOptions options)
         {
-            var aggregations = new ConcurrentBag<PhaseTerminationAggregationBySignal>();
-            Parallel.ForEach(signals, signal => { aggregations.Add(new PhaseTerminationAggregationBySignal(this, signal, phaseTerminationAggregationRepository, options)); });
+            // One location at a time: the repository's database context can't run queries in parallel.
+            var signalBinsContainers = signals
+                .Select(signal => new PhaseTerminationAggregationBySignal(this, signal, phaseTerminationAggregationRepository, options).BinsContainers)
+                .ToList();
             var binsContainers = BinFactory.GetBins(options.TimeOptions);
-            foreach (var splitFailAggregationBySignal in aggregations)
-                for (var i = 0; i < binsContainers.Count; i++)
-                    for (var binIndex = 0; binIndex < binsContainers[i].Bins.Count; binIndex++)
-                    {
-                        var bin = binsContainers[i].Bins[binIndex];
-                        bin.Sum += splitFailAggregationBySignal.BinsContainers[i].Bins[binIndex].Sum;
-                        bin.Average = Convert.ToInt32(Math.Round((double)(bin.Sum / signals.Count)));
-                    }
+            BinCombiner.Merge(binsContainers, signalBinsContainers, BinCombination.Sum);
             return binsContainers;
         }
 

@@ -15,7 +15,6 @@
 // limitations under the License.
 #endregion
 
-using System.Collections.Concurrent;
 
 namespace Utah.Udot.Atspm.ReportApi.DataAggregation
 {
@@ -113,21 +112,15 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         protected AggregationResult GetTimeOfDayXAxisPhaseSeriesChart(Location signal, AggregationOptions options)
         {
             var chart = new AggregationResult();
-            var seriesList = new ConcurrentBag<Series>();
+            var seriesList = new List<Series>();
             var availablePhaseNumbers = GetAvailablePhaseNumbers(signal, options);
-            try
+            // One phase at a time: the repository's database context can't run queries in parallel.
+            foreach (var phaseNumber in availablePhaseNumbers)
             {
-                Parallel.For(0, availablePhaseNumbers.Count, i =>
-                {
-                    var binsContainers = GetBinsContainersByPhaseNumber(signal, availablePhaseNumbers[i], options);
-                    var series = CreateSeries("Phase " + availablePhaseNumbers[i].ToString());
-                    SetTimeAggregateSeries(series, binsContainers, options);
-                    seriesList.Add(series);
-                });
-            }
-            catch
-            {
-                throw;
+                var binsContainers = GetBinsContainersByPhaseNumber(signal, phaseNumber, options);
+                var series = CreateSeries("Phase " + phaseNumber);
+                SetTimeAggregateSeries(series, binsContainers, options);
+                seriesList.Add(series);
             }
             var orderedSeries = seriesList.OrderBy(s => s.Identifier).ToList();
             foreach (var series in orderedSeries)
@@ -184,9 +177,10 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             {
                 var binsContainers = GetBinsContainersByPhaseNumber(signal, phaseNumber, options);
                 var dataPoint = new AggregationDataPoint();
+                // The average is the average bin, not the average container total.
                 dataPoint.Value = options.SelectedAggregationType == AggregationCalculationType.Sum
-                    ? binsContainers.Sum(b => b.SumValue)
-                    : binsContainers.Average(b => b.SumValue);
+                    ? BinCombiner.Total(binsContainers)
+                    : BinCombiner.Average(binsContainers);
                 dataPoint.Identifier = signal.LocationDescription();
                 series.DataPoints.Add(dataPoint);
             }
@@ -197,7 +191,7 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         public Series GetPhaseXAxisPhaseSeries(Location signal, AggregationOptions options)
         {
             var series = CreateSeries(signal.LocationDescription());
-            var phaseNumbers = signal.GetPhasesForSignal();
+            var phaseNumbers = signal.GetPhasesForSignal().Where(IsPhase);
             foreach (var phaseNumber in phaseNumbers)
             {
                 var dataPoint = new AggregationDataPoint();
@@ -250,9 +244,13 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
             return series;
         }
 
+        // A permissive-only approach has protected phase 0, and the aggregation job stores its records under that.
+        // No phase 0 runs, so Split Monitor would count every cycle as skipped.
+        internal static bool IsPhase(int phaseNumber) => phaseNumber != 0;
+
         protected abstract List<int> GetAvailablePhaseNumbers(Location signal, AggregationOptions options);
-        protected abstract int GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
-        protected abstract int GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
+        protected abstract double GetAverageByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
+        protected abstract double GetSumByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
         protected abstract List<BinsContainer> GetBinsContainersByPhaseNumber(Location signal, int phaseNumber, AggregationOptions options);
 
     }

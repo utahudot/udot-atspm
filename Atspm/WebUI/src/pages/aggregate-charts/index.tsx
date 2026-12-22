@@ -42,8 +42,21 @@ const AggregateCharts = () => {
           flexWrap: 'wrap',
         }}
       >
-        <StyledPaper sx={{ padding: 3, flexGrow: 1, maxWidth: '950px' }}>
+        <StyledPaper
+          sx={{
+            padding: 3,
+            flexGrow: 1,
+            maxWidth: '950px',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           <RouteSelect handler={handler} hasLocationMap />
+          {handler.addLocationErrorMessage && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {handler.addLocationErrorMessage}
+            </Alert>
+          )}
         </StyledPaper>
         <AggregateDataOptions handler={handler} />
       </Box>
@@ -84,11 +97,9 @@ const AggregateCharts = () => {
         </Alert>
       )}
       <Box>
-        {areRefsReady && (
-          <AggregateResults
-            refs={chartRefs.current}
-            chartData={chartData as TransformedAggregateData}
-          />
+        {/* Run Analysis clears the last charts a render before the refs reset. */}
+        {areRefsReady && chartData && (
+          <AggregateResults refs={chartRefs.current} chartData={chartData} />
         )}
       </Box>
     </ResponsivePageLayout>

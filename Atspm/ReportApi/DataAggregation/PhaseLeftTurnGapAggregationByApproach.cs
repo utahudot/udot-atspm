@@ -48,7 +48,9 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
         {
             var dataTypeEnum = (LeftTurnGapDataTypes)dataType;
             var approachLeftTurnGaps = phaseLeftTurnGapAggregationRepository.GetAggregationsBetweenDates(
-                    approach.Location.LocationIdentifier, options.Start, options.End);
+                    approach.Location.LocationIdentifier, options.Start, options.End)
+                .Where(a => a.ApproachId == approach.Id)
+                .ToList();
             if (approachLeftTurnGaps != null)
             {
                 var concurrentBinContainers = new ConcurrentBag<BinsContainer>();
@@ -140,19 +142,19 @@ namespace Utah.Udot.Atspm.ReportApi.DataAggregation
                                     break;
                                 case LeftTurnGapDataTypes.SumGapDuration2:
                                     approachCycleCount =
-                                        (int)approachLeftTurnGaps.Where(s =>
+                                        approachLeftTurnGaps.Where(s =>
                                                s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.SumGapDuration2);
                                     break;
                                 case LeftTurnGapDataTypes.SumGapDuration3:
                                     approachCycleCount =
-                                        (int)approachLeftTurnGaps.Where(s =>
+                                        approachLeftTurnGaps.Where(s =>
                                                s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.SumGapDuration3);
                                     break;
                                 case LeftTurnGapDataTypes.SumGreenTime:
                                     approachCycleCount =
-                                        (int)approachLeftTurnGaps.Where(s =>
+                                        approachLeftTurnGaps.Where(s =>
                                                s.Start >= bin.Start && s.Start < bin.End)
                                             .Sum(s => s.SumGreenTime);
                                     break;
