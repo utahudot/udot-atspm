@@ -247,8 +247,6 @@ function transformData(data: RawGreenTimeUtilizationData) {
       name: 'Time',
       nameLocation: 'middle',
       nameGap: 30,
-      min: data.start,
-      max: data.end,
       data: xAxisValues,
     },
     {
