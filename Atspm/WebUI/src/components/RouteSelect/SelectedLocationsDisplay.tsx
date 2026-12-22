@@ -9,6 +9,7 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import {
   Box,
   Checkbox,
+  CircularProgress,
   FormControlLabel,
   IconButton,
   Table,
@@ -29,9 +30,11 @@ const CheckboxCell = styled(TableCell)({
 
 interface Props {
   handler: ExpandLocationHandler
+  // A route or an added location is still on its way.
+  loading?: boolean
 }
 
-const SelectedLocationsDisplay = ({ handler }: Props) => {
+const SelectedLocationsDisplay = ({ handler, loading }: Props) => {
   const renderDetectorCollapsibleRows = (
     location: ExpandLocationForAggregation,
     approach: ExpandApproachForAggregation
@@ -132,6 +135,32 @@ const SelectedLocationsDisplay = ({ handler }: Props) => {
       </TableRow>,
       location.open && renderApproachCollapsibleRows(location),
     ])
+  }
+
+  // Until a location is added, a note in the middle of the space the table
+  // would fill, with no table around it.
+  if (!handler.updatedLocations.length) {
+    return (
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 120,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          gap: 1,
+          color: 'text.secondary',
+        }}
+      >
+        {loading && <CircularProgress size={16} color="inherit" />}
+        <Typography variant="body2">
+          {loading
+            ? 'Loading locations…'
+            : 'Choose a route, or pick a location and click Add Location.'}
+        </Typography>
+      </Box>
+    )
   }
 
   return (

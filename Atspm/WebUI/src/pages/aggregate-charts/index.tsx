@@ -42,7 +42,15 @@ const AggregateCharts = () => {
           flexWrap: 'wrap',
         }}
       >
-        <StyledPaper sx={{ padding: 3, flexGrow: 1, maxWidth: '950px' }}>
+        <StyledPaper
+          sx={{
+            padding: 3,
+            flexGrow: 1,
+            maxWidth: '950px',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           <RouteSelect handler={handler} hasLocationMap />
           {handler.addLocationErrorMessage && (
             <Alert severity="error" sx={{ mt: 2 }}>

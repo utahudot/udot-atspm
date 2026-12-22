@@ -30,6 +30,8 @@ export interface SelectDateTimeProps {
   calendarLocation?: 'bottom' | 'right'
   startDateOnly?: boolean
   hideSameDay?: boolean
+  // For a page that puts its own Reset elsewhere.
+  hideReset?: boolean
   timePeriod?: boolean
   timePeriodDisabled?: boolean
   startTimePeriod?: Date
@@ -58,6 +60,7 @@ export default function SelectDateTime({
   endTimePeriod,
   startDateOnly,
   hideSameDay,
+  hideReset,
   changeStartTimePeriod,
   changeEndTimePeriod,
   markDays = [],
@@ -230,7 +233,7 @@ export default function SelectDateTime({
             {!startDateOnly && !hideSameDay && (
               <Button onClick={handleSameDay}>Same Day</Button>
             )}
-            <Button onClick={handleResetDate}>Reset</Button>
+            {!hideReset && <Button onClick={handleResetDate}>Reset</Button>}
           </Box>
           {!noCalendar && calendarLocation === 'bottom' && (
             <Box mx={-3}>{displayCalendarContainer()}</Box>

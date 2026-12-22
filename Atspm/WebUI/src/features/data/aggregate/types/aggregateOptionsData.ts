@@ -155,6 +155,24 @@ export const MetricTypeOptionsList = [
   },
 ]
 
+// The stored aggregation each Metric Type group is charted from, for looking
+// up which days have data.
+export const aggregationDataTypeByMetricGroup = {
+  'Detector Activation Count': 'DetectorEventCountAggregation',
+  'Approach PCD': 'ApproachPcdAggregation',
+  'Approach Cycle': 'PhaseCycleAggregation',
+  'Approach Split Fail': 'ApproachSplitFailAggregation',
+  'Signal Preemption': 'PreemptionAggregation',
+  'Signal Priority': 'PriorityAggregation',
+  'Approach Speed': 'ApproachSpeedAggregation',
+  'Approach Yellow Red Activations': 'ApproachYellowRedActivationAggregation',
+  'Signal Event Count': 'SignalEventCountAggregation',
+  'Phase Termination': 'PhaseTerminationAggregation',
+  'Phase Pedestrian Delay': 'PhasePedAggregation',
+  'Left Turn Gap': 'PhaseLeftTurnGapAggregation',
+  'Split Monitor': 'PhaseSplitMonitorAggregation',
+} as const
+
 export enum XAxisType {
   Time = 0,
   TimeOfDay = 1,

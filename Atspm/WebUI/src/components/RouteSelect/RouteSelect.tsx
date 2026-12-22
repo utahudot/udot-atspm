@@ -1,6 +1,7 @@
 import { ExpandLocationHandler } from '@/features/data/aggregate/handlers/expandLocationHandler'
 import SelectLocation from '@/features/locations/components/selectLocation'
 import { Location } from '@/features/locations/types'
+import AddIcon from '@mui/icons-material/Add'
 import {
   Box,
   Button,
@@ -15,7 +16,12 @@ import { LocationHandler } from '../handlers/locationHandler'
 import { RouteHandler } from '../handlers/routeHandler'
 import SelectedLocationsDisplay from './SelectedLocationsDisplay'
 
-type Handler = RouteHandler & LocationHandler & Partial<ExpandLocationHandler>
+type Handler = RouteHandler &
+  LocationHandler &
+  Partial<ExpandLocationHandler> & {
+    // A route or an added location is still on its way.
+    locationsLoading?: boolean
+  }
 
 interface RouteSelectProps {
   handler: Handler
@@ -33,9 +39,14 @@ export const RouteSelect = ({
   )
 
   const hasRoutes = !!handler.routes?.length
+  // With the map, each box fills the card's height, so what sits under the
+  // map can use the space left over.
+  const fillSx = hasLocationMap
+    ? ({ flex: 1, display: 'flex', flexDirection: 'column' } as const)
+    : undefined
 
   return (
-    <Box>
+    <Box sx={fillSx}>
       {hasRoutes && (
         <FormControl fullWidth sx={{ mb: 2 }}>
           <InputLabel htmlFor="route-select">Route</InputLabel>
@@ -65,45 +76,41 @@ export const RouteSelect = ({
           </Select>
         </FormControl>
       )}
-      <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-        <Box
-          sx={{
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
+      {hasLocationMap && (
+        <Box sx={fillSx}>
+          {/* Its own height: only the space under the map is shared out. */}
           <Box>
-            {hasLocationMap && (
-              <Box>
+            <SelectLocation
+              location={selectedLocation}
+              setLocation={setSelectedLocation}
+              inputAction={
                 <Button
                   variant="contained"
                   color="success"
+                  startIcon={<AddIcon />}
                   onClick={() =>
                     selectedLocation && handler.changeLocation(selectedLocation)
                   }
-                  sx={{ marginBottom: 1 }}
+                  sx={{ height: 56, flexShrink: 0, whiteSpace: 'nowrap' }}
                 >
                   Add Location
                 </Button>
-                <SelectLocation
-                  location={selectedLocation}
-                  setLocation={setSelectedLocation}
-                />
-                <SelectedLocationsDisplay
-                  handler={handler as ExpandLocationHandler}
-                />
-              </Box>
-            )}
-          </Box>
-          {hasLocationNames && (
-            <Skeleton
-              sx={{ marginTop: '-10px', paddingBottom: '-150px' }}
-              width={396}
-              height={400}
+              }
             />
-          )}
+          </Box>
+          <SelectedLocationsDisplay
+            handler={handler as ExpandLocationHandler}
+            loading={handler.locationsLoading}
+          />
         </Box>
-      </Box>
+      )}
+      {hasLocationNames && (
+        <Skeleton
+          sx={{ marginTop: '-10px', paddingBottom: '-150px' }}
+          width={396}
+          height={400}
+        />
+      )}
     </Box>
   )
 }

@@ -10,7 +10,7 @@ import { useMovementTypeOptions } from '@/features/locations/utils/useMovementTy
 import { useGetRouteWithExpandedLocations } from '@/features/routes/api/getRouteWithExpandedLocations'
 import { DateTimeProps, TimeOnlyProps } from '@/types/TimeProps'
 import { dateToTimestamp } from '@/utils/dateTime'
-import { startOfToday, startOfTomorrow } from 'date-fns'
+import { startOfToday, subDays } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from 'react-query'
 import { usePostAggregateData } from '../../api/getAggregateData'
@@ -89,6 +89,8 @@ export interface AggregateOptionsHandler
   // Why the last Add Location didn't add its location, shown by the list.
   addLocationErrorMessage: string | null
   noDataFound: boolean
+  // A route or an added location is still on its way.
+  locationsLoading: boolean
   changeSelectedDays(days: number[]): void
   changeSelectedDirections(directions: number[]): void
   changeSelectedMovements(movements: number[]): void
@@ -100,17 +102,25 @@ export interface AggregateOptionsHandler
   changeDetectionType(value: string): void
   changeVisualChartType(value: 'line' | 'bar'): void
   handleRunAnalysis(): void
+  // Puts the dates and times back to what the page opens with.
+  resetDates(): void
 }
 
+// What the page opens with: the last 7 complete days, all day. Today has no
+// aggregated data yet.
+const startingDates = () => ({
+  start: subDays(startOfToday(), 7),
+  end: startOfToday(),
+  time: startOfToday(),
+})
+
 export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
-  const [startDateTime, setStartDateTime] = useState(startOfToday())
-  const [endDateTime, setEndDateTime] = useState(startOfTomorrow())
-  const [startTime, setStartTime] = useState(
-    new Date(new Date().setHours(0, 0, 0, 0))
+  const [startDateTime, setStartDateTime] = useState(
+    () => startingDates().start
   )
-  const [endTime, setEndTime] = useState(
-    new Date(new Date().setHours(0, 0, 0, 0))
-  )
+  const [endDateTime, setEndDateTime] = useState(() => startingDates().end)
+  const [startTime, setStartTime] = useState(() => startingDates().time)
+  const [endTime, setEndTime] = useState(() => startingDates().time)
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5])
   // Checkbox positions, all checked to start.
   const [selectedDirections, setSelectedDirections] = useState<number[]>(
@@ -133,6 +143,10 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
   // Locations Add Location was clicked for that haven't loaded yet, so
   // Remove can cancel one still on its way.
   const pendingAdds = useRef(new Set<string>())
+  // How many of those there are, kept as state so the list can say it's
+  // loading. Updated after every change to pendingAdds.
+  const [pendingAddCount, setPendingAddCount] = useState(0)
+  const syncPendingAdds = () => setPendingAddCount(pendingAdds.current.size)
   const queryClient = useQueryClient()
   const [averageOrSum, setAverageOrSum] = useState<number>(0)
   const [selectedLocations, setSelectedLocations] = useState<
@@ -153,6 +167,7 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     data: routeWithExpandedLocations,
     refetch: refectRouteExpanded,
     status: routeStatus,
+    isFetching: isFetchingRoute,
   } = useGetRouteWithExpandedLocations({
     routeId: routeHandler.routeId,
     includeLocationDetail: true,
@@ -262,6 +277,7 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     if (routeHandler.routeId) {
       // The route replaces the list, adds still loading included.
       pendingAdds.current.clear()
+      syncPendingAdds()
       setAddLocationErrorMessage(null)
       setSelectedLocations([])
       setRouteExpandedLocations([])
@@ -301,10 +317,13 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
   }) => {
     const identifier = location.locationIdentifier
     pendingAdds.current.add(identifier)
+    syncPendingAdds()
     setAddLocationErrorMessage(null)
     try {
       const { value: versions } = await fetchLocation(queryClient, location.id)
-      if (!pendingAdds.current.delete(identifier) || !versions?.length) {
+      const stillWanted = pendingAdds.current.delete(identifier)
+      syncPendingAdds()
+      if (!stillWanted || !versions?.length) {
         return
       }
       setSelectedLocations((prevArr) =>
@@ -315,7 +334,9 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     } catch (error) {
       // An add cancelled by Remove or a route, or a repeat click sharing the
       // same load, stays quiet.
-      if (pendingAdds.current.delete(identifier)) {
+      const stillWanted = pendingAdds.current.delete(identifier)
+      syncPendingAdds()
+      if (stillWanted) {
         setAddLocationErrorMessage(
           `Location ${identifier} couldn't be loaded: ${getChartErrorMessage(error)}`
         )
@@ -351,6 +372,7 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     },
     deleteLocation(location) {
       pendingAdds.current.delete(location.locationIdentifier)
+      syncPendingAdds()
       expandedLocationsHandler.deleteLocation(location)
     },
     result,
@@ -377,8 +399,16 @@ export const useAggregateOptionsHandler = (): AggregateOptionsHandler => {
     errorMessage,
     addLocationErrorMessage,
     noDataFound,
+    locationsLoading: pendingAddCount > 0 || isFetchingRoute,
     handleRunAnalysis: () => {
       handleSubmit()
+    },
+    resetDates() {
+      const dates = startingDates()
+      setStartDateTime(dates.start)
+      setEndDateTime(dates.end)
+      setStartTime(dates.time)
+      setEndTime(dates.time)
     },
     changeSelectedDays(days) {
       setSelectedDays(days)
