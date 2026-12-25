@@ -14,7 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
-import type { GridComponentOption } from 'echarts'
+import { init } from 'echarts'
 import type { RawTimeSpaceAverageData } from '../types'
 import {
   formatSignedOffsetSeconds,
@@ -24,6 +24,7 @@ import {
   getLocationsLabelOption,
   getOffsetDeltaVisuals,
 } from './timeSpaceTransformerBase'
+import { buildGreenStartInfoButtons } from '../../renderer/utils/timeSpaceChartGeometry'
 
 let originalCanvasGetContext: typeof HTMLCanvasElement.prototype.getContext
 
@@ -91,6 +92,7 @@ function findTextStyle(
   fontWeight?: unknown
   rich?: unknown
   textAlign?: unknown
+  align?: unknown
   x?: unknown
 } | null {
   if (!node || typeof node !== 'object') {
@@ -106,6 +108,7 @@ function findTextStyle(
       fontWeight?: unknown
       rich?: unknown
       textAlign?: unknown
+      align?: unknown
       x?: unknown
     }
   }
@@ -116,7 +119,7 @@ function findTextStyle(
       fontSize: candidate.style.fontSize,
       fontWeight: candidate.style.fontWeight,
       rich: candidate.style.rich,
-      textAlign: candidate.style.textAlign,
+      textAlign: candidate.style.align ?? candidate.style.textAlign,
       x: candidate.style.x,
     }
   }
@@ -144,6 +147,7 @@ function findTextStyles(
   fontWeight?: unknown
   rich?: unknown
   textAlign?: unknown
+  align?: unknown
   x?: unknown
 }> {
   if (!node || typeof node !== 'object') {
@@ -159,6 +163,7 @@ function findTextStyles(
       fontWeight?: unknown
       rich?: unknown
       textAlign?: unknown
+      align?: unknown
       x?: unknown
     }
   }
@@ -171,7 +176,7 @@ function findTextStyles(
             fontSize: candidate.style.fontSize,
             fontWeight: candidate.style.fontWeight,
             rich: candidate.style.rich,
-            textAlign: candidate.style.textAlign,
+            textAlign: candidate.style.align ?? candidate.style.textAlign,
             x: candidate.style.x,
           },
         ]
@@ -189,11 +194,17 @@ function renderLocationCardNode(
   location: RawTimeSpaceAverageData,
   options?: {
     mutateDataPoint?: (dataPoint: unknown[]) => unknown[]
+    opposingData?: RawTimeSpaceAverageData[]
   }
 ): unknown {
-  const series = getLocationsLabelOption([location], [0], {
-    left: 100,
-  } as GridComponentOption) as {
+  const series = getLocationsLabelOption(
+    [location],
+    [0],
+    {
+      left: 100,
+    } as GridComponentOption,
+    options?.opposingData
+  ) as {
     data?: unknown[]
     renderItem?: (
       params: {
@@ -404,6 +415,172 @@ describe('timeSpaceTransformerBase offset formatting', () => {
 
   afterAll(() => {
     HTMLCanvasElement.prototype.getContext = originalCanvasGetContext
+  })
+
+  it('renders calculated green starts in the existing card with an API response that has no ringOffset field', () => {
+    const primary = buildLocation({
+      direction: 'NB',
+      offset: 30,
+      cycleAllEvents: [{ start: '2026-03-20T00:00:46Z', value: 1 }],
+    })
+    const opposing = buildLocation({
+      direction: 'SB',
+      phaseType: 'Opposing',
+      phaseNumber: 6,
+      cycleAllEvents: [{ start: '2026-03-20T00:00:36Z', value: 1 }],
+    })
+    const series = getLocationsLabelOption([primary], [0], { left: 300 }, [
+      opposing,
+    ])
+    const cardData = Array.isArray(series.data) ? series.data[0] : []
+    expect(Array.isArray(cardData) ? cardData.slice(8) : []).toEqual([46, 36])
+    const chart = init(null, undefined, {
+      renderer: 'svg',
+      ssr: true,
+      width: 900,
+      height: 400,
+    })
+    try {
+      chart.setOption({
+        animation: false,
+        xAxis: { type: 'time', min: primary.start, max: primary.end },
+        yAxis: { type: 'value', min: -100, max: 100 },
+        grid: { left: 300 },
+        series: [series],
+      })
+      const svg = chart.renderToSVGString()
+      const buttons = buildGreenStartInfoButtons(
+        chart,
+        chart.getOption() as EChartsOption
+      )
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toMatchObject({ greenStarts: [46, 36], userShift: 0 })
+      const values = [...(cardData as unknown[])]
+      values[7] = 5
+      chart.setOption({
+        series: [
+          { id: 'Location axis', type: 'custom', data: [values as never] },
+        ],
+      })
+      expect(
+        buildGreenStartInfoButtons(chart, chart.getOption() as EChartsOption)[0]
+      ).toMatchObject({ greenStarts: [46, 36], userShift: 5 })
+      expect(svg).toContain('Calculated green start')
+      expect(svg).toContain('NB · P2  46s')
+      expect(svg).toContain('SB · P6  36s')
+    } finally {
+      chart.dispose()
+    }
+  })
+
+  it('includes both shifted green starts inside the location card using numeric chart dimensions', () => {
+    const primary = buildLocation({
+      direction: 'NB',
+      offset: 30,
+      ringOffset: 46,
+    })
+    const opposing = buildLocation({
+      direction: 'SB',
+      phaseType: 'Opposing',
+      phaseNumber: 6,
+      ringOffset: 36,
+    })
+    const node = renderLocationCardNode(primary, {
+      opposingData: [opposing],
+      mutateDataPoint: (point) => {
+        point[7] = 5
+        return point
+      },
+    })
+    expect(collectRenderTexts(node)).toEqual(
+      expect.arrayContaining([
+        'Plan offset',
+        'Cycle length',
+        'Calculated green start',
+        'NB · P2  51s',
+        'SB · P6  41s',
+      ])
+    )
+  })
+
+  it('keeps the average green-start row visible when no cycles are available', () => {
+    const node = renderLocationCardNode(
+      buildLocation({ direction: 'NB', ringOffset: null, cycleAllEvents: [] }),
+      { opposingData: [] }
+    )
+    expect(collectRenderTexts(node)).toEqual(
+      expect.arrayContaining(['Calculated green start', 'NB · P2  —'])
+    )
+  })
+
+  it('preserves negative and fractional green starts without wrapping them to the cycle length', () => {
+    const primary = buildLocation({ direction: 'NB', ringOffset: -5.25 })
+    const opposing = buildLocation({
+      direction: 'SB',
+      phaseType: 'Opposing',
+      ringOffset: 146,
+    })
+    const node = renderLocationCardNode(primary, { opposingData: [opposing] })
+    expect(collectRenderTexts(node)).toEqual(
+      expect.arrayContaining(['NB · P2  -5.3s', 'SB · P2  146s'])
+    )
+  })
+
+  it('provides both phase calculations for the HTML popup without enabling the canvas tooltip', () => {
+    const primary = buildLocation({
+      direction: 'NB',
+      offset: 30,
+      ringOffset: 46,
+      ringAdjustment: 10,
+      percentileSplitAdjustment: 6,
+    })
+    const opposing = buildLocation({
+      direction: 'SB',
+      phaseType: 'Opposing',
+      phaseNumber: 6,
+      offset: 30,
+      ringOffset: 36,
+      ringAdjustment: 0,
+      percentileSplitAdjustment: 6,
+    })
+    const series = getLocationsLabelOption([primary], [0], { left: 300 }, [
+      opposing,
+    ]) as unknown as {
+      data: unknown[][]
+      tooltip: { show: boolean }
+      greenStartDetails: unknown[]
+    }
+    expect(series.tooltip.show).toBe(false)
+    expect(series.greenStartDetails).toEqual([
+      expect.objectContaining({
+        location: primary.locationIdentifier,
+        phases: [
+          expect.objectContaining({
+            direction: 'NB',
+            phaseNumber: 2,
+            ringAdjustment: 10,
+          }),
+          expect.objectContaining({
+            direction: 'SB',
+            phaseNumber: 6,
+            ringAdjustment: 0,
+          }),
+        ],
+      }),
+    ])
+  })
+
+  it('hides the added row for ignored locations and leaves historic cards unchanged', () => {
+    const ignored = renderLocationCardNode(
+      buildLocation({ isIgnoredLocation: true, ringOffset: 46 }),
+      { opposingData: [] }
+    )
+    expect(collectRenderTexts(ignored)).not.toContain('Calculated green start')
+    expect(
+      collectRenderTexts(
+        renderLocationCardNode(buildLocation({ ringOffset: 46 }))
+      )
+    ).not.toContain('Calculated green start')
   })
 
   it('formats positive offsets with an explicit plus sign', () => {

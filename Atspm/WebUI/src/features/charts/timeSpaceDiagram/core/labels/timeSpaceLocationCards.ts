@@ -16,6 +16,7 @@
 // #endregion
 import {
   formatOffsetSeconds,
+  formatSignedOffsetSeconds,
   getOffsetDeltaVisuals,
   getOffsetSecondsValue,
   hasModifiedOffset,
@@ -28,12 +29,27 @@ import type {
 } from '@/features/charts/timeSpaceDiagram/shared/types'
 import type { TimeSpaceDisplayDistanceOffset } from '@/features/charts/timeSpaceDiagram/core/types/timeSpaceCore.types'
 import { Color } from '@/features/charts/utils'
+import { getDirectionAccentColor } from '@/features/locations/utils/directionAccent'
 import type {
   CustomSeriesRenderItemParams,
   CustomSeriesRenderItemReturn,
   GridComponentOption,
   SeriesOption,
 } from 'echarts'
+
+// Canvas drawing order and HTML stacking order are separate coordinate systems.
+const TIME_SPACE_SERIES_LAYERS = {
+  locationCards: 10,
+  distanceBadges: 11,
+} as const
+
+const TIME_SPACE_ELEMENT_LAYERS = {
+  connector: 0,
+  background: 1,
+  decoration: 2,
+  highlight: 3,
+  text: 4,
+} as const
 
 export const TIME_SPACE_LOCATION_CARD_LAYOUT = {
   gridGap: 35,
@@ -46,7 +62,7 @@ export const TIME_SPACE_LOCATION_CARD_LAYOUT = {
   bodyHeight: 48,
   bodyPaddingLeft: 8,
   bodyPaddingRight: 8,
-  headerActionSize: 12,
+  headerActionSize: 18,
   headerActionRight: 10,
   headerActionOverlayOffsetX: 15,
   headerActionOverlayOffsetY: 15,
@@ -54,6 +70,15 @@ export const TIME_SPACE_LOCATION_CARD_LAYOUT = {
 
 const TIME_SPACE_LOCATION_METRIC_GAP = 8
 const TIME_SPACE_LOCATION_OFFSET_LABEL_WIDTH = 115
+export const TIME_SPACE_AVERAGE_CARD_LAYOUT = {
+  headerHeight: 36,
+  bodyHeight: 54,
+  greenStartHeight: 44,
+  minimumRowGap: 176,
+  edgePadding: 76,
+  infoButtonSize: 20,
+} as const
+export type TimeSpaceCardVariant = 'historic' | 'average'
 
 type TimeSpaceLocationCardGeometry = {
   bodyContentWidth: number
@@ -119,6 +144,131 @@ export const TIME_SPACE_PHASE_CONNECTOR_INNER_OFFSET = 45
 export const TIME_SPACE_PHASE_CONNECTOR_END_INSET = 20
 export const TIME_SPACE_PHASE_CONNECTOR_ARROW_SIZE = 5
 export const TIME_SPACE_PHASE_CONNECTOR_MIN_LENGTH = 12
+
+export type GreenStartPhase = {
+  direction: string
+  phaseNumber: number
+  planOffset: number | null
+  coordinated: boolean
+  ringAdjustment?: number | null
+  percentileAdjustment?: number | null
+  precedingSplits?: number | null
+  minimumProgrammedTotal?: number | null
+}
+
+export type GreenStartDetails = {
+  location: string
+  phases: GreenStartPhase[]
+}
+
+export function getCalculatedGreenStart(
+  phase?: RawTimeSpaceAverageData
+): number | null {
+  if (!phase || phase.isIgnoredLocation) return null
+  if (typeof phase.ringOffset === 'number' && Number.isFinite(phase.ringOffset))
+    return phase.ringOffset
+  const firstGreen = phase.cycleAllEvents?.find(
+    (event) => event.value === 1 || event.value === 61
+  )
+  if (!firstGreen) return null
+  const seconds =
+    (Date.parse(firstGreen.start) - Date.parse(phase.start)) / 1000
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+export function formatCalculatedGreenStart(
+  value: unknown,
+  userShift: number
+): string {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? formatOffsetSeconds(value + userShift)
+    : 'Unavailable'
+}
+
+export function getGreenStartPhase(
+  phase: RawTimeSpaceAverageData
+): GreenStartPhase {
+  return {
+    direction:
+      phase.direction ||
+      phase.approachDescription?.split(' ')[0] ||
+      phase.phaseType,
+    phaseNumber: phase.phaseNumber,
+    planOffset: phase.offset,
+    coordinated: phase.coordinatedPhases,
+    ringAdjustment: phase.ringAdjustment,
+    percentileAdjustment: phase.percentileSplitAdjustment,
+    precedingSplits: phase.precedingPercentileSplits,
+    minimumProgrammedTotal: phase.minimumTimeBeforeCoordinatedPhase,
+  }
+}
+
+export function getGreenStartRows(
+  phases: GreenStartPhase[],
+  greenStarts: unknown[],
+  userShift: number
+) {
+  const signed = (value: number | null | undefined) =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? formatSignedOffsetSeconds(value)
+      : 'Unavailable'
+  const rows = [
+    {
+      label: 'Plan offset',
+      values: phases.map((phase) =>
+        typeof phase.planOffset === 'number' &&
+        Number.isFinite(phase.planOffset)
+          ? formatOffsetSeconds(phase.planOffset)
+          : 'Unavailable'
+      ),
+    },
+  ]
+  if (phases.some((phase) => phase.coordinated)) {
+    rows.push({
+      label: 'Ring adjustment',
+      values: phases.map((phase) =>
+        phase.coordinated ? signed(phase.ringAdjustment) : '—'
+      ),
+    })
+    rows.push({
+      label: 'Percentile adjustment',
+      values: phases.map((phase) =>
+        phase.coordinated ? signed(phase.percentileAdjustment) : '—'
+      ),
+    })
+  }
+  if (phases.some((phase) => !phase.coordinated)) {
+    rows.push({
+      label: 'Preceding percentile splits',
+      values: phases.map((phase) =>
+        !phase.coordinated ? signed(phase.precedingSplits) : '—'
+      ),
+    })
+    rows.push({
+      label: 'Minimum programmed total',
+      values: phases.map((phase) =>
+        !phase.coordinated
+          ? signed(
+              phase.minimumProgrammedTotal == null
+                ? null
+                : -phase.minimumProgrammedTotal
+            )
+          : '—'
+      ),
+    })
+  }
+  rows.push({
+    label: 'User shift',
+    values: phases.map(() => signed(userShift)),
+  })
+  rows.push({
+    label: 'Calculated green start',
+    values: phases.map((_, index) =>
+      formatCalculatedGreenStart(greenStarts[index], userShift)
+    ),
+  })
+  return rows
+}
 
 function splitPrimarySecondary(desc: string | undefined) {
   const raw = (desc ?? '').trim()
@@ -187,28 +337,37 @@ function truncateWithEllipsis(text: string, maxCharacters: number) {
   return `${text.slice(0, maxCharacters - 3).trimEnd()}...`
 }
 
-function getTimeSpaceLocationCardGeometry(
+export function getTimeSpaceLocationCardGeometry(
   gridLeft: number,
-  y: number
+  y: number,
+  variant: TimeSpaceCardVariant = 'historic'
 ): TimeSpaceLocationCardGeometry {
   const {
     gridGap,
     dotOffset,
     cardGapToDot,
     cardWidth,
-    headerHeight,
-    bodyHeight,
     bodyPaddingLeft,
     bodyPaddingRight,
     verticalOffsetY,
   } = TIME_SPACE_LOCATION_CARD_LAYOUT
-  const cardHeight = headerHeight + bodyHeight
+  const { headerHeight, bodyHeight } =
+    variant === 'average'
+      ? TIME_SPACE_AVERAGE_CARD_LAYOUT
+      : TIME_SPACE_LOCATION_CARD_LAYOUT
+  const cardHeight =
+    headerHeight +
+    bodyHeight +
+    (variant === 'average'
+      ? TIME_SPACE_AVERAGE_CARD_LAYOUT.greenStartHeight
+      : 0)
   const xTextRight = gridLeft - gridGap
   const xDot = xTextRight + dotOffset
   const cardRight = xDot - cardGapToDot
   const cardLeft = cardRight - cardWidth
   const xLine = cardRight + (gridLeft - cardRight) / 2
-  const cardTop = y - cardHeight / 2 + verticalOffsetY
+  const cardTop =
+    y - cardHeight / 2 + (variant === 'average' ? 0 : verticalOffsetY)
   const textX = cardLeft + bodyPaddingLeft
   const bodyTop = cardTop + headerHeight
   const bodyContentWidth = cardWidth - bodyPaddingLeft - bodyPaddingRight
@@ -218,9 +377,10 @@ function getTimeSpaceLocationCardGeometry(
   const leftMetricWidth = Math.round(topMetricContentWidth * 0.45)
   const rightMetricWidth = topMetricContentWidth - leftMetricWidth
   const offsetMetricX = textX + leftMetricWidth + TIME_SPACE_LOCATION_METRIC_GAP
-  const topMetricRowY = bodyTop + 8
+  const topMetricRowY = bodyTop + (variant === 'average' ? 10 : 8)
   const middleMetricRowY = bodyTop + bodyHeight / 2
-  const bottomMetricRowY = bodyTop + bodyHeight - 8
+  const bottomMetricRowY =
+    bodyTop + bodyHeight - (variant === 'average' ? 10 : 8)
 
   return {
     bodyContentWidth,
@@ -246,7 +406,8 @@ export function getTimeSpaceLocationOffsetBadgeLayout(
   gridLeft: number,
   y: number,
   offsetText: string,
-  showResetIcon: boolean
+  showResetIcon: boolean,
+  variant: TimeSpaceCardVariant = 'historic'
 ): TimeSpaceLocationOffsetBadgeLayout {
   const {
     bodyRightX,
@@ -256,15 +417,21 @@ export function getTimeSpaceLocationOffsetBadgeLayout(
     middleMetricRowY,
     textX,
     topMetricRowY,
-  } = getTimeSpaceLocationCardGeometry(gridLeft, y)
+  } = getTimeSpaceLocationCardGeometry(gridLeft, y, variant)
   void offsetText
   void showResetIcon
   const iconContainerSize = 0
   const iconContainerX = Math.round(bodyRightX)
   const textRightX = bodyRightX
   const overlayX = cardLeft
-  const overlayY = (topMetricRowY + middleMetricRowY) / 2
-  const overlayBottomY = (middleMetricRowY + bottomMetricRowY) / 2
+  const overlayY =
+    variant === 'average'
+      ? (middleMetricRowY + bottomMetricRowY) / 2
+      : (topMetricRowY + middleMetricRowY) / 2
+  const overlayBottomY =
+    variant === 'average'
+      ? bottomMetricRowY + 8
+      : (middleMetricRowY + bottomMetricRowY) / 2
   const overlayHeight = Math.max(0, overlayBottomY - overlayY)
   const overlayWidth = Math.max(0, cardRight - cardLeft)
   const highlightX = textX + TIME_SPACE_LOCATION_OFFSET_LABEL_WIDTH
@@ -349,29 +516,62 @@ function getLocationInitialOffsetSeconds(
   return offset ?? offsetLengthChangeEvents
 }
 
+function getRenderedGridLeft(
+  params: CustomSeriesRenderItemParams,
+  fallback: number
+) {
+  const coordinateSystem = params.coordSys
+  return coordinateSystem &&
+    'x' in coordinateSystem &&
+    typeof coordinateSystem.x === 'number'
+    ? coordinateSystem.x
+    : fallback
+}
+
 export function getLocationsLabelOption(
   data: TimeSpaceUnwrappedData,
   distanceData: number[],
-  grid: GridComponentOption
+  grid: GridComponentOption,
+  opposingData?: TimeSpaceUnwrappedData
 ): SeriesOption {
-  const gridLeft = (grid.left as number) ?? 0
+  const showCalculatedGreenStarts = opposingData !== undefined
 
-  const {
-    cardWidth,
-    cardRadius,
-    headerHeight,
-    bodyHeight,
-    headerActionSize,
-    headerActionRight,
-  } = TIME_SPACE_LOCATION_CARD_LAYOUT
+  const { cardWidth, cardRadius, headerActionSize, headerActionRight } =
+    TIME_SPACE_LOCATION_CARD_LAYOUT
+  const variant = showCalculatedGreenStarts ? 'average' : 'historic'
+  const { headerHeight, bodyHeight } = showCalculatedGreenStarts
+    ? TIME_SPACE_AVERAGE_CARD_LAYOUT
+    : TIME_SPACE_LOCATION_CARD_LAYOUT
+  const greenStartDetails: GreenStartDetails[] | undefined =
+    showCalculatedGreenStarts
+      ? data
+          .filter((location) => !location.isIgnoredLocation)
+          .map((location) => ({
+            location: location.locationIdentifier,
+            phases: [
+              location,
+              ...(opposingData?.filter(
+                (phase) =>
+                  phase.locationIdentifier === location.locationIdentifier &&
+                  !phase.isIgnoredLocation
+              ) ?? []),
+            ].map((phase) =>
+              getGreenStartPhase(phase as RawTimeSpaceAverageData)
+            ),
+          }))
+      : undefined
 
-  return {
+  const series: SeriesOption & { greenStartDetails?: GreenStartDetails[] } = {
     id: TIME_SPACE_LOCATION_AXIS_SERIES_ID,
     name: TIME_SPACE_LOCATION_AXIS_SERIES_ID,
     type: 'custom',
     silent: true,
+    z: TIME_SPACE_SERIES_LAYERS.locationCards,
     clip: false,
+    tooltip: { show: false },
+    greenStartDetails,
     renderItem: (params, api) => {
+      const gridLeft = getRenderedGridLeft(params, (grid.left as number) ?? 0)
       const idx = params.dataIndexInside ?? params.dataIndex
       const len = params.dataInsideLength ?? distanceData.length
 
@@ -388,12 +588,12 @@ export function getLocationsLabelOption(
         middleMetricRowY,
         topMetricRowY,
         xLine,
-      } = getTimeSpaceLocationCardGeometry(gridLeft, y)
+      } = getTimeSpaceLocationCardGeometry(gridLeft, y, variant)
       const iconLeft = cardRight - headerActionRight - headerActionSize
       const dividerX = iconLeft - 8
       const titleWidth = Math.max(0, dividerX - textX - 8)
 
-      const children: CustomSeriesRenderItemReturn[] = []
+      const children: NonNullable<CustomSeriesRenderItemReturn>[] = []
 
       if (idx === 0 && len > 1) {
         const last = len - 1
@@ -404,7 +604,7 @@ export function getLocationsLabelOption(
           type: 'line',
           shape: { x1: xLine, y1: yTop, x2: xLine, y2: yBottom },
           style: { stroke: Color.PlanB, lineWidth: 3 },
-          z2: 1,
+          z2: TIME_SPACE_ELEMENT_LAYERS.connector,
         })
       }
 
@@ -422,7 +622,7 @@ export function getLocationsLabelOption(
             : TIME_SPACE_CARD_CONNECTOR_STROKE,
           lineWidth: TIME_SPACE_CARD_CONNECTOR_WIDTH,
         },
-        z2: 2,
+        z2: TIME_SPACE_ELEMENT_LAYERS.connector,
       })
 
       children.push({
@@ -433,7 +633,7 @@ export function getLocationsLabelOption(
           stroke: '#FFFFFF',
           lineWidth: 1.5,
         },
-        z2: 4,
+        z2: TIME_SPACE_ELEMENT_LAYERS.decoration,
       })
 
       const ident = String(api.value(2) ?? '')
@@ -471,6 +671,23 @@ export function getLocationsLabelOption(
       )
       const userAdjustmentSeconds =
         getOffsetSecondsValue(userAdjustmentValue) ?? 0
+      const opposingPhase = opposingData?.find(
+        (phase) => phase.locationIdentifier === location?.locationIdentifier
+      )
+      const greenStarts =
+        showCalculatedGreenStarts && location
+          ? [location, ...(opposingPhase ? [opposingPhase] : [])].map(
+              (phase, index) => ({
+                direction: getGreenStartPhase(phase as RawTimeSpaceAverageData)
+                  .direction,
+                phaseNumber: phase.phaseNumber,
+                text: formatCalculatedGreenStart(
+                  api.value(8 + index),
+                  userAdjustmentSeconds
+                ),
+              })
+            )
+          : []
       const offsetDirectionSeconds =
         Math.abs(userAdjustmentSeconds) >= 0.0001
           ? userAdjustmentSeconds
@@ -495,144 +712,163 @@ export function getLocationsLabelOption(
         gridLeft,
         y,
         userAdjustedOffsetText,
-        false
+        false,
+        variant
       )
-      const bodyChildren = isIgnored
-        ? []
-        : [
-            ...(isDeltaOffsetModified
-              ? [
-                  {
-                    type: 'rect' as const,
-                    z2: 19,
-                    shape: {
-                      x: deltaOffsetBadgeLayout.highlightX,
-                      y: deltaOffsetBadgeLayout.highlightY,
-                      width: deltaOffsetBadgeLayout.highlightWidth,
-                      height: deltaOffsetBadgeLayout.highlightHeight,
-                      r: 0,
+      const bodyChildren: NonNullable<CustomSeriesRenderItemReturn>[] =
+        isIgnored
+          ? []
+          : [
+              ...(isDeltaOffsetModified
+                ? [
+                    {
+                      type: 'rect' as const,
+                      z2: TIME_SPACE_ELEMENT_LAYERS.highlight,
+                      shape: {
+                        x: deltaOffsetBadgeLayout.highlightX,
+                        y: deltaOffsetBadgeLayout.highlightY,
+                        width: deltaOffsetBadgeLayout.highlightWidth,
+                        height: deltaOffsetBadgeLayout.highlightHeight,
+                        r: 0,
+                      },
+                      style: {
+                        fill: deltaOffsetVisuals.highlightFill,
+                        stroke: deltaOffsetVisuals.highlightStroke,
+                        lineWidth: 1,
+                      },
                     },
-                    style: {
-                      fill: deltaOffsetVisuals.highlightFill,
-                      stroke: deltaOffsetVisuals.highlightStroke,
-                      lineWidth: 1,
-                    },
-                  },
-                ]
-              : []),
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: textX,
-                y: topMetricRowY,
-                text: 'Programmed Offset',
-                width: offsetLabelWidth,
-                overflow: 'truncate',
-                textAlign: 'left',
-                textVerticalAlign: 'middle',
-                fill: '#64748B',
-                fontSize: 11,
-                fontWeight: 500,
+                  ]
+                : []),
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: textX,
+                  y: showCalculatedGreenStarts
+                    ? middleMetricRowY
+                    : topMetricRowY,
+                  text: showCalculatedGreenStarts
+                    ? 'Plan offset'
+                    : 'Programmed Offset',
+                  width: offsetLabelWidth,
+                  overflow: 'truncate',
+                  align: 'left',
+                  verticalAlign: 'middle',
+                  fill: '#64748B',
+                  fontSize: 11,
+                  fontWeight: 500,
+                },
               },
-            },
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: bodyRightX,
-                y: topMetricRowY,
-                text: programmedOffsetText,
-                width: offsetValueWidth,
-                overflow: 'truncate',
-                textAlign: 'right',
-                textVerticalAlign: 'middle',
-                fill: '#111827',
-                fontSize: 11,
-                fontWeight: 700,
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: bodyRightX,
+                  y: showCalculatedGreenStarts
+                    ? middleMetricRowY
+                    : topMetricRowY,
+                  text: programmedOffsetText,
+                  width: offsetValueWidth,
+                  overflow: 'truncate',
+                  align: 'right',
+                  verticalAlign: 'middle',
+                  fill: '#111827',
+                  fontSize: 11,
+                  fontWeight: 700,
+                },
               },
-            },
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: textX,
-                y: middleMetricRowY,
-                text: 'User-Adjusted Offset',
-                width: offsetLabelWidth,
-                overflow: 'truncate',
-                textAlign: 'left',
-                textVerticalAlign: 'middle',
-                fill: '#64748B',
-                fontSize: 11,
-                fontWeight: 500,
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: textX,
+                  y: showCalculatedGreenStarts
+                    ? bottomMetricRowY
+                    : middleMetricRowY,
+                  text: showCalculatedGreenStarts
+                    ? 'Adjusted offset'
+                    : 'User-Adjusted Offset',
+                  width: offsetLabelWidth,
+                  overflow: 'truncate',
+                  align: 'left',
+                  verticalAlign: 'middle',
+                  fill: '#64748B',
+                  fontSize: 11,
+                  fontWeight: 500,
+                },
               },
-            },
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: bodyRightX,
-                y: middleMetricRowY,
-                text: userAdjustedOffsetText,
-                width: offsetValueWidth,
-                overflow: 'truncate',
-                textAlign: 'right',
-                textVerticalAlign: 'middle',
-                fill: isDeltaOffsetModified
-                  ? deltaOffsetVisuals.valueColor
-                  : '#111827',
-                fontSize: 11,
-                fontWeight: 700,
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: bodyRightX,
+                  y: showCalculatedGreenStarts
+                    ? bottomMetricRowY
+                    : middleMetricRowY,
+                  text: userAdjustedOffsetText,
+                  width: offsetValueWidth,
+                  overflow: 'truncate',
+                  align: 'right',
+                  verticalAlign: 'middle',
+                  fill: isDeltaOffsetModified
+                    ? deltaOffsetVisuals.valueColor
+                    : '#111827',
+                  fontSize: 11,
+                  fontWeight: 700,
+                },
               },
-            },
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: textX,
-                y: bottomMetricRowY,
-                text: 'Cycle Length',
-                width: cycleLabelWidth,
-                overflow: 'truncate',
-                textAlign: 'left',
-                textVerticalAlign: 'middle',
-                fill: '#64748B',
-                fontSize: 11,
-                fontWeight: 500,
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: textX,
+                  y: showCalculatedGreenStarts
+                    ? topMetricRowY
+                    : bottomMetricRowY,
+                  text: showCalculatedGreenStarts
+                    ? 'Cycle length'
+                    : 'Cycle Length',
+                  width: cycleLabelWidth,
+                  overflow: 'truncate',
+                  align: 'left',
+                  verticalAlign: 'middle',
+                  fill: '#64748B',
+                  fontSize: 11,
+                  fontWeight: 500,
+                },
               },
-            },
-            {
-              type: 'text' as const,
-              z2: 20,
-              style: {
-                x: bodyRightX,
-                y: bottomMetricRowY,
-                text: cycleText,
-                width: cycleValueWidth,
-                overflow: 'truncate',
-                textAlign: 'right',
-                textVerticalAlign: 'middle',
-                fill: '#111827',
-                fontSize: 11,
-                fontWeight: 700,
+              {
+                type: 'text' as const,
+                z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                style: {
+                  x: bodyRightX,
+                  y: showCalculatedGreenStarts
+                    ? topMetricRowY
+                    : bottomMetricRowY,
+                  text: cycleText,
+                  width: cycleValueWidth,
+                  overflow: 'truncate',
+                  align: 'right',
+                  verticalAlign: 'middle',
+                  fill: '#111827',
+                  fontSize: 11,
+                  fontWeight: 700,
+                },
               },
-            },
-          ]
+            ]
 
       children.push({
         type: 'group',
-        z2: 2,
         children: [
           {
             type: 'rect',
-            z2: 10,
+            z2: TIME_SPACE_ELEMENT_LAYERS.background,
             shape: {
               x: cardLeft,
               y: cardTop,
               width: cardWidth,
               height: cardHeight,
-              r: cardRadius,
+              r: showCalculatedGreenStarts ? 6 : cardRadius,
             },
             style: {
               fill: isIgnored ? '#F8FAFC' : '#FFFFFF',
@@ -643,7 +879,7 @@ export function getLocationsLabelOption(
           },
           {
             type: 'rect',
-            z2: 11,
+            z2: TIME_SPACE_ELEMENT_LAYERS.decoration,
             shape: {
               x: cardLeft,
               y: cardTop,
@@ -652,13 +888,17 @@ export function getLocationsLabelOption(
               r: bodyHeight > 0 ? [cardRadius, cardRadius, 0, 0] : cardRadius,
             },
             style: {
-              fill: isIgnored ? '#F1F5F9' : '#EEF1F5',
+              fill: isIgnored
+                ? '#F1F5F9'
+                : showCalculatedGreenStarts
+                  ? '#F8FAFC'
+                  : '#EEF1F5',
               opacity: isIgnored ? 0.88 : 1,
             },
           },
           {
             type: 'text',
-            z2: 20,
+            z2: TIME_SPACE_ELEMENT_LAYERS.text,
             style: {
               x: textX,
               y: cardTop + 3,
@@ -668,8 +908,8 @@ export function getLocationsLabelOption(
               overflow: 'break',
               lineOverflow: 'truncate',
               lineHeight: 14,
-              textAlign: 'left',
-              textVerticalAlign: 'top',
+              align: 'left',
+              verticalAlign: 'top',
               rich: {
                 ident: {
                   fill: isIgnored ? '#334155' : '#111',
@@ -688,7 +928,7 @@ export function getLocationsLabelOption(
           },
           {
             type: 'line',
-            z2: 20,
+            z2: TIME_SPACE_ELEMENT_LAYERS.text,
             shape: {
               x1: dividerX,
               y1: cardTop + 6,
@@ -701,6 +941,48 @@ export function getLocationsLabelOption(
             },
           },
           ...bodyChildren,
+          ...(!isIgnored && showCalculatedGreenStarts
+            ? [
+                {
+                  type: 'line' as const,
+                  z2: TIME_SPACE_ELEMENT_LAYERS.decoration,
+                  shape: {
+                    x1: textX,
+                    x2: bodyRightX,
+                    y1: cardTop + headerHeight + bodyHeight,
+                    y2: cardTop + headerHeight + bodyHeight,
+                  },
+                  style: { stroke: '#E2E8F0', lineWidth: 1 },
+                },
+                {
+                  type: 'text' as const,
+                  z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                  style: {
+                    x: textX,
+                    y: cardTop + headerHeight + bodyHeight + 12,
+                    text: 'Calculated green start',
+                    fill: '#64748B',
+                    fontSize: 10,
+                    verticalAlign: 'middle' as const,
+                  },
+                },
+                ...greenStarts.map((point, index) => ({
+                  type: 'text' as const,
+                  z2: TIME_SPACE_ELEMENT_LAYERS.text,
+                  style: {
+                    x: textX + (index * bodyContentWidth) / 2,
+                    y: cardTop + headerHeight + bodyHeight + 31,
+                    text: `${point.direction} · P${point.phaseNumber}  ${point.text === 'Unavailable' ? '—' : point.text}`,
+                    width: bodyContentWidth / 2 - 4,
+                    overflow: 'truncate' as const,
+                    fill: getDirectionAccentColor(point.direction),
+                    fontSize: 11,
+                    fontWeight: 700,
+                    verticalAlign: 'middle' as const,
+                  },
+                })),
+              ]
+            : []),
         ],
       })
 
@@ -709,6 +991,9 @@ export function getLocationsLabelOption(
     data: distanceData.map((distance, index) => {
       const location = data[index]
       const initialOffset = getLocationInitialOffsetSeconds(location)
+      const opposingPhase = opposingData?.find(
+        (phase) => phase.locationIdentifier === location.locationIdentifier
+      ) as RawTimeSpaceAverageData | undefined
 
       return [
         location.start,
@@ -719,9 +1004,16 @@ export function getLocationsLabelOption(
         initialOffset,
         initialOffset,
         0,
+        ...(showCalculatedGreenStarts
+          ? [
+              getCalculatedGreenStart(location as RawTimeSpaceAverageData),
+              getCalculatedGreenStart(opposingPhase),
+            ]
+          : []),
       ]
     }),
   }
+  return series
 }
 
 export function getOffsetAndProgramSplitLabel(
@@ -782,9 +1074,10 @@ export function getOffsetAndProgramSplitLabel(
 export function getDistancesLabelOption(
   data: TimeSpaceUnwrappedData,
   distanceData: number[],
-  gridLeft: number,
+  configuredGridLeft: number,
   distanceScale = 1,
-  displayDistanceOffset?: TimeSpaceDisplayDistanceOffset
+  displayDistanceOffset?: TimeSpaceDisplayDistanceOffset,
+  cardVariant: TimeSpaceCardVariant = 'historic'
 ): SeriesOption {
   const { gridGap, dotOffset, cardGapToDot, verticalOffsetY } =
     TIME_SPACE_LOCATION_CARD_LAYOUT
@@ -806,11 +1099,12 @@ export function getDistancesLabelOption(
   return {
     name: 'Labels distance',
     type: 'custom',
-    z: 30,
+    z: TIME_SPACE_SERIES_LAYERS.distanceBadges,
     silent: true,
     selectedMode: false,
     tooltip: { show: false },
     renderItem: (params, api) => {
+      const gridLeft = getRenderedGridLeft(params, configuredGridLeft)
       if (params.dataIndex === dataPoints.length - 1) {
         return
       }
@@ -829,7 +1123,7 @@ export function getDistancesLabelOption(
         0,
         (api.value(1) as number) + (api.value(4) as number) / 2,
       ])
-      const y = rawY + verticalOffsetY
+      const y = rawY + (cardVariant === 'average' ? 0 : verticalOffsetY)
 
       return {
         type: 'group',
@@ -838,7 +1132,7 @@ export function getDistancesLabelOption(
         children: [
           {
             type: 'line',
-            z2: 30,
+            z2: TIME_SPACE_ELEMENT_LAYERS.connector,
             shape: {
               x1: xLine,
               y1: y,
@@ -852,7 +1146,7 @@ export function getDistancesLabelOption(
           },
           {
             type: 'rect',
-            z2: 31,
+            z2: TIME_SPACE_ELEMENT_LAYERS.background,
             shape: {
               x: valueCardLeft,
               y: y - valueCardHeight / 2,
@@ -868,7 +1162,7 @@ export function getDistancesLabelOption(
           },
           {
             type: 'line',
-            z2: 32,
+            z2: TIME_SPACE_ELEMENT_LAYERS.decoration,
             shape: {
               x1: dividerX,
               y1: y - 8,
@@ -882,7 +1176,7 @@ export function getDistancesLabelOption(
           },
           {
             type: 'text',
-            z2: 33,
+            z2: TIME_SPACE_ELEMENT_LAYERS.text,
             style: {
               x: valueCardLeft + valueCardWidth / 4,
               y,
@@ -896,7 +1190,7 @@ export function getDistancesLabelOption(
           },
           {
             type: 'text',
-            z2: 33,
+            z2: TIME_SPACE_ELEMENT_LAYERS.text,
             style: {
               x: valueCardLeft + (valueCardWidth * 3) / 4,
               y,
