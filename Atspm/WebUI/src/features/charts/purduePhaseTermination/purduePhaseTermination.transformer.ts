@@ -62,7 +62,7 @@ function transformData(data: RawPurduePhaseTerminationData) {
   const { phases, plans } = data
 
   const info = createInfoString([
-    `Currently showing Force-Offs, Max-Outs and Gap-Outs with a consecutive occurence of ${data.consecutiveCount} or more. Pedestrian events are never filtered.`,
+    `Showing Force Offs, Max Outs and Gap Outs in runs of ${data.consecutiveCount} or more. Triangles mark steady Don't Walk regardless of consecutive count.`,
     '',
   ])
 
@@ -94,7 +94,7 @@ function transformData(data: RawPurduePhaseTerminationData) {
   const gapOuts = 'Gap Outs'
   const forceOffs = 'Force Offs'
   const maxOuts = 'Max Outs'
-  const pedWalkBeings = 'Ped Walk Begins'
+  const steadyDontWalkBegins = "Steady Don't Walk Begins"
   const unknownTerminations = 'Unknown Terminations'
 
   const legend = createLegend({
@@ -103,7 +103,7 @@ function transformData(data: RawPurduePhaseTerminationData) {
       { name: gapOuts },
       { name: forceOffs },
       { name: maxOuts },
-      { name: pedWalkBeings, icon: triangleSvgSymbol },
+      { name: steadyDontWalkBegins, icon: triangleSvgSymbol },
       { name: unknownTerminations },
     ],
   })
@@ -130,7 +130,7 @@ function transformData(data: RawPurduePhaseTerminationData) {
   const combinedGapOuts = combineArrays(data, 'gapOuts')
   const combinedForceOffs = combineArrays(data, 'forceOffs')
   const combinedMaxOuts = combineArrays(data, 'maxOuts')
-  const combinedPedWalkBegins = combineArrays(data, 'pedWalkBegins')
+  const combinedSteadyDontWalkBegins = combineArrays(data, 'pedWalkBegins')
   const combinedUnknownTerminations = combineArrays(data, 'unknownTerminations')
 
   const symbolSize = 4
@@ -169,8 +169,8 @@ function transformData(data: RawPurduePhaseTerminationData) {
       tooltip: seriesTooltip as TooltipComponentOption,
     },
     {
-      name: pedWalkBeings,
-      data: combinedPedWalkBegins,
+      name: steadyDontWalkBegins,
+      data: combinedSteadyDontWalkBegins,
       type: 'scatter',
       symbolSize,
       color: Color.Red,

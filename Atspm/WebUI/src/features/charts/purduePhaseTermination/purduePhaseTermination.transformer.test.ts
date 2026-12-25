@@ -15,13 +15,14 @@
 // limitations under the License.
 // #endregion
 import { ChartType } from '@/features/charts/common/types'
+import { triangleSvgSymbol } from '@/features/charts/utils'
 import type { DataZoomComponentOption } from 'echarts'
 import transformPurduePhaseTerminationData from './purduePhaseTermination.transformer'
 import type { RawPurduePhaseTerminationResponse } from './types'
 
 describe('transformPurduePhaseTerminationData', () => {
-  it('uses the shared horizontal data zoom defaults', () => {
-    const response: RawPurduePhaseTerminationResponse = {
+  function createResponse(): RawPurduePhaseTerminationResponse {
+    return {
       type: ChartType.PurduePhaseTermination,
       data: {
         locationIdentifier: '1123',
@@ -43,7 +44,7 @@ describe('transformPurduePhaseTerminationData', () => {
             gapOuts: [],
             maxOuts: [],
             forceOffs: [],
-            pedWalkBegins: [],
+            pedWalkBegins: ['2026-04-08T05:45:00'],
             unknownTerminations: [],
           },
           {
@@ -57,8 +58,29 @@ describe('transformPurduePhaseTerminationData', () => {
         ],
       },
     }
+  }
 
-    const result = transformPurduePhaseTerminationData(response)
+  it('labels the pedestrian clearance marker consistently in the legend and series', () => {
+    const result = transformPurduePhaseTerminationData(createResponse())
+    const { legend, series } = result.data.charts[0].chart
+    const name = "Steady Don't Walk Begins"
+
+    expect(legend).toMatchObject({
+      data: expect.arrayContaining([{ name, icon: triangleSvgSymbol }]),
+    })
+    expect(series).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name,
+          symbol: triangleSvgSymbol,
+          data: [['2026-04-08T05:45:00', 0]],
+        }),
+      ])
+    )
+  })
+
+  it('uses the shared horizontal data zoom defaults', () => {
+    const result = transformPurduePhaseTerminationData(createResponse())
     const chart = result.data.charts[0].chart
     const dataZoom = chart.dataZoom as DataZoomComponentOption[]
     const horizontalSlider = dataZoom.find(
